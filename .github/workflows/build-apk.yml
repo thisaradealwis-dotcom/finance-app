@@ -30,14 +30,26 @@ jobs:
 
       - run: flutter pub get
 
-      - run: flutter build apk --release
+      - run: flutter build apk --release --build-number=${{ github.run_number }}
 
-      - name: Publish APK as a release
+      - name: Sign and publish the APK
         env:
           GH_TOKEN: ${{ github.token }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           cp build/app/outputs/flutter-apk/app-release.apk finance-app.apk
+          TITLE="THROWAWAY test build ${{ github.run_number }}"
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/key.jks"
+            APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
+            "$APKSIGNER" sign --ks "$RUNNER_TEMP/key.jks" --ks-key-alias finance \
+              --ks-pass env:KEYSTORE_PASSWORD finance-app.apk
+            "$APKSIGNER" verify --print-certs finance-app.apk
+            rm "$RUNNER_TEMP/key.jks"
+            TITLE="Signed build ${{ github.run_number }}"
+          fi
           gh release create "build-${{ github.run_number }}" finance-app.apk \
-            --title "Test build ${{ github.run_number }}" \
+            --title "$TITLE" \
             --notes "Built from ${{ github.sha }}" \
             --prerelease
