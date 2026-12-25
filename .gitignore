@@ -1,0 +1,12 @@
+build/
+.dart_tool/
+
+# Never commit keys, passwords or real money data
+*.jks
+*.keystore
+key.properties
+.env
+*.pdf
+*.csv
+*.xlsx
+private/
