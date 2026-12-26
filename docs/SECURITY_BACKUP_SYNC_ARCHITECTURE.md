@@ -95,3 +95,11 @@ Do not describe the app as production-ready until these gates have passed, inclu
 - Promotions are retained in a separate offers view and never create ledger entries. Explicitly blocked senders remain excluded.
 - Sender approval is a coarse sender-level gate in this phase; per-message-type permissions, approved template fingerprints, audit history and cross-device policy sync remain future work.
 - Android's READ_SMS permission is still granted or denied at OS level; these controls are app-level filtering only.
+
+
+## Per-sender SMS message-type policy
+- Each approved sender has independent rules for purchases, utility payments, incoming/outgoing transfers, refunds/reversals, card repayments, bill notices and unknown messages.
+- Rules are allow, review or ignore. New rules default to review; security/OTP is hard-excluded and cannot be authorised.
+- Promotions are handled in the separate offers view and are not controlled by financial transaction rules.
+- Allow means a recognised parser may prepare an item for user confirmation; it does not silently post a ledger transaction.
+- Rules remain local to this phone until encrypted multi-device settings sync is implemented.

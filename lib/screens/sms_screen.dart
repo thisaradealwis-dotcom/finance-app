@@ -124,6 +124,12 @@ class _SmsScreenState extends State<SmsScreen> {
           unread.add(sms);
           continue;
         }
+        final action = await widget.store.smsSourceRule(sms.sender, kind.name);
+        if (action == 'ignore') continue;
+        if (action == 'review') {
+          unread.add(sms);
+          continue;
+        }
         final payment = readPayment(sms);
         final due = readDue(sms);
         if (payment != null) {
@@ -178,7 +184,7 @@ class _SmsScreenState extends State<SmsScreen> {
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text('SMS source management', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
                       SizedBox(height: 5),
-                      Text('Approve only senders you recognise. Approval currently controls whether financial messages from that sender can be parsed.'),
+                      Text('Approval only activates the sender. Set a separate action for each message type. “Allow” lets recognised messages reach the confirmation stage; it does not silently add transactions.'),
                     ]),
                   ),
                   const Divider(height: 1),
@@ -208,7 +214,8 @@ class _SmsScreenState extends State<SmsScreen> {
                     ? const Center(child: Text('No senders discovered yet. Read SMS first.'))
                     : ListView(children: [
                       for (final source in sources)
-                        ListTile(
+                        ExpansionTile(
+                          key: ValueKey(source['sender_key']),
                           title: Text(source['display_name'] as String),
                           subtitle: Text('Status: ${source['status']}'),
                           trailing: PopupMenuButton<String>(
@@ -221,13 +228,61 @@ class _SmsScreenState extends State<SmsScreen> {
                               refreshSheet(() {});
                             },
                             itemBuilder: (_) => const [
-                              PopupMenuItem(value: 'approved', child: Text('Approve')),
+                              PopupMenuItem(value: 'approved', child: Text('Approve sender')),
                               PopupMenuItem(value: 'pending', child: Text('Disapprove / pending')),
-                              PopupMenuItem(value: 'paused', child: Text('Pause')),
+                              PopupMenuItem(value: 'paused', child: Text('Pause sender')),
                               PopupMenuItem(value: 'blocked', child: Text('Block sender')),
                               PopupMenuItem(value: 'remove', child: Text('Remove configuration')),
                             ],
                           ),
+                          children: [
+                            FutureBuilder<Map<String, String>>(
+                              future: widget.store.smsSourceRules(source['display_name'] as String),
+                              builder: (context, rulesSnapshot) {
+                                final rules = rulesSnapshot.data ?? <String, String>{};
+                                const kinds = [
+                                  ('purchase', 'Card purchases'),
+                                  ('billPayment', 'Utility payments'),
+                                  ('incomingTransfer', 'Money received'),
+                                  ('outgoingTransfer', 'Transfers sent'),
+                                  ('refundOrReversal', 'Refunds / reversals'),
+                                  ('cardRepayment', 'Card repayments'),
+                                  ('billNotice', 'Bill and due notices'),
+                                  ('unknown', 'Unrecognised messages'),
+                                ];
+                                return Column(children: [
+                                  for (final item in kinds)
+                                    ListTile(
+                                      dense: true,
+                                      title: Text(item.$2),
+                                      trailing: SizedBox(
+                                        width: 142,
+                                        child: DropdownButton<String>(
+                                          isExpanded: true,
+                                          value: rules[item.$1] ?? widget.store.defaultSmsAction(item.$1),
+                                          items: const [
+                                            DropdownMenuItem(value: 'allow', child: Text('Allow')),
+                                            DropdownMenuItem(value: 'review', child: Text('Review')),
+                                            DropdownMenuItem(value: 'ignore', child: Text('Ignore')),
+                                          ],
+                                          onChanged: source['status'] == 'approved' && rulesSnapshot.connectionState == ConnectionState.done
+                                              ? (value) async {
+                                                  if (value == null) return;
+                                                  await widget.store.setSmsSourceRule(source['display_name'] as String, item.$1, value);
+                                                  refreshSheet(() {});
+                                                }
+                                              : null,
+                                        ),
+                                      ),
+                                    ),
+                                  const Padding(
+                                    padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
+                                    child: Text('Security / OTP messages are always excluded. Promotions are kept separately for offers intelligence and are never converted into transactions.', style: TextStyle(fontSize: 12)),
+                                  ),
+                                ]);
+                              },
+                            ),
+                          ],
                         ),
                     ]),
                   ),

@@ -23,7 +23,7 @@ class Store {
   static Future<Store> open() async {
     final db = await openDatabase(
       p.join(await getDatabasesPath(), 'finance.db'),
-      version: 4,
+      version: 5,
       onCreate: (db, _) async {
         await db.execute('''
           CREATE TABLE entries (
@@ -41,12 +41,14 @@ class Store {
         ''');
         await _addDuesAndIndex(db);
         await _addSmsSources(db);
+        await _addSmsSourceRules(db);
       },
       // Version 2 existed in two builds, only one of which created dues.
       // IF NOT EXISTS makes this migration safe for both layouts.
       onUpgrade: (db, _, __) async {
         await _addDuesAndIndex(db);
         await _addSmsSources(db);
+        await _addSmsSourceRules(db);
       },
     );
     try {
@@ -89,6 +91,76 @@ class Store {
       )
     ''');
   }
+
+  static Future<void> _addSmsSourceRules(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS sms_source_rules (
+        sender_key TEXT NOT NULL,
+        message_kind TEXT NOT NULL,
+        action TEXT NOT NULL CHECK (action IN ('allow', 'review', 'ignore')),
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (sender_key, message_kind)
+      )
+    ''');
+  }
+
+  static const smsMessageKinds = <String>[
+    'purchase',
+    'billPayment',
+    'incomingTransfer',
+    'outgoingTransfer',
+    'refundOrReversal',
+    'cardRepayment',
+    'billNotice',
+    'security',
+    'unknown',
+  ];
+
+  String defaultSmsAction(String kind) {
+    if (kind == 'security') return 'ignore';
+    return 'review';
+  }
+
+  Future<Map<String, String>> smsSourceRules(String sender) async {
+    final rows = await _db.query(
+      'sms_source_rules',
+      columns: ['message_kind', 'action'],
+      where: 'sender_key = ?',
+      whereArgs: [_senderKey(sender)],
+    );
+    return {for (final row in rows) row['message_kind'] as String: row['action'] as String};
+  }
+
+  Future<String> smsSourceRule(String sender, String kind) async {
+    final rules = await smsSourceRules(sender);
+    return rules[kind] ?? defaultSmsAction(kind);
+  }
+
+  Future<void> setSmsSourceRule(String sender, String kind, String action) async {
+    if (!_smsKinds.contains(kind)) throw ArgumentError('Invalid SMS message type');
+    if (!{'allow', 'review', 'ignore'}.contains(action)) {
+      throw ArgumentError('Invalid SMS processing action');
+    }
+    if (kind == 'security' && action != 'ignore') {
+      throw ArgumentError('Security messages must always be excluded');
+    }
+    if (kind == 'promotion') {
+      throw ArgumentError('Promotions are managed separately and cannot be excluded by sender rules');
+    }
+    final key = _senderKey(sender);
+    if (key.isEmpty) throw ArgumentError('Sender is required');
+    await _db.insert('sms_source_rules', {
+      'sender_key': key,
+      'message_kind': kind,
+      'action': action,
+      'updated_at': DateTime.now().millisecondsSinceEpoch,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  static const _smsKinds = {
+    'purchase', 'billPayment', 'incomingTransfer', 'outgoingTransfer',
+    'refundOrReversal', 'cardRepayment', 'billNotice', 'security', 'unknown',
+  };
 
   String _senderKey(String sender) => sender.trim().toUpperCase().replaceAll(RegExp(r'\s+'), ' ');
 

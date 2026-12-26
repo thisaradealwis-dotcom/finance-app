@@ -20,7 +20,7 @@ void main() {
     database = await databaseFactoryFfi.openDatabase(
       inMemoryDatabasePath,
       options: OpenDatabaseOptions(
-        version: 3,
+        version: 5,
         onCreate: (db, _) async {
           await db.execute('''
             CREATE TABLE entries (
@@ -42,6 +42,15 @@ void main() {
               display_name TEXT NOT NULL,
               status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'paused', 'blocked')),
               updated_at INTEGER NOT NULL
+            )
+          ''');
+          await db.execute('''
+            CREATE TABLE sms_source_rules (
+              sender_key TEXT NOT NULL,
+              message_kind TEXT NOT NULL,
+              action TEXT NOT NULL CHECK (action IN ('allow', 'review', 'ignore')),
+              updated_at INTEGER NOT NULL,
+              PRIMARY KEY (sender_key, message_kind)
             )
           ''');
           await db.execute('''
@@ -163,6 +172,22 @@ void main() {
     await store.setSmsSourceStatus('Sampath Bank', 'approved');
     expect(await store.smsSourceStatus('  sampath bank '), 'approved');
     expect((await store.smsSources()).single['display_name'], 'Sampath Bank');
+  });
+
+  test('message type rules default to review and persist independently', () async {
+    await store.discoverSmsSources(['BANK']);
+    expect(await store.smsSourceRule('BANK', 'purchase'), 'review');
+    expect(await store.smsSourceRule('BANK', 'security'), 'ignore');
+    await store.setSmsSourceRule('BANK', 'purchase', 'allow');
+    await store.setSmsSourceRule('BANK', 'billPayment', 'ignore');
+    expect(await store.smsSourceRule('BANK', 'purchase'), 'allow');
+    expect(await store.smsSourceRule('BANK', 'billPayment'), 'ignore');
+    expect(await store.smsSourceRule('BANK', 'incomingTransfer'), 'review');
+  });
+
+  test('security SMS cannot be authorised and promotions use separate handling', () async {
+    expect(() => store.setSmsSourceRule('BANK', 'security', 'allow'), throwsArgumentError);
+    expect(() => store.setSmsSourceRule('BANK', 'promotion', 'ignore'), throwsArgumentError);
   });
 
   test('removing an SMS source never deletes financial history', () async {
