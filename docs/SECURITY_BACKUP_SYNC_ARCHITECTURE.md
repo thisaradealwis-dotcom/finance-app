@@ -82,7 +82,7 @@ Do not describe the app as encrypted end-to-end or production-secure until the o
 4. Google Drive OAuth, upload verification, versioned restore and corruption tests.
 5. Multi-device sync protocol, conflict handling and offline queue.
 6. Configurable SMS range import and regression tests.
-7. Weekly background scheduling, missed-run catch-up, Android battery/OEM tests.
+7. Verify weekly WorkManager scheduling, permission handling, missed-run overlap and Android battery/OEM behaviour on the target device.
 8. Unknown sender review queue and approved parser rules.
 
 Do not describe the app as production-ready until these gates have passed, including tests on the target Android device.
@@ -112,7 +112,11 @@ Do not describe the app as production-ready until these gates have passed, inclu
 - Promotional offers are stored in a separate local table with masked body text, deduplicated by sender/template/timestamp, and can be dismissed. They never create financial entries.
 - These new tables are currently local SQLite data. They are not yet encrypted, included in backup, or synchronised between phones.
 
-## Weekly background scan security gate
-- Weekly automatic SMS scanning is intentionally not enabled yet. The current Store still uses standard SQLite; SQLCipher is a dependency only and has not replaced the active database engine.
-- A background worker must not read financial SMS and write audit, offer or bill data into the current plaintext database. Enable the weekly worker only after SQLCipher is active, existing database migration is verified, and background permission/battery behaviour is tested on the target Android device.
-- Until then, users must run the manual SMS scan. This is a deliberate security gate, not a completed weekly automation feature.
+## Weekly background SMS capture (pre-production testing)
+- A unique Android WorkManager job is scheduled when the app starts. It requests a seven-day periodic interval and a battery-not-low constraint; Android may delay execution because of Doze, battery optimisation or manufacturer policy.
+- Each run scans the previous eight days to provide a one-day overlap for delayed execution. A deterministic message key and SQLite primary key make repeated scans idempotent.
+- The worker requires the user to have granted Android READ_SMS permission. If permission is absent, it exits without reading messages; the foreground SMS screen remains available to request permission.
+- The worker excludes messages matching common OTP/security wording and masks links and long numeric sequences before writing to the local pending queue. It never creates income/expense ledger entries.
+- The foreground SMS screen merges queued messages with the live inbox by sender and timestamp, preferring the original inbox body so existing transaction IDs remain stable. Existing sender approval, message-type rules, template recognition, offer separation and user confirmation remain authoritative.
+- Pending financial messages remain queued until imported, ignored, or dismissed. Promotions are moved to the separate offers table. Repeated scans do not create duplicate queue rows.
+- This is a pre-production implementation. The current Store still uses standard SQLite; SQLCipher is a dependency only and has not replaced the active database engine. The queue and masked message content are therefore not encrypted at rest. Use synthetic/test messages only until SQLCipher migration and target-device testing are complete.
