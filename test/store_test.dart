@@ -259,7 +259,7 @@ void main() {
     await store.recordSmsDecision(
       sender: fields['sender'] as String, fingerprint: fields['fingerprint'] as String,
       kind: fields['kind'] as String, decision: fields['decision'] as String,
-      reason: fields['reason']!, occurredAt: fields['occurredAt'] as int,
+      reason: fields['reason'] as String, occurredAt: fields['occurredAt'] as int,
     );
     final history = await store.smsAuditHistory();
     expect(history, hasLength(1));
