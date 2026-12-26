@@ -17,10 +17,10 @@ class WeeklySmsWorker(context: Context, params: WorkerParameters) : Worker(conte
         if (ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.READ_SMS)
             != PackageManager.PERMISSION_GRANTED) return Result.success()
         val now = System.currentTimeMillis()
-        val since = now - TimeUnit.DAYS.toMillis(8)
+        val since = now - TimeUnit.DAYS.toMillis(10)
         val databaseFile = applicationContext.getDatabasePath("finance.db")
         databaseFile.parentFile?.mkdirs()
-        val db = SQLiteDatabase.openOrCreateDatabase(databaseFile, null)
+        val db = SQLiteDatabase.openOrCreateDatabase(databaseFile.absolutePath, null)
         try {
             db.execSQL("""CREATE TABLE IF NOT EXISTS sms_pending (
                 id TEXT PRIMARY KEY, sender TEXT NOT NULL, body TEXT NOT NULL,
