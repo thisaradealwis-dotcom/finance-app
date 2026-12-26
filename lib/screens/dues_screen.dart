@@ -124,7 +124,7 @@ class _DuesScreenState extends State<DuesScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('To pay')),
+      appBar: AppBar(title: const Text('Bills & due dates')),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _loading ? null : () => _edit(),
         icon: const Icon(Icons.add),
