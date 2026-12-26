@@ -18,6 +18,8 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
   List<Entry> _entries = [];
+  bool _loading = true;
+  String? _error;
 
   String get _monthKey => formatDate(_month).substring(0, 7);
 
@@ -29,8 +31,26 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _load() async {
     final key = _monthKey;
-    final entries = await widget.store.month(key);
-    if (mounted && key == _monthKey) setState(() => _entries = entries);
+    if (mounted) setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final entries = await widget.store.month(key);
+      if (mounted && key == _monthKey) {
+        setState(() {
+          _entries = entries;
+          _loading = false;
+        });
+      }
+    } catch (error) {
+      if (mounted && key == _monthKey) {
+        setState(() {
+          _error = 'Could not load records: $error';
+          _loading = false;
+        });
+      }
+    }
   }
 
   void _moveMonth(int step) {
@@ -47,7 +67,14 @@ class _HomeScreenState extends State<HomeScreen> {
         builder: (_) => EntryForm(store: widget.store, entry: entry),
       ),
     );
-    await _load();
+    if (mounted) await _load();
+  }
+
+  Future<void> _openSms() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => SmsScreen(store: widget.store)),
+    );
+    if (mounted) await _load();
   }
 
   @override
@@ -69,12 +96,7 @@ class _HomeScreenState extends State<HomeScreen> {
           IconButton(
             tooltip: 'From SMS',
             icon: const Icon(Icons.sms),
-            onPressed: () async {
-              await Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => SmsScreen(store: widget.store)),
-              );
-              await _load();
-            },
+            onPressed: _openSms,
           ),
         ],
       ),
@@ -89,11 +111,13 @@ class _HomeScreenState extends State<HomeScreen> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               IconButton(
+                tooltip: 'Previous month',
                 onPressed: () => _moveMonth(-1),
                 icon: const Icon(Icons.chevron_left),
               ),
               Text(_monthKey, style: Theme.of(context).textTheme.titleMedium),
               IconButton(
+                tooltip: 'Next month',
                 onPressed: () => _moveMonth(1),
                 icon: const Icon(Icons.chevron_right),
               ),
@@ -114,13 +138,29 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
           Expanded(
-            child: _entries.isEmpty
-                ? const Center(child: Text('No records this month. Tap Add.'))
-                : ListView.builder(
-                    padding: const EdgeInsets.only(bottom: 96),
-                    itemCount: _entries.length,
-                    itemBuilder: (_, i) => _row(_entries[i]),
-                  ),
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : _error != null
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(_error!, textAlign: TextAlign.center),
+                              const SizedBox(height: 12),
+                              OutlinedButton(onPressed: _load, child: const Text('Retry')),
+                            ],
+                          ),
+                        ),
+                      )
+                    : _entries.isEmpty
+                        ? const Center(child: Text('No records this month. Tap Add.'))
+                        : ListView.builder(
+                            padding: const EdgeInsets.only(bottom: 96),
+                            itemCount: _entries.length,
+                            itemBuilder: (_, i) => _row(_entries[i]),
+                          ),
           ),
         ],
       ),
