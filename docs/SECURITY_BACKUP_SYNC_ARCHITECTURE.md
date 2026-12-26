@@ -114,7 +114,7 @@ Do not describe the app as production-ready until these gates have passed, inclu
 
 ## Weekly background SMS capture (pre-production testing)
 - A unique Android WorkManager job is scheduled when the app starts. It requests a seven-day periodic interval and a battery-not-low constraint; Android may delay execution because of Doze, battery optimisation or manufacturer policy.
-- Each run scans the previous eight days to provide a one-day overlap for delayed execution. A deterministic message key and SQLite primary key make repeated scans idempotent.
+- Each run scans the previous ten days to provide a three-day overlap for delayed execution. A deterministic message key and SQLite primary key make repeated scans idempotent.
 - The worker requires the user to have granted Android READ_SMS permission. If permission is absent, it exits without reading messages; the foreground SMS screen remains available to request permission.
 - The worker excludes messages matching common OTP/security wording and masks links and long numeric sequences before writing to the local pending queue. It never creates income/expense ledger entries.
 - The foreground SMS screen merges queued messages with the live inbox by sender and timestamp, preferring the original inbox body so existing transaction IDs remain stable. Existing sender approval, message-type rules, template recognition, offer separation and user confirmation remain authoritative.
