@@ -79,3 +79,5 @@ jobs:
             --title "$TITLE" \
             --notes "Built from ${{ github.sha }}" \
             --prerelease
+
+# UI refresh: keep the feature branch buildable on every update.
