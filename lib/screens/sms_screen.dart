@@ -565,6 +565,29 @@ class _SmsScreenState extends State<SmsScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          FutureBuilder<List<Map<String, Object?>>>(
+            future: widget.store.pendingSmsMessages(),
+            builder: (context, snapshot) {
+              final count = snapshot.data?.length ?? 0;
+              if (count == 0) return const SizedBox.shrink();
+              return Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.schedule_rounded),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          '$count masked messages captured by the weekly background scan are waiting for review.',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
           Text('Import period: $_rangeLabel', style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(height: 6),
           Text(_status),
