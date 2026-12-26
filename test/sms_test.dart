@@ -2,7 +2,7 @@ import 'package:finance_app/sms.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // Every amount, number and name here is made up.
-Sms sms(String sender, String body) => Sms(sender, body, DateTime(2030, 1, 5, 10));
+Sms sms(String sender, String body) => Sms(sender, body, DateTime(2026, 12, 25, 10));
 
 void main() {
   test('reads a card purchase', () {
