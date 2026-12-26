@@ -43,6 +43,7 @@ class Store {
         await _addSmsSources(db);
         await _addSmsSourceRules(db);
         await _addSmsIntelligence(db);
+        await _addSmsPending(db);
       },
       // Version 2 existed in two builds, only one of which created dues.
       // IF NOT EXISTS makes this migration safe for both layouts.
@@ -141,6 +142,40 @@ class Store {
       )
     ''');
     await db.execute('CREATE INDEX IF NOT EXISTS idx_sms_offers_time ON sms_offers(dismissed, received_at DESC)');
+  }
+
+  static Future<void> _addSmsPending(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS sms_pending (
+        id TEXT PRIMARY KEY,
+        sender TEXT NOT NULL,
+        body TEXT NOT NULL,
+        received_at INTEGER NOT NULL,
+        processed INTEGER NOT NULL DEFAULT 0 CHECK (processed IN (0, 1))
+      )
+    ''');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_sms_pending_time ON sms_pending(processed, received_at DESC)');
+  }
+
+  /// Pending, masked messages captured by the Android weekly worker.
+  Future<List<Map<String, Object?>>> pendingSmsMessages({int limit = 500}) async {
+    final rows = await _db.query(
+      'sms_pending',
+      where: 'processed = 0',
+      orderBy: 'received_at DESC',
+      limit: limit.clamp(1, 2000).toInt(),
+    );
+    return rows.map((row) => Map<String, Object?>.from(row)).toList();
+  }
+
+  Future<void> completePendingSms(Iterable<String> ids) async {
+    final values = ids.where((id) => id.trim().isNotEmpty).toSet().toList();
+    if (values.isEmpty) return;
+    await _db.transaction((txn) async {
+      for (final id in values) {
+        await txn.update('sms_pending', {'processed': 1}, where: 'id = ?', whereArgs: [id]);
+      }
+    });
   }
 
   String _stableHash(String value) {
