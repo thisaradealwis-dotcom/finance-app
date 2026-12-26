@@ -64,7 +64,7 @@ class _SmsScreenState extends State<SmsScreen> {
         }
       }
       for (final due in dues.values) {
-        await widget.store.addDueIfNew(due);
+        await widget.store.refreshDueFromSms(due);
       }
       if (!mounted) return;
       setState(() {
