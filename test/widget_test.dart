@@ -149,6 +149,51 @@ void main() {
     expect(formatDate(due.date), '2027-02-28');
   });
 
+  test('backup rejects fractional money values instead of truncating them', () {
+    final entry = Entry(
+      id: 'strict-money',
+      isIncome: false,
+      amountCents: 1250,
+      category: 'Food',
+      date: '2026-12-26',
+      updatedAt: 1,
+    );
+    final data = jsonDecode(Backup([entry], []).encode()) as Map<String, dynamic>;
+    (data['entries'] as List).first['amount_cents'] = 1250.75;
+    expect(() => Backup.decode(jsonEncode(data)), throwsFormatException);
+  });
+
+  test('backup rejects invalid boolean flags', () {
+    final entry = Entry(
+      id: 'strict-flag',
+      isIncome: false,
+      amountCents: 1250,
+      category: 'Food',
+      date: '2026-12-26',
+      updatedAt: 1,
+    );
+    final data = jsonDecode(Backup([entry], []).encode()) as Map<String, dynamic>;
+    (data['entries'] as List).first['deleted'] = 2;
+    expect(() => Backup.decode(jsonEncode(data)), throwsFormatException);
+  });
+
+  test('SMS transaction IDs remain deterministic for safe retries', () {
+    final sms = Sms('SAMPCC', 'Auth Pmt Rs. 250.00 at TEST SHOP Avl Bal', DateTime(2026, 12, 26));
+    final first = Payment(sms, 25000, 'TEST SHOP', 'Other');
+    final second = Payment(sms, 25000, 'TEST SHOP', 'Other');
+    expect(first.id, second.id);
+  });
+
+  test('future-dated bill messages are not imported', () {
+    final sms = Sms(
+      'COMBANK',
+      'Billing Summary of Credit Card Total Outstanding Amount - Rs. 10,000.00 '
+          'Minimum Due - Rs. 500.00 Due Date - 28.02.2027',
+      DateTime.now().add(const Duration(days: 2)),
+    );
+    expect(readDue(sms), isNull);
+  });
+
   test('samples handles invalid limits safely', () {
     expect(samples([Sms('BANK', 'Rs. 100', DateTime(2026))], perSender: 0), isEmpty);
   });
