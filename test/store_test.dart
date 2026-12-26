@@ -20,7 +20,7 @@ void main() {
     database = await databaseFactoryFfi.openDatabase(
       inMemoryDatabasePath,
       options: OpenDatabaseOptions(
-        version: 5,
+        version: 6,
         onCreate: (db, _) async {
           await db.execute('''
             CREATE TABLE entries (
@@ -51,6 +51,38 @@ void main() {
               action TEXT NOT NULL CHECK (action IN ('allow', 'review', 'ignore')),
               updated_at INTEGER NOT NULL,
               PRIMARY KEY (sender_key, message_kind)
+            )
+          ''');
+          await db.execute('''
+            CREATE TABLE sms_templates (
+              sender_key TEXT NOT NULL,
+              fingerprint TEXT NOT NULL,
+              message_kind TEXT NOT NULL,
+              approved INTEGER NOT NULL CHECK (approved IN (0, 1)),
+              sample_masked TEXT NOT NULL,
+              updated_at INTEGER NOT NULL,
+              PRIMARY KEY (sender_key, fingerprint)
+            )
+          ''');
+          await db.execute('''
+            CREATE TABLE sms_audit (
+              id TEXT PRIMARY KEY,
+              sender_key TEXT NOT NULL,
+              fingerprint TEXT NOT NULL,
+              message_kind TEXT NOT NULL,
+              decision TEXT NOT NULL,
+              reason TEXT NOT NULL,
+              occurred_at INTEGER NOT NULL
+            )
+          ''');
+          await db.execute('''
+            CREATE TABLE sms_offers (
+              id TEXT PRIMARY KEY,
+              sender_key TEXT NOT NULL,
+              fingerprint TEXT NOT NULL,
+              received_at INTEGER NOT NULL,
+              masked_body TEXT NOT NULL,
+              dismissed INTEGER NOT NULL DEFAULT 0 CHECK (dismissed IN (0, 1))
             )
           ''');
           await db.execute('''
@@ -196,6 +228,60 @@ void main() {
     await store.removeSmsSource('BANK');
     expect(await store.smsSources(), isEmpty);
     expect((await store.all()).single.id, 'entry-1');
+  });
+
+
+  test('approved SMS templates persist by sender and fingerprint', () async {
+    await store.approveSmsTemplate(
+      sender: 'BANK',
+      fingerprint: 'fp-123',
+      kind: 'purchase',
+      maskedSample: 'Purchase [amount] at SHOP',
+    );
+    expect(await store.approvedSmsTemplateKind('bank', 'fp-123'), 'purchase');
+    expect(await store.approvedSmsTemplateKind('bank', 'other'), isNull);
+    expect(() => store.approveSmsTemplate(
+      sender: 'BANK', fingerprint: 'bad', kind: 'security', maskedSample: 'OTP',
+    ), throwsArgumentError);
+  });
+
+  test('SMS audit history stores decisions once without raw message content', () async {
+    final fields = {
+      'sender': 'BANK', 'fingerprint': 'fp-1', 'kind': 'unknown',
+      'decision': 'review', 'reason': 'Sender not approved',
+      'occurredAt': 123456,
+    };
+    await store.recordSmsDecision(
+      sender: fields['sender']!, fingerprint: fields['fingerprint']!,
+      kind: fields['kind']!, decision: fields['decision']!,
+      reason: fields['reason']!, occurredAt: fields['occurredAt'] as int,
+    );
+    await store.recordSmsDecision(
+      sender: fields['sender']!, fingerprint: fields['fingerprint']!,
+      kind: fields['kind']!, decision: fields['decision']!,
+      reason: fields['reason']!, occurredAt: fields['occurredAt'] as int,
+    );
+    final history = await store.smsAuditHistory();
+    expect(history, hasLength(1));
+    expect(history.single.containsKey('raw_body'), isFalse);
+    expect(history.single['decision'], 'review');
+  });
+
+  test('offers persist independently and can be dismissed', () async {
+    await store.saveSmsOffer(
+      sender: 'SHOP', fingerprint: 'offer-fp', receivedAt: 1000,
+      maskedBody: '20% off [link]',
+    );
+    await store.saveSmsOffer(
+      sender: 'SHOP', fingerprint: 'offer-fp', receivedAt: 1000,
+      maskedBody: '20% off [link]',
+    );
+    expect(await store.smsOffers(), hasLength(1));
+    final offer = (await store.smsOffers()).single;
+    await store.dismissSmsOffer(offer['id'] as String);
+    expect(await store.smsOffers(), isEmpty);
+    expect(await store.smsOffers(includeDismissed: true), hasLength(1));
+    expect((await store.all()), isEmpty);
   });
 
   test('backup snapshot includes deleted records for safe future sync', () async {
