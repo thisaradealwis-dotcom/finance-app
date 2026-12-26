@@ -41,6 +41,7 @@ jobs:
           mkdir -p android/app
           printf '%s\n' '-keep class net.sqlcipher.** { *; }' > android/app/proguard-rules.pro
           grep -q 'minSdk = 23' "$GRADLE"
+          grep -q 'androidx.work:work-runtime-ktx' "$GRADLE" || sed -i '/dependencies {/a\\    implementation("androidx.work:work-runtime-ktx:2.10.0")' "$GRADLE"
 
       - name: Add the SMS permission
         run: |
