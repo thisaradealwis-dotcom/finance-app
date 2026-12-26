@@ -91,7 +91,10 @@ Payment? readPayment(Sms sms) {
 
 /// The amount due in this message, or null if no rule matches.
 Due? readDue(Sms sms) {
-  if (_otp.hasMatch(sms.body)) return null;
+  if (_otp.hasMatch(sms.body) ||
+      sms.date.isAfter(DateTime.now().add(const Duration(days: 1)))) {
+    return null;
+  }
   final sender = sms.sender.toUpperCase();
   if (sender.contains('COMBANK')) {
     final m = _cardBill.firstMatch(sms.body);
@@ -161,11 +164,14 @@ List<Sms> samples(List<Sms> messages, {int perSender = 3, int limit = 15}) {
   return picked;
 }
 
-/// A hash that stays the same between app versions (FNV-1a).
+/// Two independent 32-bit FNV-style hashes keep IDs stable across app versions
+/// while reducing the chance of two different SMS messages sharing an ID.
 String _hash(String text) {
-  var h = 0x811c9dc5;
+  var first = 0x811c9dc5;
+  var second = 0x9e3779b9;
   for (final unit in text.codeUnits) {
-    h = ((h ^ unit) * 0x01000193) & 0xffffffff;
+    first = ((first ^ unit) * 0x01000193) & 0xffffffff;
+    second = ((second ^ (unit + (first & 0xffff))) * 0x85ebca6b) & 0xffffffff;
   }
-  return h.toRadixString(16);
+  return '${first.toRadixString(16).padLeft(8, '0')}${second.toRadixString(16).padLeft(8, '0')}';
 }
