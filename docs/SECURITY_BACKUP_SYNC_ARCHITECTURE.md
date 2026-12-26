@@ -54,6 +54,26 @@ Status: approved architecture; implementation is phased. This document does not 
 - Only promote a new parsing rule after user confirmation and regression tests.
 - Distinguish purchase, salary/credit, debit, transfer, card repayment, refund/reversal and bill payment. Transfers and card repayments must not be double-counted as income/expense.
 
+## Implementation status (2026-12-26)
+
+Implemented on the feature branch:
+- Versioned Argon2id/AES-256-GCM recovery envelope for a random 256-bit DEK.
+- Device key-vault abstraction and Android secure-storage adapter. The raw DEK is stored through the platform encrypted-storage plugin; the recovery envelope is stored separately.
+- Authenticated attachment encryption primitive with per-file nonce and attachment-ID associated data.
+- SQLCipher and secure-storage dependencies added.
+- Android minimum SDK configured to 23 for the secure-storage dependency.
+- Android Auto Backup disabled so app-private plaintext data is not copied through the device's unrelated automatic cloud-backup path.
+- Unit tests cover key recovery, wrong passphrase, missing device key, attachment round-trip, wrong key/attachment ID, tampering and overwrite refusal.
+
+Not yet implemented:
+- SQLCipher is not yet the active database engine. The existing Store still opens the standard SQLite database.
+- Existing database migration to encrypted storage is not yet implemented.
+- The attachment encryption primitive is not yet wired into bill-photo save/preview paths; existing photos remain plaintext.
+- Key-vault setup/recovery is not yet connected to app startup.
+- No encrypted cloud backup or multi-device sync is implemented.
+
+Do not describe the app as encrypted end-to-end or production-secure until the outstanding items above are integrated and verified on a real Android device.
+
 ## Delivery gates
 
 1. SQLCipher integration and tested legacy database migration.
