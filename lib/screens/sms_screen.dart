@@ -98,7 +98,7 @@ class _SmsScreenState extends State<SmsScreen> {
       final existing = await widget.store.all();
       final pendingRows = await widget.store.pendingSmsMessages();
       final messages = <Map>[];
-      final seenMessages = <String>{};
+      final pendingIndexes = <String, int>{};
       for (final row in pendingRows) {
         final timestamp = row['received_at'] as int;
         if (timestamp < _sinceMillis ||
@@ -106,19 +106,29 @@ class _SmsScreenState extends State<SmsScreen> {
           continue;
         }
         final sender = row['sender'] as String;
-        final body = row['body'] as String;
-        final key = '$sender|$timestamp|$body';
-        if (seenMessages.add(key)) {
-          messages.add({'sender': sender, 'body': body, 'date': timestamp, '_pendingId': row['id']});
-        }
+        final key = '$sender|$timestamp';
+        pendingIndexes[key] = messages.length;
+        messages.add({
+          'sender': sender,
+          'body': row['body'],
+          'date': timestamp,
+          '_pendingId': row['id'],
+        });
       }
       for (final item in raw ?? <Map>[]) {
         final sender = item['sender'];
         final body = item['body'];
         final timestamp = item['date'];
         if (sender is! String || body is! String || timestamp is! num) continue;
-        final key = '$sender|${timestamp.toInt()}|$body';
-        if (seenMessages.add(key)) messages.add(item);
+        final key = '$sender|${timestamp.toInt()}';
+        final pendingIndex = pendingIndexes[key];
+        if (pendingIndex != null) {
+          // Prefer the original inbox body for stable legacy transaction IDs;
+          // carry the worker queue ID so the masked background copy is resolved.
+          messages[pendingIndex] = {...item, '_pendingId': messages[pendingIndex]['_pendingId']};
+        } else {
+          messages.add(item);
+        }
       }
       final payments = <Payment>[];
       final dues = <String, Due>{};
@@ -154,7 +164,10 @@ class _SmsScreenState extends State<SmsScreen> {
                 orElse: () => SmsKind.unknown);
           }
         }
-        if (kind != SmsKind.promotion && !isMoneyMessage(sms.sender, sms.body)) continue;
+        if (kind != SmsKind.promotion && !isMoneyMessage(sms.sender, sms.body)) {
+          if (sms.sourceId != null) completedPendingIds.add(sms.sourceId!);
+          continue;
+        }
         discoveredSenders.add(sms.sender);
         final sourceStatus = await widget.store.smsSourceStatus(sms.sender);
         if (sourceStatus == 'blocked' || sourceStatus == 'paused') {
