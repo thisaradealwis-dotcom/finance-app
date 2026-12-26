@@ -6,7 +6,12 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.CalendarContract
 import android.provider.Telephony
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
 import io.flutter.embedding.android.FlutterActivity
+import java.util.concurrent.TimeUnit
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
@@ -19,6 +24,12 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        val weeklyWork = PeriodicWorkRequestBuilder<WeeklySmsWorker>(7, TimeUnit.DAYS)
+            .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build())
+            .build()
+        WorkManager.getInstance(applicationContext).enqueueUniquePeriodicWork(
+            "finance-weekly-sms-scan", ExistingPeriodicWorkPolicy.KEEP, weeklyWork,
+        )
         // Opens the calendar's own "new event" screen, so no permission is needed.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/calendar")
             .setMethodCallHandler { call, result ->
