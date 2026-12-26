@@ -51,13 +51,13 @@ class Entry {
   factory Entry.fromMap(Map<String, Object?> m) => Entry(
         id: m['id'] as String,
         isIncome: m['is_income'] == 1,
-        amountCents: m['amount_cents'] as int,
+        amountCents: (m['amount_cents'] as num).toInt(),
         category: m['category'] as String,
         date: m['date'] as String,
-        note: m['note'] as String,
-        taxCents: m['tax_cents'] as int,
-        billFile: m['bill_file'] as String,
-        updatedAt: m['updated_at'] as int,
+        note: (m['note'] as String?) ?? '',
+        taxCents: ((m['tax_cents'] as num?) ?? 0).toInt(),
+        billFile: (m['bill_file'] as String?) ?? '',
+        updatedAt: ((m['updated_at'] as num?) ?? 0).toInt(),
         deleted: m['deleted'] == 1,
       );
 }
@@ -114,3 +114,14 @@ String formatCents(int cents) {
 
 String formatDate(DateTime d) =>
     '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+/// Strictly validates a YYYY-MM-DD date without DateTime's rollover behaviour.
+bool isValidEntryDate(String value) {
+  final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(value);
+  if (match == null) return false;
+  final year = int.parse(match.group(1)!);
+  final month = int.parse(match.group(2)!);
+  final day = int.parse(match.group(3)!);
+  final date = DateTime(year, month, day);
+  return date.year == year && date.month == month && date.day == day;
+}
