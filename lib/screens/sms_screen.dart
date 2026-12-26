@@ -108,11 +108,20 @@ class _SmsScreenState extends State<SmsScreen> {
           body,
           DateTime.fromMillisecondsSinceEpoch(timestamp.toInt()),
         );
-        if (sms.date.isAfter(DateTime.now().add(const Duration(days: 1))) ||
-            !isMoneyMessage(sms.sender, sms.body)) {
+        if (sms.date.isAfter(DateTime.now().add(const Duration(days: 1)))) continue;
+        final kind = classifySms(sms);
+        if (kind != SmsKind.promotion && !isMoneyMessage(sms.sender, sms.body)) continue;
+        discoveredSenders.add(sms.sender);
+        if (kind == SmsKind.promotion) {
+          promotions.add(sms);
           continue;
         }
-        discoveredSenders.add(sms.sender);\n        final kind = classifySms(sms);\n        if (kind == SmsKind.promotion) { promotions.add(sms); continue; }\n        final sourceStatus = await widget.store.smsSourceStatus(sms.sender);\n        if (sourceStatus != 'approved') { unread.add(sms); continue; }\n        final payment = readPayment(sms);
+        final sourceStatus = await widget.store.smsSourceStatus(sms.sender);
+        if (sourceStatus != 'approved') {
+          unread.add(sms);
+          continue;
+        }
+        final payment = readPayment(sms);
         final due = readDue(sms);
         if (payment != null) {
           if (!known.contains(payment.id)) payments.add(payment);
