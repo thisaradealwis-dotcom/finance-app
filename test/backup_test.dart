@@ -1,0 +1,40 @@
+import 'package:finance_app/backup.dart';
+import 'package:finance_app/due.dart';
+import 'package:finance_app/entry.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  // Made-up data.
+  final entry = Entry(
+    id: 'a',
+    isIncome: true,
+    amountCents: 100000,
+    category: 'Salary',
+    date: '2026-01-31',
+    note: 'quote " and, comma',
+    taxCents: 500,
+    updatedAt: 7,
+  );
+  final due = Due(id: 'd', title: 'Lease', amountCents: 5000, date: DateTime(2026, 2, 5), updatedAt: 3);
+
+  test('a backup reads back exactly', () {
+    final copy = Backup.decode(Backup([entry], [due]).encode());
+    expect(copy.entries.single.toMap(), entry.toMap());
+    expect(copy.dues.single.toMap(), due.toMap());
+  });
+
+  test('rejects cut off, foreign or damaged text', () {
+    final text = Backup([entry], [due]).encode();
+    for (final wrong in [
+      '',
+      'hello',
+      '[]',
+      text.substring(0, text.length - 5),
+      text.replaceFirst('100000', '-1'),
+      text.replaceFirst('2026-01-31', '2026-02-31'),
+      text.replaceFirst('"a"', '5'),
+    ]) {
+      expect(() => Backup.decode(wrong), throwsFormatException, reason: wrong);
+    }
+  });
+}

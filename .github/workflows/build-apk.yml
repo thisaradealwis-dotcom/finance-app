@@ -3,13 +3,17 @@ name: Build APK
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -31,16 +35,19 @@ jobs:
       - name: Add the SMS permission
         run: |
           M=android/app/src/main/AndroidManifest.xml
-          sed -i 's|<application|<uses-permission android:name="android.permission.READ_SMS" />\n    <application|' $M
-          grep -q READ_SMS $M
+          grep -q android.permission.READ_SMS "$M" || sed -i 's|<application|<uses-permission android:name="android.permission.READ_SMS" />\n    <application|' "$M"
+          grep -q android.permission.READ_SMS "$M"
 
       - run: flutter pub get
+
+      - run: flutter analyze --no-fatal-infos
 
       - run: flutter test
 
       - run: flutter build apk --release --build-number=${{ github.run_number }}
 
       - name: Sign and publish the APK
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -51,12 +58,12 @@ jobs:
           "$(ls "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)" dump permissions finance-app.apk
           TITLE="THROWAWAY test build ${{ github.run_number }}"
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/key.jks"
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/key.jks"
             APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
             "$APKSIGNER" sign --ks "$RUNNER_TEMP/key.jks" --ks-key-alias finance \
               --ks-pass env:KEYSTORE_PASSWORD finance-app.apk
             "$APKSIGNER" verify --print-certs finance-app.apk
-            rm "$RUNNER_TEMP/key.jks"
+            rm -f "$RUNNER_TEMP/key.jks"
             TITLE="Signed build ${{ github.run_number }}"
           fi
           gh release create "build-${{ github.run_number }}" finance-app.apk \

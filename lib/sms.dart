@@ -68,19 +68,22 @@ final _waterBill = RegExp('Total Due\\s*:\\s*$_amount');
 
 /// The payment in this message, or null if no rule matches.
 Payment? readPayment(Sms sms) {
-  if (_otp.hasMatch(sms.body)) return null;
+  if (_otp.hasMatch(sms.body) || sms.date.isAfter(DateTime.now().add(const Duration(days: 1)))) {
+    return null;
+  }
   final sender = sms.sender.toUpperCase();
   if (sender.contains('SAMPCC')) {
     final m = _sampathCard.firstMatch(sms.body);
     final cents = m == null ? null : parseCents(m.group(1)!);
-    if (cents == null) return null;
+    if (cents == null || cents <= 0) return null;
     final shop = m!.group(2)!.replaceAll('~', ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (shop.isEmpty) return null;
     return Payment(sms, cents, shop, guessCategory(shop));
   }
   if (sender.contains('EDL')) {
     final m = _electricity.firstMatch(sms.body);
     final cents = m == null ? null : parseCents(m.group(1)!);
-    if (cents == null) return null;
+    if (cents == null || cents <= 0) return null;
     return Payment(sms, cents, 'Electricity bill', 'Utilities');
   }
   return null;
@@ -88,22 +91,24 @@ Payment? readPayment(Sms sms) {
 
 /// The amount due in this message, or null if no rule matches.
 Due? readDue(Sms sms) {
+  if (_otp.hasMatch(sms.body)) return null;
   final sender = sms.sender.toUpperCase();
   if (sender.contains('COMBANK')) {
     final m = _cardBill.firstMatch(sms.body);
-    final total = m == null ? null : parseCents(m.group(1)!);
-    if (total == null) return null;
-    return _due(
-      'ComBank card',
-      total,
-      DateTime(int.parse(m!.group(5)!), int.parse(m.group(4)!), int.parse(m.group(3)!)),
-      parseCents(m.group(2)!),
-    );
+    if (m == null) return null;
+    final total = parseCents(m.group(1)!);
+    final minimum = parseCents(m.group(2)!);
+    final date = '${m.group(5)}-${m.group(4)}-${m.group(3)}';
+    if (total == null || total <= 0 || minimum == null || minimum < 0 ||
+        minimum > total || !isValidEntryDate(date)) {
+      return null;
+    }
+    return _due('ComBank card', total, DateTime.parse(date), minimum);
   }
   if (sender.contains('NWSDB')) {
     final m = _waterBill.firstMatch(sms.body);
     final total = m == null ? null : parseCents(m.group(1)!);
-    if (total == null) return null;
+    if (total == null || total <= 0) return null;
     final d = sms.date;
     return _due('Water bill', total, DateTime(d.year, d.month, d.day + 14));
   }
@@ -143,6 +148,7 @@ String guessCategory(String shop) {
 
 /// Up to [perSender] messages from each sender, so every format is shown.
 List<Sms> samples(List<Sms> messages, {int perSender = 3, int limit = 15}) {
+  if (perSender <= 0 || limit <= 0) return [];
   final seen = <String, int>{};
   final picked = <Sms>[];
   for (final m in messages) {

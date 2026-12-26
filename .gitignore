@@ -1,12 +1,35 @@
 build/
 .dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
 
-# Never commit keys, passwords or real money data
+# Android / IDE generated files
+.idea/
+.vscode/
+android/.gradle/
+android/local.properties
+
+# Signing material and credentials: never commit these
 *.jks
 *.keystore
 key.properties
+KEYSTORE_PASSWORD.txt
 .env
+.env.*
+*.pem
+*.p12
+*.pfx
+credentials.json
+service-account*.json
+
+# Personal financial exports and local databases
+*.db
+*.sqlite
+*.sqlite3
 *.pdf
 *.csv
 *.xlsx
+*.xls
 private/
+exports/
