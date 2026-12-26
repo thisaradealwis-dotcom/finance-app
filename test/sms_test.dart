@@ -16,6 +16,12 @@ void main() {
         SmsKind.purchase);
   });
 
+  test('template fingerprints ignore changing amounts and account numbers', () {
+    final a = sms('BANK', 'Purchase LKR 1,200.00 at SHOP card 12345678 on 25/12/2026');
+    final b = sms('BANK', 'Purchase LKR 9,500.00 at SHOP card 87654321 on 26/12/2026');
+    expect(smsTemplateFingerprint(a), smsTemplateFingerprint(b));
+  });
+
   test('gives two equal purchases different ids', () {
     String body(String bal) => 'Cr Crd no..0000 Auth Pmt LKR 250.00 at SAMPLE Avl Bal LKR $bal';
     expect(readPayment(sms('SAMPCCTXN', body('900.00')))!.id,
