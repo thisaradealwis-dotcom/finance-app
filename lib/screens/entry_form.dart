@@ -27,6 +27,7 @@ class _EntryFormState extends State<EntryForm> {
   late DateTime _date;
   String? _newPhoto;
   bool _saving = false;
+  bool _deleting = false;
 
   @override
   void initState() {
@@ -50,13 +51,21 @@ class _EntryFormState extends State<EntryForm> {
     super.dispose();
   }
 
+  void _showError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
   Future<void> _pickPhoto(ImageSource source) async {
-    final photo = await ImagePicker().pickImage(
-      source: source,
-      maxWidth: 2000,
-      imageQuality: 85,
-    );
-    if (photo != null && mounted) setState(() => _newPhoto = photo.path);
+    try {
+      final photo = await ImagePicker().pickImage(
+        source: source,
+        maxWidth: 2000,
+        imageQuality: 85,
+      );
+      if (photo != null && mounted) setState(() => _newPhoto = photo.path);
+    } catch (error) {
+      if (mounted) _showError('Could not select photo: $error');
+    }
   }
 
   Future<void> _pickDate() async {
@@ -72,9 +81,17 @@ class _EntryFormState extends State<EntryForm> {
   Future<void> _save() async {
     if (_saving || !_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
+    String? newBill;
+    final oldBill = widget.entry?.billFile ?? '';
     try {
-      var bill = widget.entry?.billFile ?? '';
-      if (_newPhoto != null) bill = await widget.store.keepBill(_newPhoto!);
+      var bill = oldBill;
+      if (_newPhoto != null) {
+        newBill = await widget.store.keepBill(_newPhoto!);
+        bill = newBill;
+      }
+      final tax = _isIncome && _tax.text.trim().isNotEmpty
+          ? parseCents(_tax.text)!
+          : 0;
       await widget.store.save(Entry(
         id: widget.entry?.id ?? newId(),
         isIncome: _isIncome,
@@ -82,25 +99,35 @@ class _EntryFormState extends State<EntryForm> {
         category: _category,
         date: formatDate(_date),
         note: _note.text.trim(),
-        taxCents: _isIncome ? parseCents(_tax.text) ?? 0 : 0,
+        taxCents: tax,
         billFile: bill,
         updatedAt: DateTime.now().millisecondsSinceEpoch,
       ));
+      if (newBill != null && oldBill.isNotEmpty) {
+        await widget.store.removeBill(oldBill);
+      }
       if (mounted) Navigator.of(context).pop();
     } catch (error) {
+      if (newBill != null) {
+        try {
+          await widget.store.removeBill(newBill);
+        } catch (_) {
+          // Keep the original record intact if cleanup itself fails.
+        }
+      }
       if (!mounted) return;
       setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not save: $error')),
-      );
+      _showError('Could not save record: $error');
     }
   }
 
   Future<void> _delete() async {
+    if (_deleting || _saving) return;
     final yes = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Delete this record?'),
+        content: const Text('The record will be hidden but retained for future sync.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -113,9 +140,16 @@ class _EntryFormState extends State<EntryForm> {
         ],
       ),
     );
-    if (yes != true) return;
-    await widget.store.delete(widget.entry!.id);
-    if (mounted) Navigator.of(context).pop();
+    if (yes != true || !mounted) return;
+    setState(() => _deleting = true);
+    try {
+      await widget.store.delete(widget.entry!.id);
+      if (mounted) Navigator.of(context).pop();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _deleting = false);
+      _showError('Could not delete record: $error');
+    }
   }
 
   @override
@@ -130,7 +164,10 @@ class _EntryFormState extends State<EntryForm> {
         title: Text(widget.entry == null ? 'Add record' : 'Edit record'),
         actions: [
           if (widget.entry != null)
-            IconButton(onPressed: _delete, icon: const Icon(Icons.delete)),
+            IconButton(
+              onPressed: _saving || _deleting ? null : _delete,
+              icon: const Icon(Icons.delete),
+            ),
         ],
       ),
       body: Form(
@@ -146,10 +183,12 @@ class _EntryFormState extends State<EntryForm> {
                   ButtonSegment(value: true, label: Text('Income')),
                 ],
                 selected: {_isIncome},
-                onSelectionChanged: (value) => setState(() {
-                  _isIncome = value.first;
-                  _category = (_isIncome ? incomeCategories : expenseCategories).first;
-                }),
+                onSelectionChanged: _saving || _deleting
+                    ? null
+                    : (value) => setState(() {
+                          _isIncome = value.first;
+                          _category = (_isIncome ? incomeCategories : expenseCategories).first;
+                        }),
               ),
               TextFormField(
                 controller: _amount,
@@ -158,7 +197,9 @@ class _EntryFormState extends State<EntryForm> {
                 decoration: const InputDecoration(labelText: 'Amount (LKR)'),
                 validator: (v) {
                   final cents = parseCents(v ?? '');
-                  return cents == null || cents == 0 ? 'Enter an amount' : null;
+                  return cents == null || cents <= 0
+                      ? 'Enter an amount greater than zero (up to 2 decimals)'
+                      : null;
                 },
               ),
               DropdownButtonFormField<String>(
@@ -169,7 +210,9 @@ class _EntryFormState extends State<EntryForm> {
                   for (final c in categories)
                     DropdownMenuItem(value: c, child: Text(c)),
                 ],
-                onChanged: (v) => _category = v!,
+                onChanged: _saving || _deleting ? null : (v) {
+                  if (v != null) setState(() => _category = v);
+                },
               ),
               TextFormField(
                 controller: _note,
@@ -182,21 +225,28 @@ class _EntryFormState extends State<EntryForm> {
                   decoration: const InputDecoration(
                     labelText: 'Tax deducted (leave empty if none)',
                   ),
-                  validator: (v) => (v ?? '').trim().isEmpty || parseCents(v!) != null
-                      ? null
-                      : 'Enter a number',
+                  validator: (v) {
+                    if ((v ?? '').trim().isEmpty) return null;
+                    final tax = parseCents(v!);
+                    if (tax == null) return 'Enter a valid amount';
+                    final income = parseCents(_amount.text);
+                    if (income != null && tax > income) {
+                      return 'Tax cannot exceed the income amount';
+                    }
+                    return null;
+                  },
                 ),
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.calendar_today),
                 title: Text(formatDate(_date)),
-                onTap: _pickDate,
+                onTap: _saving || _deleting ? null : _pickDate,
               ),
               Row(
                 children: [
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: () => _pickPhoto(ImageSource.camera),
+                      onPressed: _saving || _deleting ? null : () => _pickPhoto(ImageSource.camera),
                       icon: const Icon(Icons.photo_camera),
                       label: const Text('Take bill photo'),
                     ),
@@ -204,7 +254,7 @@ class _EntryFormState extends State<EntryForm> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: () => _pickPhoto(ImageSource.gallery),
+                      onPressed: _saving || _deleting ? null : () => _pickPhoto(ImageSource.gallery),
                       icon: const Icon(Icons.image),
                       label: const Text('Choose photo'),
                     ),
@@ -214,12 +264,17 @@ class _EntryFormState extends State<EntryForm> {
               if (photo != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Image.file(File(photo), height: 240),
+                  child: Image.file(
+                    File(photo),
+                    height: 240,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) => const Text('Bill photo is unavailable on this device.'),
+                  ),
                 ),
               const SizedBox(height: 16),
               FilledButton(
-                onPressed: _saving ? null : _save,
-                child: const Text('Save'),
+                onPressed: _saving || _deleting ? null : _save,
+                child: Text(_saving ? 'Saving…' : 'Save'),
               ),
             ],
           ),
