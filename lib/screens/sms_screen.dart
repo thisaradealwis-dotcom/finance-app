@@ -211,6 +211,94 @@ class _SmsScreenState extends State<SmsScreen> {
     }
   }
 
+
+  Future<void> _approveTemplate(Sms sms) async {
+    var selected = SmsKind.purchase;
+    final kind = await showDialog<SmsKind>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, refresh) => AlertDialog(
+          title: const Text('Approve message template'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text('This approves the message layout for this sender. The sender must still be approved separately, and every transaction still requires confirmation.'),
+            const SizedBox(height: 12),
+            DropdownButton<SmsKind>(
+              value: selected,
+              isExpanded: true,
+              items: const [
+                DropdownMenuItem(value: SmsKind.purchase, child: Text('Card purchase')),
+                DropdownMenuItem(value: SmsKind.billPayment, child: Text('Utility payment')),
+                DropdownMenuItem(value: SmsKind.incomingTransfer, child: Text('Money received')),
+                DropdownMenuItem(value: SmsKind.outgoingTransfer, child: Text('Transfer sent')),
+                DropdownMenuItem(value: SmsKind.refundOrReversal, child: Text('Refund / reversal')),
+                DropdownMenuItem(value: SmsKind.cardRepayment, child: Text('Card repayment')),
+                DropdownMenuItem(value: SmsKind.billNotice, child: Text('Bill notice')),
+              ],
+              onChanged: (value) {
+                if (value != null) refresh(() => selected = value);
+              },
+            ),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, selected), child: const Text('Approve template')),
+          ],
+        ),
+      ),
+    );
+    if (kind == null || !mounted) return;
+    await widget.store.approveSmsTemplate(
+      sender: sms.sender,
+      fingerprint: smsTemplateFingerprint(sms),
+      kind: kind.name,
+      maskedSample: mask(sms.body),
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Template approved. The sender still needs separate approval.')),
+    );
+  }
+
+  Future<void> _showAuditHistory() async {
+    final history = await widget.store.smsAuditHistory(limit: 100);
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.of(context).size.height * .75,
+          child: Column(children: [
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('SMS decision history', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+            ),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16),
+              child: Text('Stores sender, template fingerprint and decision reason only. Raw SMS bodies are not recorded in this history.'),
+            ),
+            const Divider(),
+            Expanded(
+              child: history.isEmpty
+                ? const Center(child: Text('No SMS decisions recorded yet.'))
+                : ListView.builder(
+                    itemCount: history.length,
+                    itemBuilder: (context, index) {
+                      final item = history[index];
+                      final date = DateTime.fromMillisecondsSinceEpoch(item['occurred_at'] as int);
+                      return ListTile(
+                        title: Text('${item['sender_key']} · ${item['decision']}'),
+                        subtitle: Text('${item['message_kind']} · ${item['reason']}\n${date.toIso8601String()}'),
+                      );
+                    },
+                  ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
   Future<void> _manageSources() async {
     await showModalBottomSheet<void>(
       context: context,
@@ -400,6 +488,7 @@ class _SmsScreenState extends State<SmsScreen> {
       appBar: AppBar(
         title: const Text('From SMS'),
         actions: [
+          IconButton(tooltip: 'SMS decision history', icon: const Icon(Icons.history), onPressed: _showAuditHistory),
           IconButton(tooltip: 'Manage SMS sources', icon: const Icon(Icons.tune_rounded), onPressed: _manageSources),
           PopupMenuButton<String>(
             tooltip: 'Choose SMS date range',
@@ -478,6 +567,11 @@ class _SmsScreenState extends State<SmsScreen> {
             for (final m in _unread.take(50))
               ListTile(
                 contentPadding: EdgeInsets.zero,
+                trailing: IconButton(
+                  tooltip: 'Approve this message template',
+                  icon: const Icon(Icons.rule_folder_outlined),
+                  onPressed: () => _approveTemplate(m),
+                ),
                 title: Text('${m.sender}  ·  ${formatDate(m.date)}'),
                 subtitle: Text(
                   '${smsKindLabel(classifySms(m))}\\n${mask(m.body)}',
