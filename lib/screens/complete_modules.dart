@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../entry.dart';
 import '../store.dart';
 import 'dues_screen.dart';
+import 'financial_accounts_screen.dart';
 import 'entry_form.dart';
 import 'feature_screens.dart';
 import 'sms_screen.dart';
@@ -295,6 +296,8 @@ class MoreScreen extends StatelessWidget {
         const SizedBox(height: 6),
         const Text('Bills, long-term planning, statement matching and app controls.', style: TextStyle(color: _muted)),
         const SizedBox(height: 16),
+        _MoreTile(icon: Icons.credit_card_rounded, title: 'Credit cards, loans & leases', detail: 'Outstanding balances and monthly commitments',
+          onTap: () => _open(context, FinancialAccountsScreen(store: store))),
         _MoreTile(icon: Icons.event_note_rounded, title: 'Bills & due dates', detail: 'Upcoming bills, card payments and reminders',
           onTap: () => _open(context, DuesScreen(store: store))),
         _MoreTile(icon: Icons.flag_rounded, title: 'Financial freedom', detail: 'Savings rate and long-term milestones',
