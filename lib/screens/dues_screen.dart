@@ -19,6 +19,8 @@ class _DuesScreenState extends State<DuesScreen> {
   static const _calendar = MethodChannel('finance/calendar');
 
   List<Due> _dues = [];
+  bool _loading = true;
+  String? _error;
 
   @override
   void initState() {
@@ -27,43 +29,88 @@ class _DuesScreenState extends State<DuesScreen> {
   }
 
   Future<void> _load() async {
-    final dues = await widget.store.unpaidDues();
-    if (mounted) setState(() => _dues = dues);
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
+    try {
+      final dues = await widget.store.unpaidDues();
+      if (mounted) setState(() {
+        _dues = dues;
+        _loading = false;
+      });
+    } catch (error) {
+      if (mounted) setState(() {
+        _error = 'Could not load bills: $error';
+        _loading = false;
+      });
+    }
   }
 
-  Future<void> _add() async {
-    final due = await showDialog<Due>(context: context, builder: (_) => const _DueDialog());
+  Future<void> _edit([Due? current]) async {
+    final due = await showDialog<Due>(
+      context: context,
+      builder: (_) => _DueDialog(initial: current),
+    );
     if (due == null) return;
-    await widget.store.saveDue(due);
-    await _load();
+    try {
+      await widget.store.saveDue(due);
+      await _load();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not save bill: $error')),
+        );
+      }
+    }
   }
 
   Future<void> _change(Due d, {bool paid = false, bool deleted = false}) async {
-    await widget.store.saveDue(Due(
-      id: d.id,
-      title: d.title,
-      amountCents: d.amountCents,
-      date: d.date,
-      minimumCents: d.minimumCents,
-      paid: paid,
-      deleted: deleted,
-      updatedAt: DateTime.now().millisecondsSinceEpoch,
-    ));
-    await _load();
+    try {
+      await widget.store.saveDue(Due(
+        id: d.id,
+        title: d.title,
+        amountCents: d.amountCents,
+        date: d.date,
+        minimumCents: d.minimumCents,
+        paid: paid,
+        deleted: deleted,
+        updatedAt: DateTime.now().millisecondsSinceEpoch,
+      ));
+      await _load();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not update bill: $error')),
+        );
+      }
+    }
   }
 
-  /// Opens the phone calendar with a reminder at 9 am the day before.
-  Future<void> _remind(Due d) async {
+  /// Opens the phone calendar with an event at 9 am the day before.
+  /// The user must save the event in the calendar app to activate it.
+  Future<void> _addCalendarEvent(Due d) async {
     final when = DateTime(d.date.year, d.date.month, d.date.day - 1, 9);
     try {
       await _calendar.invokeMethod('add', {
         'title': 'Pay ${d.title}: LKR ${formatCents(d.amountCents)}',
         'millis': when.millisecondsSinceEpoch,
       });
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Calendar opened. Save the event to activate the reminder.')),
+      );
     } on PlatformException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('No calendar app: ${e.message}')));
+          .showSnackBar(SnackBar(content: Text('Could not open calendar: ${e.message}')));
+    } on MissingPluginException {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Calendar integration is unavailable on this build.')),
+      );
     }
   }
 
@@ -77,60 +124,101 @@ class _DuesScreenState extends State<DuesScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('To pay')),
+      appBar: AppBar(title: const Text('Bills & due dates')),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: _add,
+        onPressed: _loading ? null : () => _edit(),
         icon: const Icon(Icons.add),
         label: const Text('Add bill'),
       ),
-      body: _dues.isEmpty
-          ? const Center(child: Text('Nothing to pay. Add a bill or read SMS.'))
-          : ListView(
-              padding: const EdgeInsets.only(bottom: 96),
-              children: [
-                for (final d in _dues)
-                  ListTile(
-                    title: Text('${d.title}: LKR ${formatCents(d.amountCents)}'),
-                    subtitle: Text([
-                      _when(d),
-                      if (d.minimumCents != null) 'minimum ${formatCents(d.minimumCents!)}',
-                    ].join(', ')),
-                    trailing: PopupMenuButton<String>(
-                      onSelected: (choice) {
-                        if (choice == 'remind') _remind(d);
-                        if (choice == 'paid') _change(d, paid: true);
-                        if (choice == 'delete') _change(d, deleted: true);
-                      },
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(value: 'remind', child: Text('Remind me')),
-                        PopupMenuItem(value: 'paid', child: Text('Mark as paid')),
-                        PopupMenuItem(value: 'delete', child: Text('Delete')),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _error != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(_error!, textAlign: TextAlign.center),
+                        const SizedBox(height: 12),
+                        OutlinedButton(onPressed: _load, child: const Text('Retry')),
                       ],
                     ),
                   ),
-              ],
-            ),
+                )
+              : _dues.isEmpty
+                  ? const Center(child: Text('Nothing to pay. Add a bill or read SMS.'))
+                  : ListView(
+                      padding: const EdgeInsets.only(bottom: 96),
+                      children: [
+                        for (final d in _dues)
+                          ListTile(
+                            title: Text('${d.title}: LKR ${formatCents(d.amountCents)}'),
+                            subtitle: Text([
+                              _when(d),
+                              if (d.minimumCents != null)
+                                'minimum ${formatCents(d.minimumCents!)}',
+                            ].join(', ')),
+                            onTap: () => _edit(d),
+                            trailing: PopupMenuButton<String>(
+                              onSelected: (choice) {
+                                if (choice == 'edit') _edit(d);
+                                if (choice == 'calendar') _addCalendarEvent(d);
+                                if (choice == 'paid') _change(d, paid: true);
+                                if (choice == 'delete') _change(d, deleted: true);
+                              },
+                              itemBuilder: (_) => const [
+                                PopupMenuItem(value: 'edit', child: Text('Edit bill')),
+                                PopupMenuItem(
+                                  value: 'calendar',
+                                  child: Text('Add calendar reminder'),
+                                ),
+                                PopupMenuItem(value: 'paid', child: Text('Mark as paid')),
+                                PopupMenuItem(value: 'delete', child: Text('Delete')),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
     );
   }
 }
 
 class _DueDialog extends StatefulWidget {
-  const _DueDialog();
+  const _DueDialog({this.initial});
+
+  final Due? initial;
 
   @override
   State<_DueDialog> createState() => _DueDialogState();
 }
 
 class _DueDialogState extends State<_DueDialog> {
-  final _title = TextEditingController();
-  final _amount = TextEditingController();
-  DateTime _date = DateTime.now();
+  late final TextEditingController _title;
+  late final TextEditingController _amount;
+  late final TextEditingController _minimum;
+  late DateTime _date;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final due = widget.initial;
+    _title = TextEditingController(text: due?.title ?? '');
+    _amount = TextEditingController(
+      text: due == null ? '' : formatCents(due.amountCents),
+    );
+    _minimum = TextEditingController(
+      text: due?.minimumCents == null ? '' : formatCents(due!.minimumCents!),
+    );
+    _date = due?.date ?? DateTime.now();
+  }
 
   @override
   void dispose() {
     _title.dispose();
     _amount.dispose();
+    _minimum.dispose();
     super.dispose();
   }
 
@@ -138,7 +226,7 @@ class _DueDialogState extends State<_DueDialog> {
     final picked = await showDatePicker(
       context: context,
       initialDate: _date,
-      firstDate: DateTime(2020),
+      firstDate: DateTime(2000),
       lastDate: DateTime(2100),
     );
     if (picked != null && mounted) setState(() => _date = picked);
@@ -146,17 +234,28 @@ class _DueDialogState extends State<_DueDialog> {
 
   void _save() {
     final cents = parseCents(_amount.text);
-    if (_title.text.trim().isEmpty || cents == null || cents == 0) {
-      setState(() => _error = 'Enter a name and an amount');
+    final minimumText = _minimum.text.trim();
+    final minimum = minimumText.isEmpty ? null : parseCents(minimumText);
+    if (_title.text.trim().isEmpty || cents == null || cents <= 0) {
+      setState(() => _error = 'Enter a bill name and a valid amount.');
       return;
     }
+    if (minimumText.isNotEmpty &&
+        (minimum == null || minimum < 0 || minimum > cents)) {
+      setState(() => _error = 'Minimum payment must not exceed the bill amount.');
+      return;
+    }
+    final old = widget.initial;
     Navigator.pop(
       context,
       Due(
-        id: newId(),
+        id: old?.id ?? newId(),
         title: _title.text.trim(),
         amountCents: cents,
         date: _date,
+        minimumCents: minimum,
+        paid: old?.paid ?? false,
+        deleted: old?.deleted ?? false,
         updatedAt: DateTime.now().millisecondsSinceEpoch,
       ),
     );
@@ -165,20 +264,31 @@ class _DueDialogState extends State<_DueDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Add bill'),
+      title: Text(widget.initial == null ? 'Add bill' : 'Edit bill'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
               controller: _title,
+              textCapitalization: TextCapitalization.sentences,
               decoration: const InputDecoration(labelText: 'Name, e.g. Bike lease'),
             ),
             TextField(
               controller: _amount,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: InputDecoration(labelText: 'Amount (LKR)', errorText: _error),
+              decoration: const InputDecoration(labelText: 'Total amount (LKR)'),
             ),
+            TextField(
+              controller: _minimum,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'Minimum payment (optional)'),
+            ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              ),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.calendar_today),

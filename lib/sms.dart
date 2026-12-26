@@ -91,7 +91,10 @@ Payment? readPayment(Sms sms) {
 
 /// The amount due in this message, or null if no rule matches.
 Due? readDue(Sms sms) {
-  if (_otp.hasMatch(sms.body)) return null;
+  if (_otp.hasMatch(sms.body) ||
+      sms.date.isAfter(DateTime.now().add(const Duration(days: 1)))) {
+    return null;
+  }
   final sender = sms.sender.toUpperCase();
   if (sender.contains('COMBANK')) {
     final m = _cardBill.firstMatch(sms.body);
@@ -161,7 +164,8 @@ List<Sms> samples(List<Sms> messages, {int perSender = 3, int limit = 15}) {
   return picked;
 }
 
-/// A hash that stays the same between app versions (FNV-1a).
+/// Stable FNV-1a hash. Do not change this algorithm: existing imported SMS
+/// transaction IDs depend on it, and changing it would re-import old messages.
 String _hash(String text) {
   var h = 0x811c9dc5;
   for (final unit in text.codeUnits) {

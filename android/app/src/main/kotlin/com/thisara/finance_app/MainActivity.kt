@@ -15,6 +15,7 @@ class MainActivity : FlutterActivity() {
     private val requestCode = 4101
     private var waiting: MethodChannel.Result? = null
     private var sinceMillis = 0L
+    private var untilExclusiveMillis = Long.MAX_VALUE
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -46,6 +47,7 @@ class MainActivity : FlutterActivity() {
                     result.error("busy", "Already reading", null)
                 } else {
                     sinceMillis = (call.argument<Number>("since") ?: 0).toLong()
+                    untilExclusiveMillis = (call.argument<Number>("until") ?: Long.MAX_VALUE).toLong()
                     if (checkSelfPermission(Manifest.permission.READ_SMS) ==
                         PackageManager.PERMISSION_GRANTED
                     ) {
@@ -80,8 +82,8 @@ class MainActivity : FlutterActivity() {
             contentResolver.query(
                 Telephony.Sms.Inbox.CONTENT_URI,
                 arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE),
-                "${Telephony.Sms.DATE} >= ?",
-                arrayOf(sinceMillis.toString()),
+                "${Telephony.Sms.DATE} >= ? AND ${Telephony.Sms.DATE} < ?",
+                arrayOf(sinceMillis.toString(), untilExclusiveMillis.toString()),
                 "${Telephony.Sms.DATE} DESC",
             )?.use { cursor ->
                 while (cursor.moveToNext() && messages.size < 3000) {
