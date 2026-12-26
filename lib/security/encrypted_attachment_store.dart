@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -90,7 +91,7 @@ class EncryptedAttachmentStore {
   }
 
   List<int> _aad(String id) =>
-      <int>[..._magic, ...id.codeUnits];
+      <int>[..._magic, ...utf8.encode(id)];
 
   void _validate(List<int> key, String id) {
     if (key.length != 32) {
