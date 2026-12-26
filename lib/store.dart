@@ -13,6 +13,10 @@ import 'entry.dart';
 class Store {
   Store._(this._db, this.billDir);
 
+  /// Creates a store around an already-open database for integration tests.
+  Store.testing(Database database, Directory billDirectory)
+      : this._(database, billDirectory);
+
   final Database _db;
   final Directory billDir;
 
