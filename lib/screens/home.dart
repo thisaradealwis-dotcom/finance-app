@@ -97,7 +97,7 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       final backup = await widget.store.backup();
       await Clipboard.setData(ClipboardData(text: backup.encode()));
-      if (mounted) _say('Backup copied. Paste it into a private note or message to yourself.');
+      if (mounted) _say('Backup copied. It is plain text and contains financial data; store it securely.');
     } catch (error) {
       if (mounted) _say('Could not make a backup: $error');
     }
@@ -113,7 +113,7 @@ class _HomeScreenState extends State<HomeScreen> {
         builder: (context) => AlertDialog(
           title: const Text('Restore this backup?'),
           content: Text('${backup.entries.length} records and ${backup.dues.length} bills. '
-              'Newer changes on this phone are kept. Bill photos are not included.'),
+              'Newer changes on this phone are kept. Bill photos are not included. The backup is plain text; keep it private.'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
             FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Restore')),
