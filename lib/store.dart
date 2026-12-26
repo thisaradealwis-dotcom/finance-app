@@ -50,6 +50,7 @@ class Store {
         await _addDuesAndIndex(db);
         await _addSmsSources(db);
         await _addSmsSourceRules(db);
+        await _addSmsIntelligence(db);
       },
     );
     try {
