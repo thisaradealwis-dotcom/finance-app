@@ -619,6 +619,10 @@ class _SmsScreenState extends State<SmsScreen> {
             icon: const Icon(Icons.schedule_send_rounded),
             label: const Text('Test background scan now'),
           ),
+          const Text(
+            'Grant SMS permission with Read SMS first. Android controls the exact timing of weekly background runs.',
+            style: TextStyle(fontSize: 12, color: Colors.blueGrey),
+          ),
           if (_payments.isNotEmpty) _heading('Payments found'),
           if (fresh.isNotEmpty)
             OutlinedButton(
