@@ -3,8 +3,10 @@ import 'entry.dart';
 
 /// Reads money messages. Everything here runs on the phone.
 class Sms {
-  Sms(this.sender, this.body, this.date);
+  Sms(this.sender, this.body, this.date, {this.sourceId});
 
+  /// Non-null when captured by the background worker; used to resolve its queue item.
+  final String? sourceId;
   final String sender;
   final String body;
   final DateTime date;
