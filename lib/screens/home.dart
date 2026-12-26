@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../entry.dart';
 import '../store.dart';
 import 'entry_form.dart';
+import 'sms_test.dart';
 
 /// One month of records with its totals.
 class HomeScreen extends StatefulWidget {
@@ -62,7 +63,18 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Finance App')),
+      appBar: AppBar(
+        title: const Text('Finance App'),
+        actions: [
+          IconButton(
+            tooltip: 'SMS test',
+            icon: const Icon(Icons.sms),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const SmsTestScreen()),
+            ),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _openForm,
         icon: const Icon(Icons.add),

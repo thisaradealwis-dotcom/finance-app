@@ -28,6 +28,12 @@ jobs:
       # Generates the android/ folder. Existing files are not overwritten.
       - run: flutter create --platforms=android --org com.thisara --project-name finance_app .
 
+      - name: Add the SMS permission
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's|<application|<uses-permission android:name="android.permission.READ_SMS" />\n    <application|' $M
+          grep -q READ_SMS $M
+
       - run: flutter pub get
 
       - run: flutter test
@@ -41,6 +47,8 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           cp build/app/outputs/flutter-apk/app-release.apk finance-app.apk
+          echo "Permissions in this APK:"
+          "$(ls "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)" dump permissions finance-app.apk
           TITLE="THROWAWAY test build ${{ github.run_number }}"
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/key.jks"
