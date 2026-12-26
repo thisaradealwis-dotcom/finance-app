@@ -19,7 +19,8 @@ class SmsScreen extends StatefulWidget {
 class _SmsScreenState extends State<SmsScreen> {
   static const _channel = MethodChannel('finance/sms');
 
-  List<Sms> _unread = [];\n  List<Sms> _promotions = [];
+  List<Sms> _unread = [];
+  List<Sms> _promotions = [];
   List<Payment> _payments = [];
   List<Entry> _existing = [];
   String _status = 'Choose a period, then tap Read SMS.';
@@ -96,7 +97,9 @@ class _SmsScreenState extends State<SmsScreen> {
       final existing = await widget.store.all();
       final payments = <Payment>[];
       final dues = <String, Due>{};
-      final unread = <Sms>[];\n      final promotions = <Sms>[];\n      final discoveredSenders = <String>{};
+      final unread = <Sms>[];
+      final promotions = <Sms>[];
+      final discoveredSenders = <String>{};
       // Newest first, so the first bill seen for a title is the current one.
       for (final m in raw ?? <Map>[]) {
         final sender = m['sender'];
@@ -131,7 +134,8 @@ class _SmsScreenState extends State<SmsScreen> {
           unread.add(sms);
         }
       }
-      await widget.store.discoverSmsSources(discoveredSenders);\n      for (final due in dues.values) {
+      await widget.store.discoverSmsSources(discoveredSenders);
+      for (final due in dues.values) {
         await widget.store.refreshDueFromSms(due);
       }
       if (!mounted) return;
@@ -294,7 +298,8 @@ class _SmsScreenState extends State<SmsScreen> {
     final fresh = _payments.where((p) => !_looksRepeated(p)).toList();
     return Scaffold(
       appBar: AppBar(
-        title: const Text('From SMS'),\n        actions: [IconButton(tooltip: 'Manage SMS sources', icon: const Icon(Icons.tune_rounded), onPressed: _manageSources)],
+        title: const Text('From SMS'),
+        actions: [IconButton(tooltip: 'Manage SMS sources', icon: const Icon(Icons.tune_rounded), onPressed: _manageSources)],
         actions: [
           PopupMenuButton<String>(
             tooltip: 'Choose SMS date range',
