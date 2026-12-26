@@ -32,6 +32,16 @@ jobs:
       # Generates the android/ folder. Existing files are not overwritten.
       - run: flutter create --platforms=android --org com.thisara --project-name finance_app .
 
+      # SQLCipher and secure storage require Android API 23 or newer.
+      - name: Configure Android security dependencies
+        run: |
+          GRADLE=android/app/build.gradle.kts
+          test -f "$GRADLE"
+          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 23/' "$GRADLE"
+          mkdir -p android/app
+          printf '%s\\n' '-keep class net.sqlcipher.** { *; }' > android/app/proguard-rules.pro
+          grep -q 'minSdk = 23' "$GRADLE"
+
       - name: Add the SMS permission
         run: |
           M=android/app/src/main/AndroidManifest.xml
