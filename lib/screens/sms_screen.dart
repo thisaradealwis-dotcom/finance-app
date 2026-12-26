@@ -485,12 +485,12 @@ class _SmsScreenState extends State<SmsScreen> {
         adding.map((payment) => payment.toEntry()).toList(),
       );
       final latest = await widget.store.all();
+      await widget.store.completePendingSms(
+        adding.map((payment) => payment.sms.sourceId).whereType<String>(),
+      );
       if (!mounted) return;
       setState(() {
         _existing = latest;
-        await widget.store.completePendingSms(
-          adding.map((payment) => payment.sms.sourceId).whereType<String>(),
-        );
         _payments.removeWhere((payment) => unique.containsKey(payment.id));
         _status = 'Added $added. ${_payments.length} left to check.';
       });
