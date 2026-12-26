@@ -104,8 +104,8 @@ class _AccountDialogState extends State<_AccountDialog> {
     final statement = int.tryParse(_statementDay.text);
     final due = int.tryParse(_dueDay.text);
     if (_name.text.trim().isEmpty || original == null || outstanding == null ||
-        outstanding > original || (widget.type == 'creditCard' &&
-        (limit == null || limit < original || statement == null || statement < 1 || statement > 31 || due == null || due < 1 || due > 31)) ||
+        (widget.type != 'creditCard' && outstanding > original) || (widget.type == 'creditCard' &&
+        (limit == null || limit < outstanding || statement == null || statement < 1 || statement > 31 || due == null || due < 1 || due > 31)) ||
         (_monthly.text.trim().isNotEmpty && monthly == null) || (rate != null && rate < 0)) {
       setState(() => _error = 'Check the account name, amounts, credit limit and dates.');
       return;
