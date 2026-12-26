@@ -76,6 +76,23 @@ class _SmsScreenState extends State<SmsScreen> {
     });
   }
 
+  Future<void> _runBackgroundScanNow() async {
+    try {
+      await _channel.invokeMethod<void>('runBackgroundNow');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Background scan queued. Wait briefly, then tap Read SMS to review captured messages.'),
+        ),
+      );
+    } on PlatformException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not queue background scan: ${error.message}')),
+      );
+    }
+  }
+
   Future<void> _read() async {
     if (_busy) return;
     setState(() {
@@ -595,6 +612,12 @@ class _SmsScreenState extends State<SmsScreen> {
           FilledButton(
             onPressed: _busy ? null : _read,
             child: Text(_busy ? 'Please wait…' : 'Read SMS'),
+          ),
+          const SizedBox(height: 6),
+          OutlinedButton.icon(
+            onPressed: _busy ? null : _runBackgroundScanNow,
+            icon: const Icon(Icons.schedule_send_rounded),
+            label: const Text('Test background scan now'),
           ),
           if (_payments.isNotEmpty) _heading('Payments found'),
           if (fresh.isNotEmpty)
