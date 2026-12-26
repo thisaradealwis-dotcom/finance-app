@@ -185,7 +185,7 @@ class Store {
   }
 
   Future<List<Map<String, Object?>>> smsAuditHistory({int limit = 100}) async {
-    final safeLimit = limit.clamp(1, 500);
+    final safeLimit = limit.clamp(1, 500).toInt();
     final rows = await _db.query('sms_audit',
       orderBy: 'occurred_at DESC', limit: safeLimit);
     return rows.map((row) => Map<String, Object?>.from(row)).toList();
@@ -235,7 +235,7 @@ class Store {
   Future<List<Map<String, Object?>>> smsOffers({bool includeDismissed = false, int limit = 200}) async {
     final rows = await _db.query('sms_offers',
       where: includeDismissed ? null : 'dismissed = 0',
-      orderBy: 'received_at DESC', limit: limit.clamp(1, 1000));
+      orderBy: 'received_at DESC', limit: limit.clamp(1, 1000).toInt());
     return rows.map((row) => Map<String, Object?>.from(row)).toList();
   }
 
