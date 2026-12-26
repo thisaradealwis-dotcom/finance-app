@@ -84,23 +84,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        shell: bash
         run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_BASE64" || { echo "Signing keystore is not configured; refusing to publish an unsigned APK."; exit 1; }
+          test -n "$KEYSTORE_PASSWORD" || { echo "Keystore password is not configured; refusing to publish an unsigned APK."; exit 1; }
           cp build/app/outputs/flutter-apk/app-release.apk finance-app.apk
-          echo "Permissions in this APK:"
-          "$(ls "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)" dump permissions finance-app.apk
-          TITLE="THROWAWAY test build ${{ github.run_number }}"
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
-            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/key.jks"
-            APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
-            "$APKSIGNER" sign --ks "$RUNNER_TEMP/key.jks" --ks-key-alias finance \
-              --ks-pass env:KEYSTORE_PASSWORD finance-app.apk
-            "$APKSIGNER" verify --print-certs finance-app.apk
-            rm -f "$RUNNER_TEMP/key.jks"
-            TITLE="Signed build ${{ github.run_number }}"
-          fi
+          KEYSTORE="$RUNNER_TEMP/finance-signing.jks"
+          trap 'rm -f "$KEYSTORE" finance-app.apk' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE"
+          APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
+          "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias finance \
+            --ks-pass env:KEYSTORE_PASSWORD finance-app.apk
+          "$APKSIGNER" verify --verbose --print-certs finance-app.apk
           gh release create "build-${{ github.run_number }}" finance-app.apk \
-            --title "$TITLE" \
+            --title "Signed build ${{ github.run_number }}" \
             --notes "Built from ${{ github.sha }}" \
             --prerelease
 
-# UI refresh: keep the feature branch buildable on every update.
