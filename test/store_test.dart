@@ -20,7 +20,7 @@ void main() {
     database = await databaseFactoryFfi.openDatabase(
       inMemoryDatabasePath,
       options: OpenDatabaseOptions(
-        version: 6,
+        version: 7,
         onCreate: (db, _) async {
           await db.execute('''
             CREATE TABLE entries (
@@ -86,6 +86,15 @@ void main() {
             )
           ''');
           await db.execute('''
+            CREATE TABLE sms_pending (
+              id TEXT PRIMARY KEY,
+              sender TEXT NOT NULL,
+              body TEXT NOT NULL,
+              received_at INTEGER NOT NULL,
+              processed INTEGER NOT NULL DEFAULT 0 CHECK (processed IN (0, 1))
+            )
+          ''');
+          await db.execute('''
             CREATE TABLE dues (
               id TEXT PRIMARY KEY,
               title TEXT NOT NULL,
@@ -126,6 +135,27 @@ void main() {
         updatedAt: updatedAt,
         deleted: deleted,
       );
+
+  test('background SMS queue is persistent, deduplicated and dismissible', () async {
+    await database.insert('sms_pending', {
+      'id': 'pending-1',
+      'sender': 'BANK',
+      'body': 'Card purchase LKR 1,250 at SHOP',
+      'received_at': 1000,
+      'processed': 0,
+    });
+    await database.insert('sms_pending', {
+      'id': 'pending-1',
+      'sender': 'BANK',
+      'body': 'Card purchase LKR 1,250 at SHOP',
+      'received_at': 1000,
+      'processed': 0,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+
+    expect((await store.pendingSmsMessages()).length, 1);
+    await store.completePendingSms(['pending-1', 'pending-1']);
+    expect(await store.pendingSmsMessages(), isEmpty);
+  });
 
   test('batch import is atomic and safe to retry', () async {
     final records = [entry(), entry(id: 'entry-2', amount: 20000)];
