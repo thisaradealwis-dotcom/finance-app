@@ -23,7 +23,7 @@ class Store {
   static Future<Store> open() async {
     final db = await openDatabase(
       p.join(await getDatabasesPath(), 'finance.db'),
-      version: 5,
+      version: 6,
       onCreate: (db, _) async {
         await db.execute('''
           CREATE TABLE entries (
@@ -42,6 +42,7 @@ class Store {
         await _addDuesAndIndex(db);
         await _addSmsSources(db);
         await _addSmsSourceRules(db);
+        await _addSmsIntelligence(db);
       },
       // Version 2 existed in two builds, only one of which created dues.
       // IF NOT EXISTS makes this migration safe for both layouts.
@@ -102,6 +103,145 @@ class Store {
         PRIMARY KEY (sender_key, message_kind)
       )
     ''');
+  }
+
+  static Future<void> _addSmsIntelligence(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS sms_templates (
+        sender_key TEXT NOT NULL,
+        fingerprint TEXT NOT NULL,
+        message_kind TEXT NOT NULL,
+        approved INTEGER NOT NULL CHECK (approved IN (0, 1)),
+        sample_masked TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (sender_key, fingerprint)
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS sms_audit (
+        id TEXT PRIMARY KEY,
+        sender_key TEXT NOT NULL,
+        fingerprint TEXT NOT NULL,
+        message_kind TEXT NOT NULL,
+        decision TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        occurred_at INTEGER NOT NULL
+      )
+    ''');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_sms_audit_time ON sms_audit(occurred_at DESC)');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS sms_offers (
+        id TEXT PRIMARY KEY,
+        sender_key TEXT NOT NULL,
+        fingerprint TEXT NOT NULL,
+        received_at INTEGER NOT NULL,
+        masked_body TEXT NOT NULL,
+        dismissed INTEGER NOT NULL DEFAULT 0 CHECK (dismissed IN (0, 1))
+      )
+    ''');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_sms_offers_time ON sms_offers(dismissed, received_at DESC)');
+  }
+
+  String _stableHash(String value) {
+    var hash = 0x811c9dc5;
+    for (final unit in value.codeUnits) {
+      hash = ((hash ^ unit) * 0x01000193) & 0xffffffff;
+    }
+    return hash.toRadixString(16);
+  }
+
+  Future<void> approveSmsTemplate({
+    required String sender,
+    required String fingerprint,
+    required String kind,
+    required String maskedSample,
+  }) async {
+    if (!_smsKinds.contains(kind) || kind == 'security') {
+      throw ArgumentError('This SMS type cannot be approved as a financial template');
+    }
+    final senderKey = _senderKey(sender);
+    if (senderKey.isEmpty || fingerprint.trim().isEmpty) {
+      throw ArgumentError('Sender and fingerprint are required');
+    }
+    await _db.insert('sms_templates', {
+      'sender_key': senderKey,
+      'fingerprint': fingerprint,
+      'message_kind': kind,
+      'approved': 1,
+      'sample_masked': maskedSample,
+      'updated_at': DateTime.now().millisecondsSinceEpoch,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<String?> approvedSmsTemplateKind(String sender, String fingerprint) async {
+    final rows = await _db.query('sms_templates',
+      columns: ['message_kind', 'approved'],
+      where: 'sender_key = ? AND fingerprint = ?',
+      whereArgs: [_senderKey(sender), fingerprint],
+      limit: 1);
+    if (rows.isEmpty || rows.first['approved'] != 1) return null;
+    return rows.first['message_kind'] as String;
+  }
+
+  Future<List<Map<String, Object?>>> smsAuditHistory({int limit = 100}) async {
+    final safeLimit = limit.clamp(1, 500);
+    final rows = await _db.query('sms_audit',
+      orderBy: 'occurred_at DESC', limit: safeLimit);
+    return rows.map((row) => Map<String, Object?>.from(row)).toList();
+  }
+
+  Future<void> recordSmsDecision({
+    required String sender,
+    required String fingerprint,
+    required String kind,
+    required String decision,
+    required String reason,
+    required int occurredAt,
+  }) async {
+    final senderKey = _senderKey(sender);
+    if (senderKey.isEmpty || fingerprint.isEmpty || occurredAt < 0) return;
+    final id = 'audit-${_stableHash('$senderKey|$fingerprint|$occurredAt|$decision')}';
+    await _db.insert('sms_audit', {
+      'id': id,
+      'sender_key': senderKey,
+      'fingerprint': fingerprint,
+      'message_kind': kind,
+      'decision': decision,
+      'reason': reason,
+      'occurred_at': occurredAt,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+  }
+
+  Future<void> saveSmsOffer({
+    required String sender,
+    required String fingerprint,
+    required int receivedAt,
+    required String maskedBody,
+  }) async {
+    final senderKey = _senderKey(sender);
+    if (senderKey.isEmpty || fingerprint.isEmpty || receivedAt < 0) return;
+    final id = 'offer-${_stableHash('$senderKey|$fingerprint|$receivedAt')}';
+    await _db.insert('sms_offers', {
+      'id': id,
+      'sender_key': senderKey,
+      'fingerprint': fingerprint,
+      'received_at': receivedAt,
+      'masked_body': maskedBody,
+      'dismissed': 0,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+  }
+
+  Future<List<Map<String, Object?>>> smsOffers({bool includeDismissed = false, int limit = 200}) async {
+    final rows = await _db.query('sms_offers',
+      where: includeDismissed ? null : 'dismissed = 0',
+      orderBy: 'received_at DESC', limit: limit.clamp(1, 1000));
+    return rows.map((row) => Map<String, Object?>.from(row)).toList();
+  }
+
+  Future<void> dismissSmsOffer(String id) async {
+    if (id.trim().isEmpty) return;
+    await _db.update('sms_offers', {'dismissed': 1},
+      where: 'id = ?', whereArgs: [id]);
   }
 
   static const smsMessageKinds = <String>[
