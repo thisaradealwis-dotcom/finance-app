@@ -89,6 +89,16 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Transactions')),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () async {
+          await Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => EntryForm(store: widget.store),
+          ));
+          if (mounted) _load();
+        },
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('Add record'),
+      ),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
@@ -289,6 +299,8 @@ class MoreScreen extends StatelessWidget {
           onTap: () => _open(context, DuesScreen(store: store))),
         _MoreTile(icon: Icons.flag_rounded, title: 'Financial freedom', detail: 'Savings rate and long-term milestones',
           onTap: () => _open(context, FreedomScreen(store: store))),
+        _MoreTile(icon: Icons.local_offer_outlined, title: 'Offers & promotions', detail: 'Review saved promotional messages separately from transactions',
+          onTap: () => _open(context, SmsScreen(store: store))),
         _MoreTile(icon: Icons.compare_arrows_rounded, title: 'Statement matching', detail: 'Review the current import and reconciliation status',
           onTap: () => _open(context, StatementScreen(store: store))),
         _MoreTile(icon: Icons.settings_rounded, title: 'Settings & security', detail: 'Data handling, backup status and feature readiness',
