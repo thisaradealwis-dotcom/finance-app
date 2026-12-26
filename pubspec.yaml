@@ -1,13 +1,21 @@
 name: finance_app
 description: Private personal finance app.
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.2.0+2
 
 environment:
   sdk: ^3.5.0
 
 dependencies:
   flutter:
+    sdk: flutter
+  image_picker: ^1.1.0
+  path: ^1.9.0
+  path_provider: ^2.1.0
+  sqflite: ^2.3.0
+
+dev_dependencies:
+  flutter_test:
     sdk: flutter
 
 flutter:

@@ -30,6 +30,8 @@ jobs:
 
       - run: flutter pub get
 
+      - run: flutter test
+
       - run: flutter build apk --release --build-number=${{ github.run_number }}
 
       - name: Sign and publish the APK

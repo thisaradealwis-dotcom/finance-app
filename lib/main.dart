@@ -1,21 +1,25 @@
 import 'package:flutter/material.dart';
 
-void main() => runApp(const FinanceApp());
+import 'screens/home.dart';
+import 'store.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final store = await Store.open();
+  runApp(FinanceApp(store: store));
+}
 
 class FinanceApp extends StatelessWidget {
-  const FinanceApp({super.key});
+  const FinanceApp({super.key, required this.store});
+
+  final Store store;
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Finance App',
       theme: ThemeData(colorSchemeSeed: Colors.teal),
-      home: Scaffold(
-        appBar: AppBar(title: const Text('Finance App')),
-        body: const Center(
-          child: Text('Build test 1: the pipeline works.'),
-        ),
-      ),
+      home: HomeScreen(store: store),
     );
   }
 }
