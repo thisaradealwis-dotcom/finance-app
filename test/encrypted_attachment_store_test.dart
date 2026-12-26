@@ -1,0 +1,97 @@
+import 'dart:io';
+import 'dart:math';
+
+import 'package:finance_app/security/encrypted_attachment_store.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  late Directory directory;
+  late EncryptedAttachmentStore store;
+  final key = List<int>.generate(32, (i) => i);
+  final clear = List<int>.generate(1024, (i) => Random(i).nextInt(256));
+
+  setUp(() async {
+    directory = await Directory.systemTemp.createTemp('finance-attachments-');
+    store = EncryptedAttachmentStore();
+  });
+
+  tearDown(() async {
+    if (await directory.exists()) await directory.delete(recursive: true);
+  });
+
+  test('encrypts and decrypts attachment bytes', () async {
+    final file = File('${directory.path}/receipt.bin');
+    await store.write(
+      destination: file,
+      clearBytes: clear,
+      dataKey: key,
+      attachmentId: 'entry-123',
+    );
+
+    final stored = await file.readAsBytes();
+    expect(stored, isNot(contains(clear.first)));
+    expect(
+      await store.read(source: file, dataKey: key, attachmentId: 'entry-123'),
+      equals(clear),
+    );
+  });
+
+  test('rejects a different attachment ID and wrong key', () async {
+    final file = File('${directory.path}/receipt.bin');
+    await store.write(
+      destination: file,
+      clearBytes: clear,
+      dataKey: key,
+      attachmentId: 'entry-123',
+    );
+
+    await expectLater(
+      store.read(source: file, dataKey: key, attachmentId: 'entry-456'),
+      throwsA(anything),
+    );
+    await expectLater(
+      store.read(source: file, dataKey: List<int>.filled(32, 9), attachmentId: 'entry-123'),
+      throwsA(anything),
+    );
+  });
+
+  test('rejects tampered ciphertext', () async {
+    final file = File('${directory.path}/receipt.bin');
+    await store.write(
+      destination: file,
+      clearBytes: clear,
+      dataKey: key,
+      attachmentId: 'entry-123',
+    );
+    final bytes = await file.readAsBytes();
+    bytes[bytes.length - 1] ^= 1;
+    await file.writeAsBytes(bytes, flush: true);
+
+    await expectLater(
+      store.read(source: file, dataKey: key, attachmentId: 'entry-123'),
+      throwsA(anything),
+    );
+  });
+
+  test('refuses to overwrite an existing encrypted file', () async {
+    final file = File('${directory.path}/receipt.bin');
+    await store.write(
+      destination: file,
+      clearBytes: clear,
+      dataKey: key,
+      attachmentId: 'entry-123',
+    );
+    final original = await file.readAsBytes();
+
+    await expectLater(
+      store.write(
+        destination: file,
+        clearBytes: clear,
+        dataKey: key,
+        attachmentId: 'entry-123',
+      ),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(await file.readAsBytes(), equals(original));
+  });
+}
