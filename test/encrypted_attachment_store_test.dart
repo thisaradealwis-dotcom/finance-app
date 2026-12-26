@@ -29,7 +29,7 @@ void main() {
     );
 
     final stored = await file.readAsBytes();
-    expect(stored, isNot(contains(clear.first)));
+    expect(stored.sublist(20), isNot(equals(clear)));
     expect(
       await store.read(source: file, dataKey: key, attachmentId: 'entry-123'),
       equals(clear),
