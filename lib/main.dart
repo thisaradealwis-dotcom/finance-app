@@ -5,8 +5,106 @@ import 'store.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final store = await Store.open();
-  runApp(FinanceApp(store: store));
+  runApp(const FinanceBootstrap());
+}
+
+/// Opens the local database with a recoverable startup state. A temporary
+/// storage or migration error should not leave the user with a blank crash.
+class FinanceBootstrap extends StatefulWidget {
+  const FinanceBootstrap({super.key});
+
+  @override
+  State<FinanceBootstrap> createState() => _FinanceBootstrapState();
+}
+
+class _FinanceBootstrapState extends State<FinanceBootstrap> {
+  Store? _store;
+  Object? _error;
+  bool _opening = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _openStore();
+  }
+
+  Future<void> _openStore() async {
+    if (mounted) {
+      setState(() {
+        _opening = true;
+        _error = null;
+      });
+    }
+    try {
+      final store = await Store.open();
+      if (!mounted) {
+        await store.close();
+        return;
+      }
+      setState(() {
+        _store = store;
+        _opening = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error;
+        _opening = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = _store;
+    if (store != null) return FinanceApp(store: store);
+    return MaterialApp(
+      title: 'Finance App',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(useMaterial3: true, colorSchemeSeed: const Color(0xFF087F8C)),
+      home: Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(28),
+              child: _opening
+                  ? const Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        CircularProgressIndicator(),
+                        SizedBox(height: 16),
+                        Text('Preparing your finance records…'),
+                      ],
+                    )
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.storage_rounded, size: 48),
+                        const SizedBox(height: 16),
+                        const Text(
+                          'Your records could not be opened.',
+                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Your data has not been deleted. Check available device storage and try again. Details: $_error',
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 20),
+                        FilledButton.icon(
+                          onPressed: _openStore,
+                          icon: const Icon(Icons.refresh_rounded),
+                          label: const Text('Try again'),
+                        ),
+                      ],
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class FinanceApp extends StatelessWidget {
