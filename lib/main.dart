@@ -88,7 +88,7 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'Your data has not been deleted. Check available device storage and try again. Details: $_error',
+                          'The app has not intentionally deleted your records. Do not uninstall it while troubleshooting. Check available device storage and retry. Details: $_error',
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 20),
