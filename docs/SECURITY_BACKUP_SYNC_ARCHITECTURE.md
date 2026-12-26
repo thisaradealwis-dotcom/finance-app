@@ -1,0 +1,68 @@
+# Finance App: Security, Backup and Multi-device Architecture
+
+Status: approved architecture; implementation is phased. This document does not claim that encryption, Drive backup, sync or scheduled SMS import is already implemented.
+
+## Approved decisions
+
+- Local encrypted database is the primary source of truth on each device.
+- Two or more phones support synchronisation as well as backup and restore.
+- A user-controlled recovery passphrase protects recovery of the data-encryption key.
+- Database, attachments and backup manifests are encrypted on-device before upload.
+- Google Drive stores ciphertext only. No plaintext transaction data, photos, passphrases or unwrapped keys are uploaded.
+- Automatic SMS import is weekly, scanning the previous seven days. Initial import supports all available messages and selectable date ranges.
+- Unknown senders and unknown message formats go to a review queue. No unknown format is silently booked as income or expense.
+- All work remains on `improve-existing-features-dec26`; do not merge to `main` without explicit approval.
+
+## Security design
+
+1. Generate a cryptographically random data-encryption key (DEK).
+2. Protect the local DEK with Android Keystore-backed storage.
+3. Derive a key-encryption key from the recovery passphrase using a memory-hard KDF where supported (prefer Argon2id; otherwise use a reviewed, parameterised PBKDF2-HMAC-SHA-256 implementation).
+4. Wrap the DEK with authenticated encryption (AES-256-GCM), using a fresh random nonce and a versioned envelope.
+5. Store only the wrapped DEK, KDF parameters, salt, nonce and format version in backup metadata. Never store the passphrase.
+6. Use SQLCipher for SQLite at-rest encryption. Migrate the existing plaintext database transactionally: create encrypted database, copy and validate all records, verify counts and integrity, then retain a recoverable rollback copy until success is confirmed. Never delete the legacy database before validation.
+7. Encrypt bill photos and other attachments with authenticated encryption. Use unique nonces and bind attachment IDs and format version as authenticated associated data.
+8. Redact secrets and financial identifiers from logs and crash reports.
+
+## Backup and restore
+
+- Create a consistent SQLite snapshot in a transaction.
+- Include all attachment ciphertext and a manifest with record/attachment IDs, sizes, hashes, schema version, app version and creation time.
+- Upload ciphertext to the user's Google Drive app data folder using the minimum OAuth scopes.
+- Verify uploaded object size and cryptographic hash.
+- Keep multiple immutable backup generations; do not overwrite the only known-good backup.
+- Restore into a temporary location, verify manifest, hashes, authentication tags, schema compatibility and database integrity, then atomically activate it.
+- Missing or corrupt photos must be reported; never silently restore dangling attachment references.
+
+## Multi-device sync
+
+- Give each device a stable device ID and each record a globally unique ID.
+- Keep a per-record revision, updated timestamp, deletion tombstone and origin device ID.
+- Exchange encrypted change batches, not a shared live SQLite file.
+- Make uploads and downloads idempotent.
+- Detect concurrent edits. Do not use last-write-wins for conflicting financial edits without user-visible conflict handling.
+- A device must remain usable offline; pending changes remain queued until sync succeeds.
+- Google Drive backup is not itself a real-time sync engine. Use a separate authenticated sync service or a carefully designed Drive change-log protocol. Never let two devices edit one shared database file.
+
+## SMS import
+
+- Initial/manual scan: all available messages, last 7/30/90 days, or a custom date range.
+- Automated scan: weekly, previous seven days, plus a small overlap window to catch delayed messages. Stable message IDs and database uniqueness prevent duplicates.
+- Store minimal source evidence. Exclude OTPs, passwords, PINs, CVVs and full account/card numbers.
+- Parse deterministic, bank/sender-specific rules first.
+- Unknown sender or unknown template: quarantine as a review item; mask sensitive data; let the user identify bank, message type and transaction direction.
+- Only promote a new parsing rule after user confirmation and regression tests.
+- Distinguish purchase, salary/credit, debit, transfer, card repayment, refund/reversal and bill payment. Transfers and card repayments must not be double-counted as income/expense.
+
+## Delivery gates
+
+1. SQLCipher integration and tested legacy database migration.
+2. Key lifecycle, passphrase recovery, lockout/rate limiting and recovery tests.
+3. Encrypted attachment storage and encrypted backup package.
+4. Google Drive OAuth, upload verification, versioned restore and corruption tests.
+5. Multi-device sync protocol, conflict handling and offline queue.
+6. Configurable SMS range import and regression tests.
+7. Weekly background scheduling, missed-run catch-up, Android battery/OEM tests.
+8. Unknown sender review queue and approved parser rules.
+
+Do not describe the app as production-ready until these gates have passed, including tests on the target Android device.
