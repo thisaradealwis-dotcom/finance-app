@@ -37,6 +37,14 @@ void main() {
             )
           ''');
           await db.execute('''
+            CREATE TABLE sms_sources (
+              sender_key TEXT PRIMARY KEY,
+              display_name TEXT NOT NULL,
+              status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'paused', 'blocked')),
+              updated_at INTEGER NOT NULL
+            )
+          ''');
+          await db.execute('''
             CREATE TABLE dues (
               id TEXT PRIMARY KEY,
               title TEXT NOT NULL,
@@ -147,6 +155,22 @@ void main() {
     final saved = (await store.backup()).dues.single;
     expect(saved.paid, isTrue);
     expect(saved.amountCents, 100000);
+  });
+
+  test('SMS source approval is persistent and sender keys are normalised', () async {
+    await store.discoverSmsSources(['  Sampath Bank  ']);
+    expect(await store.smsSourceStatus('SAMPATH BANK'), 'pending');
+    await store.setSmsSourceStatus('Sampath Bank', 'approved');
+    expect(await store.smsSourceStatus('  sampath bank '), 'approved');
+    expect((await store.smsSources()).single['display_name'], 'Sampath Bank');
+  });
+
+  test('removing an SMS source never deletes financial history', () async {
+    await store.save(entry());
+    await store.discoverSmsSources(['BANK']);
+    await store.removeSmsSource('BANK');
+    expect(await store.smsSources(), isEmpty);
+    expect((await store.all()).single.id, 'entry-1');
   });
 
   test('backup snapshot includes deleted records for safe future sync', () async {

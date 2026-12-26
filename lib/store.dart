@@ -90,7 +90,7 @@ class Store {
     ''');
   }
 
-  String _senderKey(String sender) => sender.trim().toUpperCase().replaceAll(RegExp(r'\\s+'), ' ');
+  String _senderKey(String sender) => sender.trim().toUpperCase().replaceAll(RegExp(r'\s+'), ' ');
 
   /// Sender policies are local to this phone until encrypted sync is implemented.
   Future<List<Map<String, Object?>>> smsSources() async {

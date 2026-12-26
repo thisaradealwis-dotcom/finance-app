@@ -118,8 +118,7 @@ class _SmsScreenState extends State<SmsScreen> {
           if (!known.contains(payment.id)) payments.add(payment);
         } else if (due != null) {
           dues.putIfAbsent(due.title, () => due);
-        } else if (classifySms(sms) != SmsKind.promotion) {
-          // Promotions are not financial records and do not belong in review.
+        } else {
           unread.add(sms);
         }
       }
@@ -170,6 +169,28 @@ class _SmsScreenState extends State<SmsScreen> {
                     ]),
                   ),
                   const Divider(height: 1),
+                  TextButton.icon(
+                    onPressed: () async {
+                      final controller = TextEditingController();
+                      final sender = await showDialog<String>(
+                        context: context,
+                        builder: (dialogContext) => AlertDialog(
+                          title: const Text('Add SMS sender'),
+                          content: TextField(controller: controller, autofocus: true, decoration: const InputDecoration(labelText: 'Sender ID or name')),
+                          actions: [
+                            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+                            FilledButton(onPressed: () => Navigator.pop(dialogContext, controller.text.trim()), child: const Text('Add')),
+                          ],
+                        ),
+                      );
+                      if (sender != null && sender.isNotEmpty) {
+                        await widget.store.discoverSmsSources([sender]);
+                        refreshSheet(() {});
+                      }
+                    },
+                    icon: const Icon(Icons.add),
+                    label: const Text('Add sender'),
+                  ),
                   Expanded(child: sources.isEmpty
                     ? const Center(child: Text('No senders discovered yet. Read SMS first.'))
                     : ListView(children: [
