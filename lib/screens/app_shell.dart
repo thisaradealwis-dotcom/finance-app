@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../store.dart';
 import 'feature_screens.dart';
 import 'home.dart';
-import 'sms_screen.dart';
+
 
 /// Main A-E navigation shell. Each module keeps its own screen and data flow.
 class FinanceShell extends StatefulWidget {
@@ -21,7 +21,7 @@ class _FinanceShellState extends State<FinanceShell> {
   Widget build(BuildContext context) {
     final pages = [
       HomeScreen(store: widget.store),
-      SmsScreen(store: widget.store),
+      MessageIntelligenceScreen(store: widget.store),
       StatementScreen(store: widget.store),
       AdvisorScreen(store: widget.store),
       FreedomScreen(store: widget.store),
