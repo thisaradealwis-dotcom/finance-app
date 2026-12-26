@@ -96,13 +96,37 @@ class _SmsScreenState extends State<SmsScreen> {
       );
       final known = await widget.store.allIds();
       final existing = await widget.store.all();
+      final pendingRows = await widget.store.pendingSmsMessages();
+      final messages = <Map>[];
+      final seenMessages = <String>{};
+      for (final row in pendingRows) {
+        final timestamp = row['received_at'] as int;
+        if (timestamp < _sinceMillis ||
+            (_untilExclusiveMillis != null && timestamp >= _untilExclusiveMillis!)) {
+          continue;
+        }
+        final sender = row['sender'] as String;
+        final body = row['body'] as String;
+        final key = '$sender|$timestamp|$body';
+        if (seenMessages.add(key)) {
+          messages.add({'sender': sender, 'body': body, 'date': timestamp, '_pendingId': row['id']});
+        }
+      }
+      for (final item in raw ?? <Map>[]) {
+        final sender = item['sender'];
+        final body = item['body'];
+        final timestamp = item['date'];
+        if (sender is! String || body is! String || timestamp is! num) continue;
+        final key = '$sender|${timestamp.toInt()}|$body';
+        if (seenMessages.add(key)) messages.add(item);
+      }
       final payments = <Payment>[];
       final dues = <String, Due>{};
       final unread = <Sms>[];
-      final promotions = <Map<String, Object?>>[];
       final discoveredSenders = <String>{};
+      final completedPendingIds = <String>[];
       // Newest first, so the first bill seen for a title is the current one.
-      for (final m in raw ?? <Map>[]) {
+      for (final m in messages) {
         final sender = m['sender'];
         final body = m['body'];
         final timestamp = m['date'];
@@ -111,6 +135,7 @@ class _SmsScreenState extends State<SmsScreen> {
           sender,
           body,
           DateTime.fromMillisecondsSinceEpoch(timestamp.toInt()),
+          sourceId: m['_pendingId'] as String?,
         );
         if (sms.date.isAfter(DateTime.now().add(const Duration(days: 1)))) continue;
         var kind = classifySms(sms);
@@ -119,6 +144,7 @@ class _SmsScreenState extends State<SmsScreen> {
           await widget.store.recordSmsDecision(sender: sms.sender, fingerprint: fingerprint,
             kind: kind.name, decision: 'excluded', reason: 'Security / OTP protection',
             occurredAt: sms.date.millisecondsSinceEpoch);
+          if (sms.sourceId != null) completedPendingIds.add(sms.sourceId!);
           continue;
         }
         if (kind == SmsKind.unknown) {
@@ -135,6 +161,7 @@ class _SmsScreenState extends State<SmsScreen> {
           await widget.store.recordSmsDecision(sender: sms.sender, fingerprint: fingerprint,
             kind: kind.name, decision: 'ignored', reason: 'Sender is $sourceStatus',
             occurredAt: sms.date.millisecondsSinceEpoch);
+          if (sms.sourceId != null) completedPendingIds.add(sms.sourceId!);
           continue;
         }
         if (kind == SmsKind.promotion) {
@@ -143,6 +170,7 @@ class _SmsScreenState extends State<SmsScreen> {
           await widget.store.recordSmsDecision(sender: sms.sender, fingerprint: fingerprint,
             kind: kind.name, decision: 'saved_offer', reason: 'Stored separately from transactions',
             occurredAt: sms.date.millisecondsSinceEpoch);
+          if (sms.sourceId != null) completedPendingIds.add(sms.sourceId!);
           continue;
         }
         if (sourceStatus != 'approved') {
@@ -157,6 +185,7 @@ class _SmsScreenState extends State<SmsScreen> {
           await widget.store.recordSmsDecision(sender: sms.sender, fingerprint: fingerprint,
             kind: kind.name, decision: 'ignored', reason: 'Sender message-type rule',
             occurredAt: sms.date.millisecondsSinceEpoch);
+          if (sms.sourceId != null) completedPendingIds.add(sms.sourceId!);
           continue;
         }
         if (action == 'review') {
@@ -169,12 +198,17 @@ class _SmsScreenState extends State<SmsScreen> {
         final payment = readPayment(sms);
         final due = readDue(sms);
         if (payment != null) {
-          if (!known.contains(payment.id)) payments.add(payment);
+          if (!known.contains(payment.id)) {
+            payments.add(payment);
+          } else if (sms.sourceId != null) {
+            completedPendingIds.add(sms.sourceId!);
+          }
           await widget.store.recordSmsDecision(sender: sms.sender, fingerprint: fingerprint,
             kind: kind.name, decision: 'awaiting_confirmation', reason: 'Recognised parser; user confirmation required',
             occurredAt: sms.date.millisecondsSinceEpoch);
         } else if (due != null) {
           dues.putIfAbsent(due.title, () => due);
+          if (sms.sourceId != null) completedPendingIds.add(sms.sourceId!);
           await widget.store.recordSmsDecision(sender: sms.sender, fingerprint: fingerprint,
             kind: kind.name, decision: 'bill_refreshed', reason: 'Recognised bill notice',
             occurredAt: sms.date.millisecondsSinceEpoch);
@@ -186,6 +220,8 @@ class _SmsScreenState extends State<SmsScreen> {
         }
       }
       await widget.store.discoverSmsSources(discoveredSenders);
+      await widget.store.completePendingSms(completedPendingIds);
+      final savedOffers = await widget.store.smsOffers();
       for (final due in dues.values) {
         await widget.store.refreshDueFromSms(due);
       }
@@ -193,6 +229,7 @@ class _SmsScreenState extends State<SmsScreen> {
       setState(() {
         _payments = payments;
         _unread = unread;
+        _promotions = savedOffers;
         _existing = existing;
         _status = '${payments.length} new payments to check. '
             'Bills found are under To pay.';
@@ -451,6 +488,9 @@ class _SmsScreenState extends State<SmsScreen> {
       if (!mounted) return;
       setState(() {
         _existing = latest;
+        await widget.store.completePendingSms(
+          adding.map((payment) => payment.sms.sourceId).whereType<String>(),
+        );
         _payments.removeWhere((payment) => unique.containsKey(payment.id));
         _status = 'Added $added. ${_payments.length} left to check.';
       });
@@ -567,10 +607,24 @@ class _SmsScreenState extends State<SmsScreen> {
             for (final m in _unread.take(50))
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                trailing: IconButton(
-                  tooltip: 'Approve this message template',
-                  icon: const Icon(Icons.rule_folder_outlined),
-                  onPressed: () => _approveTemplate(m),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Approve this message template',
+                      icon: const Icon(Icons.rule_folder_outlined),
+                      onPressed: () => _approveTemplate(m),
+                    ),
+                    if (m.sourceId != null)
+                      IconButton(
+                        tooltip: 'Dismiss review item',
+                        icon: const Icon(Icons.close),
+                        onPressed: () async {
+                          await widget.store.completePendingSms([m.sourceId!]);
+                          if (mounted) setState(() => _unread.remove(m));
+                        },
+                      ),
+                  ],
                 ),
                 title: Text('${m.sender}  ·  ${formatDate(m.date)}'),
                 subtitle: Text(
