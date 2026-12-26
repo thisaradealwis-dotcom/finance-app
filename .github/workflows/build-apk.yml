@@ -39,7 +39,7 @@ jobs:
           test -f "$GRADLE"
           sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 23/' "$GRADLE"
           mkdir -p android/app
-          printf '%s\\n' '-keep class net.sqlcipher.** { *; }' > android/app/proguard-rules.pro
+          printf '%s\n' '-keep class net.sqlcipher.** { *; }' > android/app/proguard-rules.pro
           grep -q 'minSdk = 23' "$GRADLE"
 
       - name: Add the SMS permission
