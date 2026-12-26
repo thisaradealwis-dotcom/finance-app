@@ -23,7 +23,7 @@ class Store {
   static Future<Store> open() async {
     final db = await openDatabase(
       p.join(await getDatabasesPath(), 'finance.db'),
-      version: 7,
+      version: 8,
       onCreate: (db, _) async {
         await db.execute('''
           CREATE TABLE entries (
@@ -44,6 +44,7 @@ class Store {
         await _addSmsSourceRules(db);
         await _addSmsIntelligence(db);
         await _addSmsPending(db);
+        await _addFinancialAccounts(db);
       },
       // Version 2 existed in two builds, only one of which created dues.
       // IF NOT EXISTS makes this migration safe for both layouts.
@@ -53,6 +54,7 @@ class Store {
         await _addSmsSourceRules(db);
         await _addSmsIntelligence(db);
         await _addSmsPending(db);
+        await _addFinancialAccounts(db);
       },
     );
     try {
@@ -143,6 +145,29 @@ class Store {
       )
     ''');
     await db.execute('CREATE INDEX IF NOT EXISTS idx_sms_offers_time ON sms_offers(dismissed, received_at DESC)');
+  }
+
+  static Future<void> _addFinancialAccounts(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS financial_accounts (
+        id TEXT PRIMARY KEY,
+        account_type TEXT NOT NULL CHECK (account_type IN ('creditCard', 'loan', 'lease')),
+        name TEXT NOT NULL,
+        provider TEXT NOT NULL DEFAULT '',
+        original_amount_cents INTEGER NOT NULL CHECK (original_amount_cents > 0),
+        outstanding_cents INTEGER NOT NULL CHECK (outstanding_cents >= 0),
+        credit_limit_cents INTEGER,
+        monthly_payment_cents INTEGER,
+        interest_rate_bps INTEGER,
+        statement_day INTEGER,
+        due_day INTEGER,
+        start_date TEXT NOT NULL,
+        end_date TEXT,
+        active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+        updated_at INTEGER NOT NULL
+      )
+    ''');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_financial_accounts_active ON financial_accounts(active, account_type)');
   }
 
   static Future<void> _addSmsPending(DatabaseExecutor db) async {
@@ -426,6 +451,65 @@ class Store {
     if (!isValidEntryDate(formatDate(due.date)) || due.updatedAt < 0) {
       throw ArgumentError('Bill date or update timestamp is invalid');
     }
+  }
+
+    Future<List<Map<String, Object?>>> financialAccounts({String? type, bool includeInactive = false}) async {
+    final clauses = <String>[];
+    final args = <Object?>[];
+    if (!includeInactive) clauses.add('active = 1');
+    if (type != null) { clauses.add('account_type = ?'); args.add(type); }
+    final rows = await _db.query('financial_accounts',
+      where: clauses.isEmpty ? null : clauses.join(' AND '),
+      whereArgs: args.isEmpty ? null : args,
+      orderBy: 'account_type, name');
+    return rows.map((row) => Map<String, Object?>.from(row)).toList();
+  }
+
+  Future<void> saveFinancialAccount(Map<String, Object?> account) async {
+    const types = {'creditCard', 'loan', 'lease'};
+    final type = account['account_type'];
+    final name = (account['name'] as String? ?? '').trim();
+    final id = (account['id'] as String? ?? '').trim();
+    final original = account['original_amount_cents'];
+    final outstanding = account['outstanding_cents'];
+    final updated = account['updated_at'];
+    if (!types.contains(type) || id.isEmpty || name.isEmpty ||
+        original is! int || original <= 0 || outstanding is! int ||
+        outstanding < 0 || outstanding > original || updated is! int || updated < 0) {
+      throw ArgumentError('Invalid financial account details');
+    }
+    if (type == 'creditCard') {
+      final limit = account['credit_limit_cents'];
+      final statementDay = account['statement_day'];
+      final dueDay = account['due_day'];
+      if (limit is! int || limit < original || statementDay is! int ||
+          statementDay < 1 || statementDay > 31 || dueDay is! int ||
+          dueDay < 1 || dueDay > 31) {
+        throw ArgumentError('Credit cards require a valid limit, statement day and due day');
+      }
+    }
+    if (account['monthly_payment_cents'] != null &&
+        (account['monthly_payment_cents'] is! int || (account['monthly_payment_cents'] as int) < 0)) {
+      throw ArgumentError('Monthly payment must be zero or greater');
+    }
+    if (account['interest_rate_bps'] != null &&
+        (account['interest_rate_bps'] is! int || (account['interest_rate_bps'] as int) < 0 || (account['interest_rate_bps'] as int) > 100000)) {
+      throw ArgumentError('Interest rate is invalid');
+    }
+    final start = account['start_date'];
+    final end = account['end_date'];
+    if (start is! String || !isValidEntryDate(start) ||
+        (end != null && (end is! String || !isValidEntryDate(end) || end.compareTo(start) < 0))) {
+      throw ArgumentError('Account dates are invalid');
+    }
+    await _db.insert('financial_accounts', account, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<void> archiveFinancialAccount(String id) async {
+    if (id.trim().isEmpty) return;
+    await _db.update('financial_accounts', {
+      'active': 0, 'updated_at': DateTime.now().millisecondsSinceEpoch,
+    }, where: 'id = ?', whereArgs: [id]);
   }
 
   /// Unpaid bills, earliest first.
