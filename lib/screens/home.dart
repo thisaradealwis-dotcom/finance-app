@@ -78,12 +78,16 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _export() async {
-    final entries = await widget.store.all();
-    await Clipboard.setData(ClipboardData(text: toCsv(entries)));
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text('Copied ${entries.length} records. Paste them into a spreadsheet.'),
-    ));
+    try {
+      final entries = await widget.store.all();
+      await Clipboard.setData(ClipboardData(text: toCsv(entries)));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Copied ${entries.length} records. Paste them into a spreadsheet.'),
+      ));
+    } catch (error) {
+      if (mounted) _say('Could not export records: $error');
+    }
   }
 
   void _say(String text) =>
