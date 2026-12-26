@@ -20,7 +20,7 @@ class _SmsScreenState extends State<SmsScreen> {
   static const _channel = MethodChannel('finance/sms');
 
   List<Sms> _unread = [];
-  List<Sms> _promotions = [];
+  List<Map<String, Object?>> _promotions = [];
   List<Payment> _payments = [];
   List<Entry> _existing = [];
   String _status = 'Choose a period, then tap Read SMS.';
@@ -99,7 +99,7 @@ class _SmsScreenState extends State<SmsScreen> {
       final payments = <Payment>[];
       final dues = <String, Due>{};
       final unread = <Sms>[];
-      final promotions = <Sms>[];
+      final promotions = <Map<String, Object?>>[];
       final discoveredSenders = <String>{};
       // Newest first, so the first bill seen for a title is the current one.
       for (final m in raw ?? <Map>[]) {
@@ -113,33 +113,76 @@ class _SmsScreenState extends State<SmsScreen> {
           DateTime.fromMillisecondsSinceEpoch(timestamp.toInt()),
         );
         if (sms.date.isAfter(DateTime.now().add(const Duration(days: 1)))) continue;
-        final kind = classifySms(sms);
+        var kind = classifySms(sms);
+        final fingerprint = smsTemplateFingerprint(sms);
+        if (kind == SmsKind.security) {
+          await widget.store.recordSmsDecision(sender: sms.sender, fingerprint: fingerprint,
+            kind: kind.name, decision: 'excluded', reason: 'Security / OTP protection',
+            occurredAt: sms.date.millisecondsSinceEpoch);
+          continue;
+        }
+        if (kind == SmsKind.unknown) {
+          final learnedKind = await widget.store.approvedSmsTemplateKind(sms.sender, fingerprint);
+          if (learnedKind != null) {
+            kind = SmsKind.values.firstWhere((item) => item.name == learnedKind,
+                orElse: () => SmsKind.unknown);
+          }
+        }
         if (kind != SmsKind.promotion && !isMoneyMessage(sms.sender, sms.body)) continue;
         discoveredSenders.add(sms.sender);
         final sourceStatus = await widget.store.smsSourceStatus(sms.sender);
-        if (sourceStatus == 'blocked' || sourceStatus == 'paused') continue;
+        if (sourceStatus == 'blocked' || sourceStatus == 'paused') {
+          await widget.store.recordSmsDecision(sender: sms.sender, fingerprint: fingerprint,
+            kind: kind.name, decision: 'ignored', reason: 'Sender is $sourceStatus',
+            occurredAt: sms.date.millisecondsSinceEpoch);
+          continue;
+        }
         if (kind == SmsKind.promotion) {
-          promotions.add(sms);
+          await widget.store.saveSmsOffer(sender: sms.sender, fingerprint: fingerprint,
+            receivedAt: sms.date.millisecondsSinceEpoch, maskedBody: mask(sms.body));
+          await widget.store.recordSmsDecision(sender: sms.sender, fingerprint: fingerprint,
+            kind: kind.name, decision: 'saved_offer', reason: 'Stored separately from transactions',
+            occurredAt: sms.date.millisecondsSinceEpoch);
           continue;
         }
         if (sourceStatus != 'approved') {
           unread.add(sms);
+          await widget.store.recordSmsDecision(sender: sms.sender, fingerprint: fingerprint,
+            kind: kind.name, decision: 'review', reason: 'Sender is not approved',
+            occurredAt: sms.date.millisecondsSinceEpoch);
           continue;
         }
         final action = await widget.store.smsSourceRule(sms.sender, kind.name);
-        if (action == 'ignore') continue;
+        if (action == 'ignore') {
+          await widget.store.recordSmsDecision(sender: sms.sender, fingerprint: fingerprint,
+            kind: kind.name, decision: 'ignored', reason: 'Sender message-type rule',
+            occurredAt: sms.date.millisecondsSinceEpoch);
+          continue;
+        }
         if (action == 'review') {
           unread.add(sms);
+          await widget.store.recordSmsDecision(sender: sms.sender, fingerprint: fingerprint,
+            kind: kind.name, decision: 'review', reason: 'Sender message-type rule',
+            occurredAt: sms.date.millisecondsSinceEpoch);
           continue;
         }
         final payment = readPayment(sms);
         final due = readDue(sms);
         if (payment != null) {
           if (!known.contains(payment.id)) payments.add(payment);
+          await widget.store.recordSmsDecision(sender: sms.sender, fingerprint: fingerprint,
+            kind: kind.name, decision: 'awaiting_confirmation', reason: 'Recognised parser; user confirmation required',
+            occurredAt: sms.date.millisecondsSinceEpoch);
         } else if (due != null) {
           dues.putIfAbsent(due.title, () => due);
+          await widget.store.recordSmsDecision(sender: sms.sender, fingerprint: fingerprint,
+            kind: kind.name, decision: 'bill_refreshed', reason: 'Recognised bill notice',
+            occurredAt: sms.date.millisecondsSinceEpoch);
         } else {
           unread.add(sms);
+          await widget.store.recordSmsDecision(sender: sms.sender, fingerprint: fingerprint,
+            kind: kind.name, decision: 'review', reason: 'No matching parser',
+            occurredAt: sms.date.millisecondsSinceEpoch);
         }
       }
       await widget.store.discoverSmsSources(discoveredSenders);
@@ -416,8 +459,17 @@ class _SmsScreenState extends State<SmsScreen> {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.local_offer_outlined),
-                title: Text('${offer.sender} · ${formatDate(offer.date)}'),
-                subtitle: Text(mask(offer.body), maxLines: 3, overflow: TextOverflow.ellipsis),
+                title: Text('${offer['sender_key']} · ${DateTime.fromMillisecondsSinceEpoch(offer['received_at'] as int).toIso8601String().substring(0, 10)}'),
+                subtitle: Text(offer['masked_body'] as String, maxLines: 3, overflow: TextOverflow.ellipsis),
+                trailing: IconButton(
+                  tooltip: 'Dismiss offer',
+                  icon: const Icon(Icons.close),
+                  onPressed: () async {
+                    await widget.store.dismissSmsOffer(offer['id'] as String);
+                    final latest = await widget.store.smsOffers();
+                    if (mounted) setState(() => _promotions = latest);
+                  },
+                ),
               ),
           ],
           if (_unread.isNotEmpty) ...[
