@@ -112,7 +112,9 @@ class Store {
   /// Refreshes a bill from a newer statement without undoing a user's
   /// paid/deleted decision. This fixes stale balances when a statement is
   /// re-read for the same due date.
-  Future<void> refreshDueFromSms(Due due) => _db.transaction((txn) async {
+  Future<void> refreshDueFromSms(Due due) {
+    _validateDue(due);
+    return _db.transaction((txn) async {
         final rows = await txn.query(
           'dues',
           where: 'id = ?',
@@ -141,6 +143,7 @@ class Store {
           whereArgs: [due.id],
         );
       });
+  }
 
   /// Everything, including deleted rows, so a backup carries deletions too.
   Future<Backup> backup() async => Backup(
