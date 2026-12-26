@@ -25,6 +25,7 @@ class _SmsScreenState extends State<SmsScreen> {
   String _status = 'Choose a period, then tap Read SMS.';
   bool _busy = false;
   int _sinceMillis = 0;
+  int? _untilExclusiveMillis;
   String _rangeLabel = 'All available';
 
   Future<void> _chooseCustomRange() async {
@@ -44,6 +45,8 @@ class _SmsScreenState extends State<SmsScreen> {
     setState(() {
       _sinceMillis = DateTime(range.start.year, range.start.month, range.start.day)
           .millisecondsSinceEpoch;
+      _untilExclusiveMillis = DateTime(range.end.year, range.end.month, range.end.day + 1)
+          .millisecondsSinceEpoch;
       _rangeLabel = '${formatDate(range.start)} to ${formatDate(range.end)}';
     });
   }
@@ -54,13 +57,18 @@ class _SmsScreenState extends State<SmsScreen> {
       switch (value) {
         case 'all':
           _sinceMillis = 0;
+          _untilExclusiveMillis = DateTime(now.year, now.month, now.day + 1)
+              .millisecondsSinceEpoch;
           _rangeLabel = 'All available';
           break;
         case '7':
         case '30':
         case '90':
           final days = int.parse(value);
-          _sinceMillis = now.subtract(Duration(days: days)).millisecondsSinceEpoch;
+          final start = now.subtract(Duration(days: days));
+          _sinceMillis = DateTime(start.year, start.month, start.day).millisecondsSinceEpoch;
+          _untilExclusiveMillis = DateTime(now.year, now.month, now.day + 1)
+              .millisecondsSinceEpoch;
           _rangeLabel = 'Last $days days';
           break;
       }
@@ -79,7 +87,10 @@ class _SmsScreenState extends State<SmsScreen> {
     try {
       final raw = await _channel.invokeListMethod<Map>(
         'read',
-        {'since': _sinceMillis},
+        {
+          'since': _sinceMillis,
+          'until': _untilExclusiveMillis ?? DateTime.now().add(const Duration(days: 1)).millisecondsSinceEpoch,
+        },
       );
       final known = await widget.store.allIds();
       final existing = await widget.store.all();
