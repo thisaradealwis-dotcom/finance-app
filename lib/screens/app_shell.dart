@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../store.dart';
+import 'complete_modules.dart';
 import 'feature_screens.dart';
 import 'home.dart';
+import 'sms_screen.dart';
 
-
-/// Main A-E navigation shell. Each module keeps its own screen and data flow.
+/// Primary navigation for the complete personal finance workspace.
 class FinanceShell extends StatefulWidget {
   const FinanceShell({super.key, required this.store});
   final Store store;
@@ -21,10 +22,10 @@ class _FinanceShellState extends State<FinanceShell> {
   Widget build(BuildContext context) {
     final pages = [
       HomeScreen(store: widget.store),
+      TransactionsScreen(store: widget.store),
       MessageIntelligenceScreen(store: widget.store),
-      StatementScreen(store: widget.store),
-      AdvisorScreen(store: widget.store),
-      FreedomScreen(store: widget.store),
+      ReportsScreen(store: widget.store),
+      MoreScreen(store: widget.store),
     ];
 
     return Scaffold(
@@ -34,9 +35,14 @@ class _FinanceShellState extends State<FinanceShell> {
         onDestinationSelected: (index) => setState(() => _selected = index),
         destinations: const [
           NavigationDestination(
-            icon: Icon(Icons.account_balance_wallet_outlined),
-            selectedIcon: Icon(Icons.account_balance_wallet_rounded),
-            label: 'Track',
+            icon: Icon(Icons.space_dashboard_outlined),
+            selectedIcon: Icon(Icons.space_dashboard_rounded),
+            label: 'Home',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.receipt_long_outlined),
+            selectedIcon: Icon(Icons.receipt_long_rounded),
+            label: 'Activity',
           ),
           NavigationDestination(
             icon: Icon(Icons.sms_outlined),
@@ -44,19 +50,14 @@ class _FinanceShellState extends State<FinanceShell> {
             label: 'Messages',
           ),
           NavigationDestination(
-            icon: Icon(Icons.compare_arrows_outlined),
-            selectedIcon: Icon(Icons.compare_arrows_rounded),
-            label: 'Match',
+            icon: Icon(Icons.bar_chart_outlined),
+            selectedIcon: Icon(Icons.bar_chart_rounded),
+            label: 'Reports',
           ),
           NavigationDestination(
-            icon: Icon(Icons.auto_awesome_outlined),
-            selectedIcon: Icon(Icons.auto_awesome_rounded),
-            label: 'Advisor',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.flag_outlined),
-            selectedIcon: Icon(Icons.flag_rounded),
-            label: 'Freedom',
+            icon: Icon(Icons.grid_view_outlined),
+            selectedIcon: Icon(Icons.grid_view_rounded),
+            label: 'More',
           ),
         ],
       ),
