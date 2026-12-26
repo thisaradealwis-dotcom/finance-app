@@ -23,7 +23,7 @@ class Store {
   static Future<Store> open() async {
     final db = await openDatabase(
       p.join(await getDatabasesPath(), 'finance.db'),
-      version: 3,
+      version: 4,
       onCreate: (db, _) async {
         await db.execute('''
           CREATE TABLE entries (
@@ -40,10 +40,14 @@ class Store {
           )
         ''');
         await _addDuesAndIndex(db);
+        await _addSmsSources(db);
       },
       // Version 2 existed in two builds, only one of which created dues.
       // IF NOT EXISTS makes this migration safe for both layouts.
-      onUpgrade: (db, _, __) => _addDuesAndIndex(db),
+      onUpgrade: (db, _, __) async {
+        await _addDuesAndIndex(db);
+        await _addSmsSources(db);
+      },
     );
     try {
       final docs = await getApplicationDocumentsDirectory();
@@ -73,6 +77,64 @@ class Store {
       'CREATE INDEX IF NOT EXISTS idx_entries_month '
       'ON entries(deleted, date, updated_at)',
     );
+  }
+
+  static Future<void> _addSmsSources(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS sms_sources (
+        sender_key TEXT PRIMARY KEY,
+        display_name TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'paused', 'blocked')),
+        updated_at INTEGER NOT NULL
+      )
+    ''');
+  }
+
+  String _senderKey(String sender) => sender.trim().toUpperCase().replaceAll(RegExp(r'\\s+'), ' ');
+
+  /// Sender policies are local to this phone until encrypted sync is implemented.
+  Future<List<Map<String, Object?>>> smsSources() async {
+    final rows = await _db.query('sms_sources', orderBy: 'status, display_name');
+    return rows.map((row) => Map<String, Object?>.from(row)).toList();
+  }
+
+  Future<void> discoverSmsSources(Iterable<String> senders) async {
+    await _db.transaction((txn) async {
+      for (final sender in senders) {
+        final display = sender.trim();
+        if (display.isEmpty) continue;
+        await txn.insert('sms_sources', {
+          'sender_key': _senderKey(display),
+          'display_name': display,
+          'status': 'pending',
+          'updated_at': DateTime.now().millisecondsSinceEpoch,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      }
+    });
+  }
+
+  Future<void> setSmsSourceStatus(String sender, String status) async {
+    const allowed = {'pending', 'approved', 'paused', 'blocked'};
+    if (!allowed.contains(status)) throw ArgumentError('Invalid SMS source status');
+    final display = sender.trim();
+    if (display.isEmpty) throw ArgumentError('Sender is required');
+    await _db.insert('sms_sources', {
+      'sender_key': _senderKey(display),
+      'display_name': display,
+      'status': status,
+      'updated_at': DateTime.now().millisecondsSinceEpoch,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  /// Removes only the sender policy. Existing financial entries are untouched.
+  Future<void> removeSmsSource(String sender) async {
+    await _db.delete('sms_sources', where: 'sender_key = ?', whereArgs: [_senderKey(sender)]);
+  }
+
+  Future<String> smsSourceStatus(String sender) async {
+    final rows = await _db.query('sms_sources',
+      columns: ['status'], where: 'sender_key = ?', whereArgs: [_senderKey(sender)], limit: 1);
+    return rows.isEmpty ? 'pending' : rows.first['status'] as String;
   }
 
   void _validateEntry(Entry entry) {

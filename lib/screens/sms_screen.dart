@@ -19,7 +19,7 @@ class SmsScreen extends StatefulWidget {
 class _SmsScreenState extends State<SmsScreen> {
   static const _channel = MethodChannel('finance/sms');
 
-  List<Sms> _unread = [];
+  List<Sms> _unread = [];\n  List<Sms> _promotions = [];
   List<Payment> _payments = [];
   List<Entry> _existing = [];
   String _status = 'Choose a period, then tap Read SMS.';
@@ -96,7 +96,7 @@ class _SmsScreenState extends State<SmsScreen> {
       final existing = await widget.store.all();
       final payments = <Payment>[];
       final dues = <String, Due>{};
-      final unread = <Sms>[];
+      final unread = <Sms>[];\n      final promotions = <Sms>[];\n      final discoveredSenders = <String>{};
       // Newest first, so the first bill seen for a title is the current one.
       for (final m in raw ?? <Map>[]) {
         final sender = m['sender'];
@@ -112,7 +112,7 @@ class _SmsScreenState extends State<SmsScreen> {
             !isMoneyMessage(sms.sender, sms.body)) {
           continue;
         }
-        final payment = readPayment(sms);
+        discoveredSenders.add(sms.sender);\n        final kind = classifySms(sms);\n        if (kind == SmsKind.promotion) { promotions.add(sms); continue; }\n        final sourceStatus = await widget.store.smsSourceStatus(sms.sender);\n        if (sourceStatus != 'approved') { unread.add(sms); continue; }\n        final payment = readPayment(sms);
         final due = readDue(sms);
         if (payment != null) {
           if (!known.contains(payment.id)) payments.add(payment);
@@ -123,7 +123,7 @@ class _SmsScreenState extends State<SmsScreen> {
           unread.add(sms);
         }
       }
-      for (final due in dues.values) {
+      await widget.store.discoverSmsSources(discoveredSenders);\n      for (final due in dues.values) {
         await widget.store.refreshDueFromSms(due);
       }
       if (!mounted) return;
@@ -146,6 +146,68 @@ class _SmsScreenState extends State<SmsScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _manageSources() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, refreshSheet) => SafeArea(
+          child: SizedBox(
+            height: MediaQuery.of(context).size.height * .78,
+            child: FutureBuilder<List<Map<String, Object?>>>(
+              future: widget.store.smsSources(),
+              builder: (context, snapshot) {
+                final sources = snapshot.data ?? [];
+                return Column(children: [
+                  const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('SMS source management', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                      SizedBox(height: 5),
+                      Text('Approve only senders you recognise. Approval currently controls whether financial messages from that sender can be parsed.'),
+                    ]),
+                  ),
+                  const Divider(height: 1),
+                  Expanded(child: sources.isEmpty
+                    ? const Center(child: Text('No senders discovered yet. Read SMS first.'))
+                    : ListView(children: [
+                      for (final source in sources)
+                        ListTile(
+                          title: Text(source['display_name'] as String),
+                          subtitle: Text('Status: ${source['status']}'),
+                          trailing: PopupMenuButton<String>(
+                            onSelected: (value) async {
+                              if (value == 'remove') {
+                                await widget.store.removeSmsSource(source['display_name'] as String);
+                              } else {
+                                await widget.store.setSmsSourceStatus(source['display_name'] as String, value);
+                              }
+                              refreshSheet(() {});
+                            },
+                            itemBuilder: (_) => const [
+                              PopupMenuItem(value: 'approved', child: Text('Approve')),
+                              PopupMenuItem(value: 'pending', child: Text('Disapprove / pending')),
+                              PopupMenuItem(value: 'paused', child: Text('Pause')),
+                              PopupMenuItem(value: 'blocked', child: Text('Block sender')),
+                              PopupMenuItem(value: 'remove', child: Text('Remove configuration')),
+                            ],
+                          ),
+                        ),
+                    ]),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Text('Removing a sender does not delete imported transactions. Promotional messages are shown separately and never create transactions. A sender you explicitly block will not be processed.', style: TextStyle(fontSize: 12)),
+                  ),
+                ]);
+              },
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   bool _looksRepeated(Payment p) =>
@@ -202,7 +264,7 @@ class _SmsScreenState extends State<SmsScreen> {
     final fresh = _payments.where((p) => !_looksRepeated(p)).toList();
     return Scaffold(
       appBar: AppBar(
-        title: const Text('From SMS'),
+        title: const Text('From SMS'),\n        actions: [IconButton(tooltip: 'Manage SMS sources', icon: const Icon(Icons.tune_rounded), onPressed: _manageSources)],
         actions: [
           PopupMenuButton<String>(
             tooltip: 'Choose SMS date range',
@@ -255,6 +317,17 @@ class _SmsScreenState extends State<SmsScreen> {
                 onPressed: _busy ? null : () => _add([p]),
               ),
             ),
+          if (_promotions.isNotEmpty) ...[
+            _heading('Offers & promotions (${_promotions.length})'),
+            const Text('These messages are kept separate from your transaction ledger. Review offers that may reduce the cost of products or services you normally buy.', style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
+            for (final offer in _promotions.take(30))
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.local_offer_outlined),
+                title: Text('${offer.sender} · ${formatDate(offer.date)}'),
+                subtitle: Text(mask(offer.body), maxLines: 3, overflow: TextOverflow.ellipsis),
+              ),
+          ],
           if (_unread.isNotEmpty) ...[
             _heading('Not understood yet (${_unread.length})'),
             OutlinedButton(onPressed: _copyUnread, child: const Text('Copy samples')),

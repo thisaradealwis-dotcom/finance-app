@@ -86,3 +86,12 @@ Do not describe the app as encrypted end-to-end or production-secure until the o
 8. Unknown sender review queue and approved parser rules.
 
 Do not describe the app as production-ready until these gates have passed, including tests on the target Android device.
+
+
+## SMS source governance (implementation phase)
+- Sender records are discovered locally and start in pending status.
+- The user can approve, return to pending (disapprove), pause, block or remove a sender configuration.
+- Removing a source configuration never deletes historical transactions.
+- Promotions are retained in a separate offers view and never create ledger entries. Explicitly blocked senders remain excluded.
+- Sender approval is a coarse sender-level gate in this phase; per-message-type permissions, approved template fingerprints, audit history and cross-device policy sync remain future work.
+- Android's READ_SMS permission is still granted or denied at OS level; these controls are app-level filtering only.
