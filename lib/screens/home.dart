@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../entry.dart';
+import '../export.dart';
 import '../store.dart';
+import 'dues_screen.dart';
 import 'entry_form.dart';
 import 'sms_screen.dart';
 
@@ -50,6 +53,15 @@ class _HomeScreenState extends State<HomeScreen> {
     await _load();
   }
 
+  Future<void> _export() async {
+    final entries = await widget.store.all();
+    await Clipboard.setData(ClipboardData(text: toCsv(entries)));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text('Copied ${entries.length} records. Paste them somewhere safe.'),
+    ));
+  }
+
   @override
   Widget build(BuildContext context) {
     var income = 0;
@@ -66,6 +78,18 @@ class _HomeScreenState extends State<HomeScreen> {
       appBar: AppBar(
         title: const Text('Finance App'),
         actions: [
+          IconButton(
+            tooltip: 'To pay',
+            icon: const Icon(Icons.event),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => DuesScreen(store: widget.store)),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Copy all records',
+            icon: const Icon(Icons.copy),
+            onPressed: _export,
+          ),
           IconButton(
             tooltip: 'From SMS',
             icon: const Icon(Icons.sms),
@@ -108,7 +132,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   _total('Income', income),
                   _total('Expenses', expense),
                   const Divider(),
-                  _total('Balance', income - expense),
+                  _total('Income minus expenses', income - expense),
                 ],
               ),
             ),

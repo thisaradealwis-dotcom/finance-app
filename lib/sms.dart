@@ -1,3 +1,4 @@
+import 'due.dart';
 import 'entry.dart';
 
 /// Reads money messages. Everything here runs on the phone.
@@ -30,16 +31,6 @@ class Payment {
         note: shop,
         updatedAt: DateTime.now().millisecondsSinceEpoch,
       );
-}
-
-/// Money still to be paid.
-class Due {
-  Due(this.title, this.amountCents, this.date, [this.minimumCents]);
-
-  final String title;
-  final int amountCents;
-  final DateTime date;
-  final int? minimumCents;
 }
 
 final _otp = RegExp(
@@ -100,13 +91,12 @@ Due? readDue(Sms sms) {
   final sender = sms.sender.toUpperCase();
   if (sender.contains('COMBANK')) {
     final m = _cardBill.firstMatch(sms.body);
-    if (m == null) return null;
-    final total = parseCents(m.group(1)!);
+    final total = m == null ? null : parseCents(m.group(1)!);
     if (total == null) return null;
-    return Due(
+    return _due(
       'ComBank card',
       total,
-      DateTime(int.parse(m.group(5)!), int.parse(m.group(4)!), int.parse(m.group(3)!)),
+      DateTime(int.parse(m!.group(5)!), int.parse(m.group(4)!), int.parse(m.group(3)!)),
       parseCents(m.group(2)!),
     );
   }
@@ -115,10 +105,30 @@ Due? readDue(Sms sms) {
     final total = m == null ? null : parseCents(m.group(1)!);
     if (total == null) return null;
     final d = sms.date;
-    return Due('Water bill (pay early for rebate)', total,
-        DateTime(d.year, d.month, d.day + 14));
+    return _due('Water bill', total, DateTime(d.year, d.month, d.day + 14));
   }
   return null;
+}
+
+/// The same bill always gets the same id, so a paid one stays paid.
+Due _due(String title, int cents, DateTime date, [int? minimum]) => Due(
+      id: 'due-$title-${formatDate(date)}',
+      title: title,
+      amountCents: cents,
+      date: date,
+      minimumCents: minimum,
+      updatedAt: DateTime.now().millisecondsSinceEpoch,
+    );
+
+/// True if a payment may already be recorded: the same amount within a day.
+/// Two SMS payments to the same shop are two real purchases.
+bool looksRepeated(int cents, DateTime date, String shop, List<Entry> existing) {
+  final day = DateTime.parse(formatDate(date));
+  return existing.any((e) =>
+      !e.isIncome &&
+      e.amountCents == cents &&
+      !(e.id.startsWith('sms-') && e.note == shop) &&
+      DateTime.parse(e.date).difference(day).inDays.abs() <= 1);
 }
 
 String guessCategory(String shop) {

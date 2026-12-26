@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../due.dart';
 import '../entry.dart';
 import '../sms.dart';
 import '../store.dart';
@@ -20,7 +21,6 @@ class _SmsScreenState extends State<SmsScreen> {
 
   List<Sms> _unread = [];
   List<Payment> _payments = [];
-  List<Due> _dues = [];
   List<Entry> _existing = [];
   String _status = 'Tap Read SMS to check the last 90 days.';
   bool _busy = false;
@@ -55,13 +55,16 @@ class _SmsScreenState extends State<SmsScreen> {
           unread.add(sms);
         }
       }
+      for (final due in dues.values) {
+        await widget.store.addDueIfNew(due);
+      }
       if (!mounted) return;
       setState(() {
         _payments = payments;
-        _dues = dues.values.toList();
         _unread = unread;
         _existing = existing;
-        _status = '${payments.length} new payments to check.';
+        _status = '${payments.length} new payments to check. '
+            'Bills found are under To pay.';
       });
     } on PlatformException catch (e) {
       if (!mounted) return;
@@ -74,11 +77,8 @@ class _SmsScreenState extends State<SmsScreen> {
     }
   }
 
-  /// True if a record with this amount already exists within a day.
-  bool _looksRepeated(Payment p) => _existing.any((e) =>
-      !e.isIncome &&
-      e.amountCents == p.amountCents &&
-      DateTime.parse(e.date).difference(DateTime.parse(formatDate(p.sms.date))).inDays.abs() <= 1);
+  bool _looksRepeated(Payment p) =>
+      looksRepeated(p.amountCents, p.sms.date, p.shop, _existing);
 
   Future<void> _add(List<Payment> chosen) async {
     if (_busy) return;
@@ -120,16 +120,6 @@ class _SmsScreenState extends State<SmsScreen> {
           Text(_status),
           const SizedBox(height: 8),
           FilledButton(onPressed: _busy ? null : _read, child: const Text('Read SMS')),
-          if (_dues.isNotEmpty) _heading('To pay'),
-          for (final d in _dues)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text('${d.title}: LKR ${formatCents(d.amountCents)}'),
-              subtitle: Text([
-                'Due ${formatDate(d.date)}',
-                if (d.minimumCents != null) 'minimum ${formatCents(d.minimumCents!)}',
-              ].join(', ')),
-            ),
           if (_payments.isNotEmpty) _heading('Payments found'),
           if (fresh.isNotEmpty)
             OutlinedButton(
