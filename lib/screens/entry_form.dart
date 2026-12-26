@@ -103,8 +103,14 @@ class _EntryFormState extends State<EntryForm> {
         billFile: bill,
         updatedAt: DateTime.now().millisecondsSinceEpoch,
       ));
+      // The database save has committed. Old-photo cleanup is best-effort:
+      // a cleanup failure must never delete the newly referenced attachment.
       if (newBill != null && oldBill.isNotEmpty) {
-        await widget.store.removeBill(oldBill);
+        try {
+          await widget.store.removeBill(oldBill);
+        } catch (_) {
+          // An orphaned old image is safer than a broken saved record.
+        }
       }
       if (mounted) Navigator.of(context).pop();
     } catch (error) {
