@@ -1,4 +1,6 @@
-/// Picks out money messages and hides sensitive numbers.
+import 'entry.dart';
+
+/// Reads money messages. Everything here runs on the phone.
 class Sms {
   Sms(this.sender, this.body, this.date);
 
@@ -7,15 +9,49 @@ class Sms {
   final DateTime date;
 }
 
+/// A payment that has already happened, waiting for the user to confirm it.
+class Payment {
+  Payment(this.sms, this.amountCents, this.shop, this.category);
+
+  final Sms sms;
+  final int amountCents;
+  final String shop;
+  final String category;
+
+  /// The same message always gives the same id, so it is never added twice.
+  String get id => 'sms-${sms.date.millisecondsSinceEpoch}-${_hash('${sms.sender}|${sms.body}')}';
+
+  Entry toEntry() => Entry(
+        id: id,
+        isIncome: false,
+        amountCents: amountCents,
+        category: category,
+        date: formatDate(sms.date),
+        note: shop,
+        updatedAt: DateTime.now().millisecondsSinceEpoch,
+      );
+}
+
+/// Money still to be paid.
+class Due {
+  Due(this.title, this.amountCents, this.date, [this.minimumCents]);
+
+  final String title;
+  final int amountCents;
+  final DateTime date;
+  final int? minimumCents;
+}
+
 final _otp = RegExp(
-  r'\b(otp|one[\s-]?time|verification code|passcode|security code|pin)\b',
+  r'\b(otp|one[\s-]?time|verification code|passcode|security code|pin|do not share|to approve)\b',
   caseSensitive: false,
 );
-final _money = RegExp(r'(\bLKR|\bRs\b\.?)\s*[\d,]+(\.\d+)?', caseSensitive: false);
+final _money = RegExp(r'(\bLKR|\bRs(?![a-z])\.?)\s*[\d,]+(\.\d+)?', caseSensitive: false);
 final _amountOrNumber = RegExp(
-  r'((?:\bLKR|\bRs\b\.?)\s*[\d,]+(?:\.\d+)?)|[\dXx*#][\dXx*#\-]{2,}\d',
+  r'((?:\bLKR|\bRs(?![a-z])\.?)\s*[\d,]+(?:\.\d+)?)|[\dXx*#][\dXx*#\-/]{2,}\d',
   caseSensitive: false,
 );
+final _link = RegExp(r'https?://\S+');
 
 /// True for a message from a named sender that mentions money and is not an OTP.
 /// Messages from ordinary phone numbers are left out.
@@ -24,9 +60,76 @@ bool isMoneyMessage(String sender, String body) =>
     _money.hasMatch(body) &&
     !_otp.hasMatch(body);
 
-/// Replaces card, account and reference numbers, but keeps amounts.
-String mask(String body) =>
-    body.replaceAllMapped(_amountOrNumber, (m) => m.group(1) ?? 'XXXX');
+/// Hides links and card, account and reference numbers, but keeps amounts.
+String mask(String body) => body
+    .replaceAll(_link, '[link]')
+    .replaceAllMapped(_amountOrNumber, (m) => m.group(1) ?? 'XXXX');
+
+const _amount = r'(?:LKR|Rs\.?)\s*([\d,]+(?:\.\d{1,2})?)';
+final _sampathCard = RegExp('Auth Pmt $_amount\\s+at\\s+(.+?)\\s+Avl Bal', dotAll: true);
+final _electricity = RegExp('Payment of $_amount received from');
+final _cardBill = RegExp(
+  'Billing Summary of Credit Card.*?Total Outstanding Amount - $_amount'
+  '.*?Minimum Due - $_amount.*?Due Date - (\\d{2})\\.(\\d{2})\\.(\\d{4})',
+  dotAll: true,
+);
+final _waterBill = RegExp('Total Due\\s*:\\s*$_amount');
+
+/// The payment in this message, or null if no rule matches.
+Payment? readPayment(Sms sms) {
+  if (_otp.hasMatch(sms.body)) return null;
+  final sender = sms.sender.toUpperCase();
+  if (sender.contains('SAMPCC')) {
+    final m = _sampathCard.firstMatch(sms.body);
+    final cents = m == null ? null : parseCents(m.group(1)!);
+    if (cents == null) return null;
+    final shop = m!.group(2)!.replaceAll('~', ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+    return Payment(sms, cents, shop, guessCategory(shop));
+  }
+  if (sender.contains('EDL')) {
+    final m = _electricity.firstMatch(sms.body);
+    final cents = m == null ? null : parseCents(m.group(1)!);
+    if (cents == null) return null;
+    return Payment(sms, cents, 'Electricity bill', 'Utilities');
+  }
+  return null;
+}
+
+/// The amount due in this message, or null if no rule matches.
+Due? readDue(Sms sms) {
+  final sender = sms.sender.toUpperCase();
+  if (sender.contains('COMBANK')) {
+    final m = _cardBill.firstMatch(sms.body);
+    if (m == null) return null;
+    final total = parseCents(m.group(1)!);
+    if (total == null) return null;
+    return Due(
+      'ComBank card',
+      total,
+      DateTime(int.parse(m.group(5)!), int.parse(m.group(4)!), int.parse(m.group(3)!)),
+      parseCents(m.group(2)!),
+    );
+  }
+  if (sender.contains('NWSDB')) {
+    final m = _waterBill.firstMatch(sms.body);
+    final total = m == null ? null : parseCents(m.group(1)!);
+    if (total == null) return null;
+    final d = sms.date;
+    return Due('Water bill (pay early for rebate)', total,
+        DateTime(d.year, d.month, d.day + 14));
+  }
+  return null;
+}
+
+String guessCategory(String shop) {
+  final s = shop.toLowerCase();
+  bool has(String words) => RegExp(words).hasMatch(s);
+  if (has('keells|cargil|food|super|arpico|bakery|restaurant')) return 'Food';
+  if (has('fuel|filling|ceypetco|petrol|uber|pickme')) return 'Transport';
+  if (has('pharma|hospital|medic|health')) return 'Health';
+  if (has('mobitel|dialog|hutch|airtel|telecom')) return 'Phone and internet';
+  return 'Other';
+}
 
 /// Up to [perSender] messages from each sender, so every format is shown.
 List<Sms> samples(List<Sms> messages, {int perSender = 3, int limit = 15}) {
@@ -40,4 +143,13 @@ List<Sms> samples(List<Sms> messages, {int perSender = 3, int limit = 15}) {
     if (picked.length == limit) break;
   }
   return picked;
+}
+
+/// A hash that stays the same between app versions (FNV-1a).
+String _hash(String text) {
+  var h = 0x811c9dc5;
+  for (final unit in text.codeUnits) {
+    h = ((h ^ unit) * 0x01000193) & 0xffffffff;
+  }
+  return h.toRadixString(16);
 }

@@ -49,6 +49,18 @@ class Store {
     return rows.map(Entry.fromMap).toList();
   }
 
+  /// Every record that has not been deleted.
+  Future<List<Entry>> all() async {
+    final rows = await _db.query('entries', where: 'deleted = 0');
+    return rows.map(Entry.fromMap).toList();
+  }
+
+  /// Ids of all records, including deleted ones, so they do not come back.
+  Future<Set<String>> allIds() async {
+    final rows = await _db.query('entries', columns: ['id']);
+    return rows.map((r) => r['id'] as String).toSet();
+  }
+
   Future<void> save(Entry entry) => _db.insert(
         'entries',
         entry.toMap(),
