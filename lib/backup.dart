@@ -30,10 +30,26 @@ class Backup {
         throw bad;
       }
 
+      bool validFlag(Object? value) => value is int && (value == 0 || value == 1);
+      bool validInt(Object? value) => value is int;
+
       final entries = <Entry>[];
       final entryIds = <String>{};
       for (final row in data['entries'] as List) {
-        final e = Entry.fromMap(Map<String, Object?>.from(row as Map));
+        final map = Map<String, Object?>.from(row as Map);
+        if (map['id'] is! String ||
+            !validFlag(map['is_income']) ||
+            !validInt(map['amount_cents']) ||
+            map['category'] is! String ||
+            map['date'] is! String ||
+            (map['note'] != null && map['note'] is! String) ||
+            !validInt(map['tax_cents']) ||
+            (map['bill_file'] != null && map['bill_file'] is! String) ||
+            !validInt(map['updated_at']) ||
+            !validFlag(map['deleted'])) {
+          throw bad;
+        }
+        final e = Entry.fromMap(map);
         final safeBillName = e.billFile.isEmpty ||
             (RegExp(r'^[A-Za-z0-9._-]{1,128}$').hasMatch(e.billFile) &&
                 !e.billFile.contains('..'));
@@ -56,6 +72,16 @@ class Backup {
       final dueIds = <String>{};
       for (final row in data['dues'] as List) {
         final map = Map<String, Object?>.from(row as Map);
+        if (map['id'] is! String ||
+            map['title'] is! String ||
+            !validInt(map['amount_cents']) ||
+            map['date'] is! String ||
+            (map['minimum_cents'] != null && !validInt(map['minimum_cents'])) ||
+            !validFlag(map['paid']) ||
+            !validFlag(map['deleted']) ||
+            !validInt(map['updated_at'])) {
+          throw bad;
+        }
         final d = Due.fromMap(map);
         if (d.id.trim().isEmpty ||
             !dueIds.add(d.id) ||
