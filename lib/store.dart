@@ -475,18 +475,21 @@ class Store {
     final updated = account['updated_at'];
     if (!types.contains(type) || id.isEmpty || name.isEmpty ||
         original is! int || original <= 0 || outstanding is! int ||
-        outstanding < 0 || outstanding > original || updated is! int || updated < 0) {
+        outstanding < 0 || updated is! int || updated < 0) {
       throw ArgumentError('Invalid financial account details');
     }
     if (type == 'creditCard') {
       final limit = account['credit_limit_cents'];
       final statementDay = account['statement_day'];
       final dueDay = account['due_day'];
-      if (limit is! int || limit < original || statementDay is! int ||
+      if (limit is! int || limit < original || outstanding > limit || statementDay is! int ||
           statementDay < 1 || statementDay > 31 || dueDay is! int ||
           dueDay < 1 || dueDay > 31) {
         throw ArgumentError('Credit cards require a valid limit, statement day and due day');
       }
+    }
+    if (type != 'creditCard' && outstanding > original) {
+      throw ArgumentError('Outstanding balance cannot exceed the original loan amount');
     }
     if (account['monthly_payment_cents'] != null &&
         (account['monthly_payment_cents'] is! int || (account['monthly_payment_cents'] as int) < 0)) {
