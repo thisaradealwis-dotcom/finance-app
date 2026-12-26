@@ -4,7 +4,6 @@ import '../store.dart';
 import 'complete_modules.dart';
 import 'feature_screens.dart';
 import 'home.dart';
-import 'sms_screen.dart';
 
 /// Primary navigation for the complete personal finance workspace.
 class FinanceShell extends StatefulWidget {
