@@ -46,7 +46,11 @@ jobs:
         run: |
           M=android/app/src/main/AndroidManifest.xml
           grep -q android.permission.READ_SMS "$M" || sed -i 's|<application|<uses-permission android:name="android.permission.READ_SMS" />\n    <application|' "$M"
+          # Disable Android Auto Backup so plaintext app-private data is not copied
+          # to a consumer cloud backup outside the app's encrypted backup flow.
+          grep -q 'android:allowBackup' "$M" || sed -i 's|<application|<application android:allowBackup="false"|' "$M"
           grep -q android.permission.READ_SMS "$M"
+          grep -q 'android:allowBackup="false"' "$M"
 
       - run: flutter pub get
 
