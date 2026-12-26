@@ -98,6 +98,24 @@ SmsKind classifySms(Sms sms) {
   return SmsKind.unknown;
 }
 
+
+/// Stable, privacy-preserving template fingerprint. Variable amounts, dates,
+/// times, long numeric references and URLs are removed before hashing. This
+/// identifies message layouts, not individual transactions.
+String smsTemplateFingerprint(Sms sms) {
+  var template = sms.body.toLowerCase();
+  template = template.replaceAll(RegExp(r'https?://\\S+'), ' [url] ');
+  template = template.replaceAll(
+    RegExp(r'\\b(?:lkr|rs\\.?)\\s*[\\d,]+(?:\\.\\d{1,2})?', caseSensitive: false),
+    ' [amount] ',
+  );
+  template = template.replaceAll(RegExp(r'\\b\\d{1,4}[./-]\\d{1,2}[./-]\\d{2,4}\\b'), ' [date] ');
+  template = template.replaceAll(RegExp(r'\\b\\d{1,2}:\\d{2}(?::\\d{2})?\\b'), ' [time] ');
+  template = template.replaceAll(RegExp(r'\\b\\d{4,}\\b'), ' [number] ');
+  template = template.replaceAll(RegExp(r'\\s+'), ' ').trim();
+  return _hash('${sms.sender.trim().toUpperCase()}|$template');
+}
+
 /// A payment that has already happened, waiting for the user to confirm it.
 class Payment {
   Payment(this.sms, this.amountCents, this.shop, this.category);
