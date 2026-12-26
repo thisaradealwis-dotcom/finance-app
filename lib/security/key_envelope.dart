@@ -129,7 +129,7 @@ class KeyEnvelope {
     }
   }
 
-  Future<SecretKey> _derive(String passphrase, List<int> saltBytes) =>
+  static Future<SecretKey> _derive(String passphrase, List<int> saltBytes) =>
       Argon2id(
         memory: _memoryKiB,
         iterations: _iterations,
