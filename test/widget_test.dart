@@ -140,7 +140,7 @@ void main() {
       'COMBANK',
       'Billing Summary of Credit Card Total Outstanding Amount - Rs. 10,000.00 '
           'Minimum Due - Rs. 500.00 Due Date - 28.02.2027',
-      DateTime(2027, 2, 1),
+      DateTime(2026, 12, 26),
     );
     final due = readDue(sms);
     expect(due, isNotNull);
