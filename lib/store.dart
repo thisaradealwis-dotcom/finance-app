@@ -23,7 +23,7 @@ class Store {
   static Future<Store> open() async {
     final db = await openDatabase(
       p.join(await getDatabasesPath(), 'finance.db'),
-      version: 6,
+      version: 7,
       onCreate: (db, _) async {
         await db.execute('''
           CREATE TABLE entries (
@@ -52,6 +52,7 @@ class Store {
         await _addSmsSources(db);
         await _addSmsSourceRules(db);
         await _addSmsIntelligence(db);
+        await _addSmsPending(db);
       },
     );
     try {
