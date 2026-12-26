@@ -9,10 +9,8 @@ import 'dues_screen.dart';
 import 'entry_form.dart';
 import 'sms_screen.dart';
 
-/// One month of records with its totals.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.store});
-
   final Store store;
 
   @override
@@ -20,12 +18,17 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  static const _navy = Color(0xFF172B4D);
+  static const _teal = Color(0xFF087F8C);
+  static const _muted = Color(0xFF758398);
+
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
   List<Entry> _entries = [];
   bool _loading = true;
   String? _error;
 
   String get _monthKey => formatDate(_month).substring(0, 7);
+  String get _monthLabel => '${_month.year} · ${_month.month.toString().padLeft(2, '0')}';
 
   @override
   void initState() {
@@ -35,49 +38,42 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _load() async {
     final key = _monthKey;
-    if (mounted) setState(() {
-      _loading = true;
-      _error = null;
-    });
+    if (mounted) setState(() { _loading = true; _error = null; });
     try {
       final entries = await widget.store.month(key);
       if (mounted && key == _monthKey) {
-        setState(() {
-          _entries = entries;
-          _loading = false;
-        });
+        setState(() { _entries = entries; _loading = false; });
       }
     } catch (error) {
       if (mounted && key == _monthKey) {
-        setState(() {
-          _error = 'Could not load records: $error';
-          _loading = false;
-        });
+        setState(() { _error = 'Could not load records: $error'; _loading = false; });
       }
     }
   }
 
   void _moveMonth(int step) {
-    setState(() {
-      _month = DateTime(_month.year, _month.month + step);
-      _entries = [];
-    });
+    setState(() { _month = DateTime(_month.year, _month.month + step); _entries = []; });
     _load();
   }
 
   Future<void> _openForm([Entry? entry]) async {
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => EntryForm(store: widget.store, entry: entry),
-      ),
-    );
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => EntryForm(store: widget.store, entry: entry),
+    ));
     if (mounted) await _load();
   }
 
   Future<void> _openSms() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => SmsScreen(store: widget.store)),
-    );
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => SmsScreen(store: widget.store),
+    ));
+    if (mounted) await _load();
+  }
+
+  Future<void> _openDues() async {
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => DuesScreen(store: widget.store),
+    ));
     if (mounted) await _load();
   }
 
@@ -86,7 +82,7 @@ class _HomeScreenState extends State<HomeScreen> {
     await Clipboard.setData(ClipboardData(text: toCsv(entries)));
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text('Copied ${entries.length} records. Paste them somewhere safe.'),
+      content: Text('Copied ${entries.length} records. Paste them into a spreadsheet.'),
     ));
   }
 
@@ -97,9 +93,7 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       final backup = await widget.store.backup();
       await Clipboard.setData(ClipboardData(text: backup.encode()));
-      if (mounted) {
-        _say('Backup copied. Paste it into a private note or a message to yourself.');
-      }
+      if (mounted) _say('Backup copied. Paste it into a private note or message to yourself.');
     } catch (error) {
       if (mounted) _say('Could not make a backup: $error');
     }
@@ -118,7 +112,7 @@ class _HomeScreenState extends State<HomeScreen> {
               'Newer changes on this phone are kept. Bill photos are not included.'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-            TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Restore')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Restore')),
           ],
         ),
       );
@@ -139,27 +133,28 @@ class _HomeScreenState extends State<HomeScreen> {
     var income = 0;
     var expense = 0;
     for (final e in _entries) {
-      if (e.isIncome) {
-        income += e.amountCents;
-      } else {
-        expense += e.amountCents;
-      }
+      if (e.isIncome) { income += e.amountCents; } else { expense += e.amountCents; }
     }
+    final balance = income - expense;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Finance App'),
+        title: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('My Finance'),
+            Text('PERSONAL MONEY MANAGER', style: TextStyle(
+              fontSize: 9, letterSpacing: 1.35, fontWeight: FontWeight.w700,
+              color: _muted,
+            )),
+          ],
+        ),
         actions: [
-          IconButton(
-            tooltip: 'To pay',
-            icon: const Icon(Icons.event),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => DuesScreen(store: widget.store)),
-            ),
-          ),
+          IconButton(tooltip: 'Bills and due dates', icon: const Icon(Icons.event_note_rounded), onPressed: _openDues),
+          IconButton(tooltip: 'Import from SMS', icon: const Icon(Icons.sms_outlined), onPressed: _openSms),
           PopupMenuButton<String>(
             tooltip: 'Backup and export',
-            icon: const Icon(Icons.save_alt),
+            icon: const Icon(Icons.more_vert),
             onSelected: (choice) {
               if (choice == 'csv') _export();
               if (choice == 'backup') _copyBackup();
@@ -167,104 +162,192 @@ class _HomeScreenState extends State<HomeScreen> {
             },
             itemBuilder: (_) => const [
               PopupMenuItem(value: 'backup', child: Text('Copy backup')),
-              PopupMenuItem(value: 'restore', child: Text('Restore from copied backup')),
-              PopupMenuItem(value: 'csv', child: Text('Copy as spreadsheet (CSV)')),
+              PopupMenuItem(value: 'restore', child: Text('Restore backup')),
+              PopupMenuItem(value: 'csv', child: Text('Copy spreadsheet (CSV)')),
             ],
           ),
-          IconButton(
-            tooltip: 'From SMS',
-            icon: const Icon(Icons.sms),
-            onPressed: _openSms,
-          ),
+          const SizedBox(width: 4),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: _openForm,
-        icon: const Icon(Icons.add),
-        label: const Text('Add'),
+        onPressed: _loading ? null : _openForm,
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('Add record'),
       ),
-      body: Column(
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              IconButton(
-                tooltip: 'Previous month',
-                onPressed: () => _moveMonth(-1),
-                icon: const Icon(Icons.chevron_left),
-              ),
-              Text(_monthKey, style: Theme.of(context).textTheme.titleMedium),
-              IconButton(
-                tooltip: 'Next month',
-                onPressed: () => _moveMonth(1),
-                icon: const Icon(Icons.chevron_right),
-              ),
-            ],
-          ),
-          Card(
-            margin: const EdgeInsets.symmetric(horizontal: 16),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
               child: Column(
                 children: [
-                  _total('Income', income),
-                  _total('Expenses', expense),
-                  const Divider(),
-                  _total('Income minus expenses', income - expense),
+                  Row(
+                    children: [
+                      const Text('MONTH OVERVIEW', style: TextStyle(
+                        color: _muted, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.1,
+                      )),
+                      const Spacer(),
+                      IconButton(visualDensity: VisualDensity.compact, tooltip: 'Previous month',
+                        onPressed: () => _moveMonth(-1), icon: const Icon(Icons.chevron_left_rounded)),
+                      Text(_monthLabel, style: const TextStyle(fontWeight: FontWeight.w800, color: _navy)),
+                      IconButton(visualDensity: VisualDensity.compact, tooltip: 'Next month',
+                        onPressed: () => _moveMonth(1), icon: const Icon(Icons.chevron_right_rounded)),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF123B59), Color(0xFF087F8C)],
+                        begin: Alignment.topLeft, end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(22),
+                      boxShadow: const [BoxShadow(
+                        color: Color(0x22087F8C), blurRadius: 18, offset: Offset(0, 8),
+                      )],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('MONTHLY BALANCE', style: TextStyle(
+                          color: Color(0xFFD6E9ED), fontSize: 10,
+                          fontWeight: FontWeight.w800, letterSpacing: 1.3,
+                        )),
+                        const SizedBox(height: 8),
+                        Text('LKR ${formatCents(balance)}', maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white, fontSize: 27, fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 18),
+                        Row(children: [
+                          Expanded(child: _metric('Income', income, Icons.south_west_rounded)),
+                          Container(width: 1, height: 38, color: Colors.white24),
+                          const SizedBox(width: 16),
+                          Expanded(child: _metric('Expenses', expense, Icons.north_east_rounded)),
+                        ]),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
-          ),
-          Expanded(
-            child: _loading
-                ? const Center(child: CircularProgressIndicator())
-                : _error != null
-                    ? Center(
-                        child: Padding(
+            Expanded(
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : _error != null
+                      ? Center(child: Padding(
                           padding: const EdgeInsets.all(24),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(_error!, textAlign: TextAlign.center),
-                              const SizedBox(height: 12),
-                              OutlinedButton(onPressed: _load, child: const Text('Retry')),
-                            ],
-                          ),
+                          child: Column(mainAxisSize: MainAxisSize.min, children: [
+                            const Icon(Icons.cloud_off_rounded, size: 40, color: _muted),
+                            const SizedBox(height: 12),
+                            Text(_error!, textAlign: TextAlign.center),
+                            const SizedBox(height: 12),
+                            OutlinedButton(onPressed: _load, child: const Text('Try again')),
+                          ]),
+                        ))
+                      : RefreshIndicator(
+                          onRefresh: _load,
+                          child: _entries.isEmpty
+                              ? ListView(
+                                  physics: const AlwaysScrollableScrollPhysics(),
+                                  padding: const EdgeInsets.fromLTRB(20, 32, 20, 120),
+                                  children: [_emptyState()],
+                                )
+                              : ListView(
+                                  physics: const AlwaysScrollableScrollPhysics(),
+                                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 112),
+                                  children: [
+                                    Row(children: [
+                                      const Text('Recent transactions', style: TextStyle(
+                                        fontSize: 17, fontWeight: FontWeight.w800, color: _navy,
+                                      )),
+                                      const Spacer(),
+                                      Text('${_entries.length} records', style: const TextStyle(
+                                        color: _muted, fontSize: 12, fontWeight: FontWeight.w600,
+                                      )),
+                                    ]),
+                                    const SizedBox(height: 10),
+                                    Card(child: Column(children: [
+                                      for (var i = 0; i < _entries.length; i++) ...[
+                                        _transactionTile(_entries[i]),
+                                        if (i != _entries.length - 1)
+                                          const Divider(height: 1, indent: 68, endIndent: 14),
+                                      ],
+                                    ])),
+                                  ],
+                                ),
                         ),
-                      )
-                    : _entries.isEmpty
-                        ? const Center(child: Text('No records this month. Tap Add.'))
-                        : ListView.builder(
-                            padding: const EdgeInsets.only(bottom: 96),
-                            itemCount: _entries.length,
-                            itemBuilder: (_, i) => _row(_entries[i]),
-                          ),
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _total(String label, int cents) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [Text(label), Text('LKR ${formatCents(cents)}')],
-        ),
-      );
+  Widget _metric(String label, int cents, IconData icon) => Row(children: [
+    Container(
+      width: 32, height: 32,
+      decoration: BoxDecoration(color: Colors.white.withOpacity(0.15), borderRadius: BorderRadius.circular(10)),
+      child: Icon(icon, size: 17, color: Colors.white),
+    ),
+    const SizedBox(width: 9),
+    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(label, style: const TextStyle(color: Color(0xFFD6E9ED), fontSize: 11)),
+      const SizedBox(height: 2),
+      Text('LKR ${formatCents(cents)}', maxLines: 1, overflow: TextOverflow.ellipsis,
+        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
+    ])),
+  ]);
 
-  Widget _row(Entry e) => ListTile(
-        leading: Icon(e.isIncome ? Icons.south_west : Icons.north_east),
-        title: Text(e.category),
-        subtitle: Text([e.date, if (e.note.isNotEmpty) e.note].join('  ·  ')),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (e.billFile.isNotEmpty) const Icon(Icons.receipt_long, size: 18),
-            const SizedBox(width: 8),
-            Text('${e.isIncome ? '+' : '-'} ${formatCents(e.amountCents)}'),
-          ],
+  Widget _transactionTile(Entry e) {
+    final positive = e.isIncome;
+    final color = positive ? const Color(0xFF16845B) : const Color(0xFFD45D55);
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+      leading: Container(
+        width: 42, height: 42,
+        decoration: BoxDecoration(color: color.withOpacity(0.10), borderRadius: BorderRadius.circular(14)),
+        child: Icon(positive ? Icons.south_west_rounded : Icons.north_east_rounded, color: color, size: 20),
+      ),
+      title: Text(e.category, style: const TextStyle(fontWeight: FontWeight.w700, color: _navy)),
+      subtitle: Text([e.date, if (e.note.isNotEmpty) e.note].join('  ·  '),
+        maxLines: 1, overflow: TextOverflow.ellipsis,
+        style: const TextStyle(color: _muted, fontSize: 11)),
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (e.billFile.isNotEmpty)
+          const Padding(padding: EdgeInsets.only(right: 5),
+            child: Icon(Icons.receipt_long_rounded, size: 17, color: _muted)),
+        Text('${positive ? '+' : '−'} ${formatCents(e.amountCents)}',
+          style: TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: 12)),
+      ]),
+      onTap: () => _openForm(e),
+    );
+  }
+
+  Widget _emptyState() => Card(
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(22, 28, 22, 24),
+      child: Column(children: [
+        Container(width: 68, height: 68,
+          decoration: BoxDecoration(color: const Color(0xFFE5F3F3), borderRadius: BorderRadius.circular(22)),
+          child: const Icon(Icons.account_balance_wallet_outlined, size: 34, color: _teal)),
+        const SizedBox(height: 16),
+        const Text('Your month starts here', style: TextStyle(
+          color: _navy, fontSize: 18, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 7),
+        const Text(
+          'Add your first income or expense to see your money clearly. You can also import eligible transactions from SMS.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: _muted, height: 1.45, fontSize: 13),
         ),
-        onTap: () => _openForm(e),
-      );
+        const SizedBox(height: 18),
+        FilledButton.icon(onPressed: _openForm, icon: const Icon(Icons.add_rounded),
+          label: const Text('Add your first record')),
+        const SizedBox(height: 8),
+        TextButton.icon(onPressed: _openSms, icon: const Icon(Icons.sms_outlined),
+          label: const Text('Import from SMS')),
+      ]),
+    ),
+  );
 }
