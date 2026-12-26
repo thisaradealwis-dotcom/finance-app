@@ -103,3 +103,16 @@ Do not describe the app as production-ready until these gates have passed, inclu
 - Promotions are handled in the separate offers view and are not controlled by financial transaction rules.
 - Allow means a recognised parser may prepare an item for user confirmation; it does not silently post a ledger transaction.
 - Rules remain local to this phone until encrypted multi-device settings sync is implemented.
+
+
+## SMS intelligence persistence (feature branch)
+- Message layouts are normalised into sender-scoped fingerprints after amounts, dates, times, long numeric references and URLs are replaced. An explicitly approved template can classify later messages from that sender; it does not create a parser or bypass sender approval.
+- A recognised parser result remains pending user confirmation. Unrecognised or unsupported templates remain in review.
+- SMS audit history stores sender key, fingerprint, message type, decision, reason and timestamp. It does not store the raw SMS body.
+- Promotional offers are stored in a separate local table with masked body text, deduplicated by sender/template/timestamp, and can be dismissed. They never create financial entries.
+- These new tables are currently local SQLite data. They are not yet encrypted, included in backup, or synchronised between phones.
+
+## Weekly background scan security gate
+- Weekly automatic SMS scanning is intentionally not enabled yet. The current Store still uses standard SQLite; SQLCipher is a dependency only and has not replaced the active database engine.
+- A background worker must not read financial SMS and write audit, offer or bill data into the current plaintext database. Enable the weekly worker only after SQLCipher is active, existing database migration is verified, and background permission/battery behaviour is tested on the target Android device.
+- Until then, users must run the manual SMS scan. This is a deliberate security gate, not a completed weekly automation feature.
