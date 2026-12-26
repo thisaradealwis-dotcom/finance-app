@@ -18,37 +18,63 @@ class Backup {
         'dues': [for (final d in dues) d.toMap()],
       });
 
-  /// Throws [FormatException] unless every row in [text] is usable.
+  /// Throws [FormatException] unless every row is usable and uniquely keyed.
   static Backup decode(String text) {
-    const bad = FormatException('This is not a complete backup.');
+    const bad = FormatException('This is not a complete or valid backup.');
     try {
       final data = jsonDecode(text.trim()) as Map<String, dynamic>;
-      if (data['app'] != 'finance_app' || data['format'] != 1) throw bad;
+      if (data['app'] != 'finance_app' ||
+          data['format'] != 1 ||
+          data['entries'] is! List ||
+          data['dues'] is! List) {
+        throw bad;
+      }
+
       final entries = <Entry>[];
+      final entryIds = <String>{};
       for (final row in data['entries'] as List) {
         final e = Entry.fromMap(Map<String, Object?>.from(row as Map));
-        if (e.id.isEmpty ||
+        final safeBillName = e.billFile.isEmpty ||
+            (RegExp(r'^[A-Za-z0-9._-]{1,128}$').hasMatch(e.billFile) &&
+                !e.billFile.contains('..'));
+        if (e.id.trim().isEmpty ||
+            !entryIds.add(e.id) ||
             e.amountCents <= 0 ||
-            e.category.isEmpty ||
+            e.category.trim().isEmpty ||
             e.taxCents < 0 ||
+            (!e.isIncome && e.taxCents != 0) ||
+            (e.isIncome && e.taxCents > e.amountCents) ||
+            e.updatedAt < 0 ||
             !isValidEntryDate(e.date) ||
-            e.billFile.contains('..') ||
-            e.billFile.contains('/')) {
+            !safeBillName) {
           throw bad;
         }
         entries.add(e);
       }
+
       final dues = <Due>[];
+      final dueIds = <String>{};
       for (final row in data['dues'] as List) {
         final map = Map<String, Object?>.from(row as Map);
         final d = Due.fromMap(map);
-        if (d.id.isEmpty || d.amountCents <= 0 || !isValidEntryDate(map['date'] as String)) {
+        if (d.id.trim().isEmpty ||
+            !dueIds.add(d.id) ||
+            d.title.trim().isEmpty ||
+            d.amountCents <= 0 ||
+            (d.minimumCents != null &&
+                (d.minimumCents! < 0 || d.minimumCents! > d.amountCents)) ||
+            d.updatedAt < 0 ||
+            !isValidEntryDate(map['date'] as String)) {
           throw bad;
         }
         dues.add(d);
       }
       return Backup(entries, dues);
     } on TypeError {
+      throw bad;
+    } on FormatException {
+      rethrow;
+    } on ArgumentError {
       throw bad;
     }
   }
