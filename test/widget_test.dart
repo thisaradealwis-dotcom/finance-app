@@ -1,4 +1,9 @@
+import 'dart:convert';
+
+import 'package:finance_app/backup.dart';
+import 'package:finance_app/due.dart';
 import 'package:finance_app/entry.dart';
+import 'package:finance_app/export.dart';
 import 'package:finance_app/sms.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -42,6 +47,72 @@ void main() {
     expect(Entry.fromMap(entry.toMap()).toMap(), entry.toMap());
   });
 
+  test('calculates bill days remaining without time-of-day errors', () {
+    final due = Due(
+      id: 'bill-1',
+      title: 'Electricity',
+      amountCents: 10000,
+      date: DateTime(2026, 12, 27, 23, 59),
+      updatedAt: 1,
+    );
+    expect(due.daysLeft(DateTime(2026, 12, 26, 0, 1)), 1);
+    expect(due.daysLeft(DateTime(2026, 12, 27, 23, 59)), 0);
+    expect(due.daysLeft(DateTime(2026, 12, 28)), -1);
+  });
+
+  test('backup round-trip preserves transactions, bills and deletion flags', () {
+    final entry = Entry(
+      id: 'entry-1',
+      isIncome: false,
+      amountCents: 125050,
+      category: 'Food',
+      date: '2026-12-26',
+      note: 'Groceries',
+      updatedAt: 100,
+      deleted: true,
+    );
+    final due = Due(
+      id: 'due-1',
+      title: 'Card payment',
+      amountCents: 500000,
+      date: DateTime(2027, 1, 10),
+      minimumCents: 25000,
+      updatedAt: 101,
+    );
+    final restored = Backup.decode(Backup([entry], [due]).encode());
+    expect(restored.entries.single.toMap(), entry.toMap());
+    expect(restored.dues.single.toMap(), due.toMap());
+  });
+
+  test('backup rejects duplicate transaction IDs', () {
+    final entry = Entry(
+      id: 'duplicate',
+      isIncome: false,
+      amountCents: 100,
+      category: 'Food',
+      date: '2026-12-26',
+      updatedAt: 1,
+    );
+    final data = jsonDecode(Backup([entry, entry], []).encode());
+    expect(() => Backup.decode(jsonEncode(data)), throwsFormatException);
+  });
+
+  test('CSV escapes commas and prevents spreadsheet formulas', () {
+    final entry = Entry(
+      id: 'csv-1',
+      isIncome: false,
+      amountCents: 1000,
+      category: '=HYPERLINK("https://bad.example")',
+      date: '2026-12-26',
+      note: 'Shop, branch 2',
+      updatedAt: 1,
+    );
+    final csv = toCsv([entry]);
+    expect(csv, contains("'=HYPERLINK"));
+    expect(csv, contains('"Shop, branch 2"'));
+    expect(csv, contains('Date,Type,Category,Amount LKR'));
+  });
+
   test('masks message references while preserving the money amount', () {
     expect(mask('Paid Rs. 1,250.50 using card 1234 5678 9012 3456'),
         contains('Rs. 1,250.50'));
@@ -64,7 +135,21 @@ void main() {
     expect(readDue(sms), isNull);
   });
 
+  test('reads a valid ComBank credit-card due date and minimum', () {
+    final sms = Sms(
+      'COMBANK',
+      'Billing Summary of Credit Card Total Outstanding Amount - Rs. 10,000.00 '
+          'Minimum Due - Rs. 500.00 Due Date - 28.02.2027',
+      DateTime(2027, 2, 1),
+    );
+    final due = readDue(sms);
+    expect(due, isNotNull);
+    expect(due!.amountCents, 1000000);
+    expect(due.minimumCents, 50000);
+    expect(formatDate(due.date), '2027-02-28');
+  });
+
   test('samples handles invalid limits safely', () {
-    expect(samples([Sms('BANK', 'Rs. 100', DateTime(2026)),], perSender: 0), isEmpty);
+    expect(samples([Sms('BANK', 'Rs. 100', DateTime(2026))], perSender: 0), isEmpty);
   });
 }
