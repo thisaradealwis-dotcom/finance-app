@@ -51,12 +51,12 @@ jobs:
           content = gradle.read_text()
           dependency = '    implementation("androidx.work:work-runtime-ktx:2.10.0")'
           if "androidx.work:work-runtime-ktx" not in content:
-              match = re.search(r"(?m)^dependencies\\s*\\{", content)
+              match = re.search(r"(?m)^dependencies\s*\{", content)
               if match:
                   insert_at = match.end()
-                  content = content[:insert_at] + "\\n" + dependency + content[insert_at:]
+                  content = content[:insert_at] + "\n" + dependency + content[insert_at:]
               else:
-                  content = content.rstrip() + "\\n\\ndependencies {\\n" + dependency + "\\n}\\n"
+                  content = content.rstrip() + "\n\ndependencies {\n" + dependency + "\n}\n"
               gradle.write_text(content)
           if "androidx.work:work-runtime-ktx:2.10.0" not in gradle.read_text():
               raise SystemExit("WorkManager dependency injection failed")
