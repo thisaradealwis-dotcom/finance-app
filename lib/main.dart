@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'screens/home.dart';
+import 'screens/app_shell.dart';
 import 'store.dart';
 
 Future<void> main() async {
@@ -71,7 +71,7 @@ class FinanceApp extends StatelessWidget {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
       ),
-      home: HomeScreen(store: store),
+      home: FinanceShell(store: store),
     );
   }
 }
