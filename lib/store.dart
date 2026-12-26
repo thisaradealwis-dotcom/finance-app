@@ -107,7 +107,13 @@ class Store {
       throw ArgumentError('Record update timestamp cannot be negative');
     }
     if (entry.billFile.isNotEmpty &&
-        (!RegExp(r'^[A-Za-z0-9._-]{1,128}
+        (!RegExp(r'^[A-Za-z0-9._-]{1,128}$').hasMatch(entry.billFile) ||
+            entry.billFile.contains('..'))) {
+      throw ArgumentError('Invalid bill attachment name');
+    }
+  }
+
+  
 
   /// Refreshes a bill from a newer statement without undoing a user's
   /// paid/deleted decision. This fixes stale balances when a statement is
