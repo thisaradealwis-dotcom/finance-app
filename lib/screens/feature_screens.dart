@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../entry.dart';
 import '../store.dart';
+import 'sms_screen.dart';
 
 class StatementScreen extends StatelessWidget {
   const StatementScreen({super.key, required this.store});
@@ -316,5 +317,84 @@ class _GoalTile extends StatelessWidget {
           subtitle: Text('$detail\n$status', style: const TextStyle(height: 1.4)),
           isThreeLine: true,
         ),
+      );
+}
+
+ 
+class MessageIntelligenceScreen extends StatelessWidget {
+  const MessageIntelligenceScreen({super.key, required this.store});
+  final Store store;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Email & SMS intelligence')),
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            const _ModuleHero(
+              icon: Icons.mark_email_unread_rounded,
+              title: 'Turn messages into useful records',
+              subtitle: 'Review transaction alerts and important financial messages without losing control of what enters your ledger.',
+              color: Color(0xFF287A91),
+            ),
+            const SizedBox(height: 16),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Row(children: [
+                    Icon(Icons.sms_rounded, color: Color(0xFF087F8C)),
+                    SizedBox(width: 10),
+                    Expanded(child: Text('SMS intelligence', style: TextStyle(fontWeight: FontWeight.w800))),
+                    _SmallStatus(label: 'Available'),
+                  ]),
+                  const SizedBox(height: 8),
+                  const Text('Read eligible financial SMS, exclude OTP messages, mask sensitive number sequences and review supported detections before saving.', style: TextStyle(color: Color(0xFF758398), height: 1.4, fontSize: 12)),
+                  const SizedBox(height: 14),
+                  FilledButton.icon(
+                    onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SmsScreen(store: store))),
+                    icon: const Icon(Icons.sync_rounded),
+                    label: const Text('Open SMS import'),
+                  ),
+                ]),
+              ),
+            ),
+            const SizedBox(height: 12),
+            const Card(
+              child: Padding(
+                padding: EdgeInsets.all(16),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Icon(Icons.email_outlined, color: Color(0xFF087F8C)),
+                    SizedBox(width: 10),
+                    Expanded(child: Text('Email intelligence', style: TextStyle(fontWeight: FontWeight.w800))),
+                    _SmallStatus(label: 'Coming later'),
+                  ]),
+                  SizedBox(height: 8),
+                  Text('Email account connection and message parsing are not implemented. This section will support user-approved sources and transaction evidence after secure integration is built.', style: TextStyle(color: Color(0xFF758398), height: 1.4, fontSize: 12)),
+                ]),
+              ),
+            ),
+            const SizedBox(height: 16),
+            const Text('Your privacy controls', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 8),
+            const _StepTile(number: '01', title: 'OTP exclusion', detail: 'One-time passwords must never become financial records.'),
+            const _StepTile(number: '02', title: 'Sensitive data masking', detail: 'Do not retain full card or account numbers, PINs or passwords.'),
+            const _StepTile(number: '03', title: 'Review before saving', detail: 'Detected messages are evidence; a confirmed transaction is stored only once.'),
+            const _StepTile(number: '04', title: 'Promotions stay separate', detail: 'Promotional messages must not be mistaken for purchases or income.'),
+          ],
+        ),
+      );
+}
+
+class _SmallStatus extends StatelessWidget {
+  const _SmallStatus({required this.label});
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        decoration: BoxDecoration(color: const Color(0xFFEAF3F4), borderRadius: BorderRadius.circular(20)),
+        child: Text(label, style: const TextStyle(color: Color(0xFF087F8C), fontSize: 10, fontWeight: FontWeight.w800)),
       );
 }
