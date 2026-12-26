@@ -22,8 +22,50 @@ class _SmsScreenState extends State<SmsScreen> {
   List<Sms> _unread = [];
   List<Payment> _payments = [];
   List<Entry> _existing = [];
-  String _status = 'Tap Read SMS to check the last 90 days.';
+  String _status = 'Choose a period, then tap Read SMS.';
   bool _busy = false;
+  int _sinceMillis = 0;
+  String _rangeLabel = 'All available';
+
+  Future<void> _chooseCustomRange() async {
+    final now = DateTime.now();
+    final range = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(now.year + 1),
+      initialDateRange: DateTimeRange(
+        start: DateTime.fromMillisecondsSinceEpoch(_sinceMillis == 0
+            ? now.subtract(const Duration(days: 30)).millisecondsSinceEpoch
+            : _sinceMillis),
+        end: now,
+      ),
+    );
+    if (range == null || !mounted) return;
+    setState(() {
+      _sinceMillis = DateTime(range.start.year, range.start.month, range.start.day)
+          .millisecondsSinceEpoch;
+      _rangeLabel = '${formatDate(range.start)} to ${formatDate(range.end)}';
+    });
+  }
+
+  void _setPreset(String value) {
+    final now = DateTime.now();
+    setState(() {
+      switch (value) {
+        case 'all':
+          _sinceMillis = 0;
+          _rangeLabel = 'All available';
+          break;
+        case '7':
+        case '30':
+        case '90':
+          final days = int.parse(value);
+          _sinceMillis = now.subtract(Duration(days: days)).millisecondsSinceEpoch;
+          _rangeLabel = 'Last $days days';
+          break;
+      }
+    });
+  }
 
   Future<void> _read() async {
     if (_busy) return;
@@ -35,10 +77,10 @@ class _SmsScreenState extends State<SmsScreen> {
       _existing = [];
     });
     try {
-      final since = DateTime.now()
-          .subtract(const Duration(days: 90))
-          .millisecondsSinceEpoch;
-      final raw = await _channel.invokeListMethod<Map>('read', {'since': since});
+      final raw = await _channel.invokeListMethod<Map>(
+        'read',
+        {'since': _sinceMillis},
+      );
       final known = await widget.store.allIds();
       final existing = await widget.store.all();
       final payments = <Payment>[];
@@ -147,10 +189,33 @@ class _SmsScreenState extends State<SmsScreen> {
   Widget build(BuildContext context) {
     final fresh = _payments.where((p) => !_looksRepeated(p)).toList();
     return Scaffold(
-      appBar: AppBar(title: const Text('From SMS')),
+      appBar: AppBar(
+        title: const Text('From SMS'),
+        actions: [
+          PopupMenuButton<String>(
+            tooltip: 'Choose SMS date range',
+            onSelected: (value) {
+              if (value == 'custom') {
+                _chooseCustomRange();
+              } else {
+                _setPreset(value);
+              }
+            },
+            itemBuilder: (context) => const [
+              PopupMenuItem(value: 'all', child: Text('All available messages')),
+              PopupMenuItem(value: '7', child: Text('Last 7 days')),
+              PopupMenuItem(value: '30', child: Text('Last 30 days')),
+              PopupMenuItem(value: '90', child: Text('Last 90 days')),
+              PopupMenuItem(value: 'custom', child: Text('Custom date range…')),
+            ],
+          ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          Text('Import period: $_rangeLabel', style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 6),
           Text(_status),
           const SizedBox(height: 8),
           FilledButton(
