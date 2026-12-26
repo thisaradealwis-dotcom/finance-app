@@ -26,7 +26,11 @@ class _SmsScreenState extends State<SmsScreen> {
   bool _busy = false;
 
   Future<void> _read() async {
-    setState(() => _busy = true);
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _status = 'Reading messages…';
+    });
     try {
       final since = DateTime.now()
           .subtract(const Duration(days: 90))
@@ -39,10 +43,14 @@ class _SmsScreenState extends State<SmsScreen> {
       final unread = <Sms>[];
       // Newest first, so the first bill seen for a title is the current one.
       for (final m in raw ?? <Map>[]) {
+        final sender = m['sender'];
+        final body = m['body'];
+        final timestamp = m['date'];
+        if (sender is! String || body is! String || timestamp is! num) continue;
         final sms = Sms(
-          m['sender'] as String,
-          m['body'] as String,
-          DateTime.fromMillisecondsSinceEpoch(m['date'] as int),
+          sender,
+          body,
+          DateTime.fromMillisecondsSinceEpoch(timestamp.toInt()),
         );
         if (!isMoneyMessage(sms.sender, sms.body)) continue;
         final payment = readPayment(sms);
@@ -69,6 +77,9 @@ class _SmsScreenState extends State<SmsScreen> {
           ? 'Permission not given. Open phone Settings, Apps, finance_app, '
               'Permissions, SMS, Allow.'
           : 'Could not read SMS: ${e.message}');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _status = 'Could not process SMS: $e');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -82,20 +93,32 @@ class _SmsScreenState extends State<SmsScreen> {
 
   Future<void> _add(List<Payment> chosen) async {
     if (_busy) return;
-    // Copy first: the list passed in may be the one being changed.
     final adding = List<Payment>.of(chosen);
+    if (adding.isEmpty) return;
     setState(() => _busy = true);
-    for (final p in adding) {
-      final entry = p.toEntry();
-      await widget.store.save(entry);
-      _existing.add(entry);
+    var added = 0;
+    try {
+      final known = await widget.store.allIds();
+      for (final p in adding) {
+        if (known.contains(p.id)) continue;
+        final entry = p.toEntry();
+        await widget.store.save(entry);
+        known.add(p.id);
+        _existing.add(entry);
+        added++;
+      }
+      if (!mounted) return;
+      setState(() {
+        _payments.removeWhere((p) => adding.any((item) => item.id == p.id));
+        _status = 'Added $added. ${_payments.length} left to check.';
+      });
+    } catch (error) {
+      if (mounted) {
+        setState(() => _status = 'Some records may not have been added: $error');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
-    if (!mounted) return;
-    setState(() {
-      _payments.removeWhere(adding.contains);
-      _status = 'Added ${adding.length}. ${_payments.length} left to check.';
-      _busy = false;
-    });
   }
 
   Future<void> _copyUnread() async {
@@ -119,7 +142,10 @@ class _SmsScreenState extends State<SmsScreen> {
         children: [
           Text(_status),
           const SizedBox(height: 8),
-          FilledButton(onPressed: _busy ? null : _read, child: const Text('Read SMS')),
+          FilledButton(
+            onPressed: _busy ? null : _read,
+            child: Text(_busy ? 'Please wait…' : 'Read SMS'),
+          ),
           if (_dues.isNotEmpty) _heading('To pay'),
           for (final d in _dues)
             ListTile(
