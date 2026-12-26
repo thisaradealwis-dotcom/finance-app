@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, improve-existing-features-dec26]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -45,6 +45,15 @@ jobs:
       - run: flutter test
 
       - run: flutter build apk --release --build-number=${{ github.run_number }}
+
+      - name: Upload test APK
+        if: github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: finance-app-feature-${{ github.run_number }}
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Sign and publish the APK
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
