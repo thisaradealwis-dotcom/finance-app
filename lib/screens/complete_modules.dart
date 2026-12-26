@@ -5,6 +5,7 @@ import '../store.dart';
 import 'dues_screen.dart';
 import 'entry_form.dart';
 import 'feature_screens.dart';
+import 'sms_screen.dart';
 
 const _ink = Color(0xFF172B4D);
 const _muted = Color(0xFF758398);
