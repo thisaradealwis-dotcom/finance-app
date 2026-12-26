@@ -71,12 +71,56 @@ class Store {
     return rows.map(Due.fromMap).toList();
   }
 
-  Future<void> saveDue(Due due) =>
-      _db.insert('dues', due.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+  Future<void> saveDue(Due due) async {
+    if (due.id.trim().isEmpty || due.title.trim().isEmpty) {
+      throw ArgumentError('Bill name and ID are required');
+    }
+    if (due.amountCents <= 0) {
+      throw ArgumentError('Bill amount must be greater than zero');
+    }
+    if (due.minimumCents != null &&
+        (due.minimumCents! < 0 || due.minimumCents! > due.amountCents)) {
+      throw ArgumentError('Minimum payment must be between zero and the bill amount');
+    }
+    await _db.insert(
+      'dues',
+      due.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
 
-  /// Keeps what the user already did with a bill that is read again.
-  Future<void> addDueIfNew(Due due) =>
-      _db.insert('dues', due.toMap(), conflictAlgorithm: ConflictAlgorithm.ignore);
+  /// Refreshes a bill from a newer statement without undoing a user's
+  /// paid/deleted decision. This fixes stale balances when a statement is
+  /// re-read for the same due date.
+  Future<void> refreshDueFromSms(Due due) => _db.transaction((txn) async {
+        final rows = await txn.query(
+          'dues',
+          where: 'id = ?',
+          whereArgs: [due.id],
+          limit: 1,
+        );
+        if (rows.isEmpty) {
+          await txn.insert('dues', due.toMap());
+          return;
+        }
+        final old = Due.fromMap(Map<String, Object?>.from(rows.first));
+        if (old.paid || old.deleted || due.updatedAt <= old.updatedAt) return;
+        await txn.update(
+          'dues',
+          Due(
+            id: due.id,
+            title: due.title,
+            amountCents: due.amountCents,
+            date: due.date,
+            minimumCents: due.minimumCents,
+            paid: old.paid,
+            deleted: old.deleted,
+            updatedAt: due.updatedAt,
+          ).toMap(),
+          where: 'id = ?',
+          whereArgs: [due.id],
+        );
+      });
 
   /// Everything, including deleted rows, so a backup carries deletions too.
   Future<Backup> backup() async => Backup(
