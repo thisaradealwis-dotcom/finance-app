@@ -83,6 +83,7 @@ class _SmsScreenState extends State<SmsScreen> {
       _status = 'Reading messages…';
       _payments = [];
       _unread = [];
+      _promotions = [];
       _existing = [];
     });
     try {
@@ -115,11 +116,12 @@ class _SmsScreenState extends State<SmsScreen> {
         final kind = classifySms(sms);
         if (kind != SmsKind.promotion && !isMoneyMessage(sms.sender, sms.body)) continue;
         discoveredSenders.add(sms.sender);
+        final sourceStatus = await widget.store.smsSourceStatus(sms.sender);
+        if (sourceStatus == 'blocked' || sourceStatus == 'paused') continue;
         if (kind == SmsKind.promotion) {
           promotions.add(sms);
           continue;
         }
-        final sourceStatus = await widget.store.smsSourceStatus(sms.sender);
         if (sourceStatus != 'approved') {
           unread.add(sms);
           continue;
@@ -261,7 +263,7 @@ class _SmsScreenState extends State<SmsScreen> {
                                           isExpanded: true,
                                           value: rules[item.$1] ?? widget.store.defaultSmsAction(item.$1),
                                           items: const [
-                                            DropdownMenuItem(value: 'allow', child: Text('Allow')),
+                                            DropdownMenuItem(value: 'allow', child: Text('Allow parser')),
                                             DropdownMenuItem(value: 'review', child: Text('Review')),
                                             DropdownMenuItem(value: 'ignore', child: Text('Ignore')),
                                           ],
