@@ -93,28 +93,26 @@ class _SmsScreenState extends State<SmsScreen> {
 
   Future<void> _add(List<Payment> chosen) async {
     if (_busy) return;
-    final adding = List<Payment>.of(chosen);
+    final unique = <String, Payment>{for (final payment in chosen) payment.id: payment};
+    final adding = unique.values.toList();
     if (adding.isEmpty) return;
     setState(() => _busy = true);
-    var added = 0;
     try {
-      final known = await widget.store.allIds();
-      for (final p in adding) {
-        if (known.contains(p.id)) continue;
-        final entry = p.toEntry();
-        await widget.store.save(entry);
-        known.add(p.id);
-        _existing.add(entry);
-        added++;
-      }
+      // One database transaction: either the selected batch is saved, or none
+      // of it is. Re-running the same import safely ignores existing IDs.
+      final added = await widget.store.saveNewEntries(
+        adding.map((payment) => payment.toEntry()).toList(),
+      );
+      final latest = await widget.store.all();
       if (!mounted) return;
       setState(() {
-        _payments.removeWhere((p) => adding.any((item) => item.id == p.id));
+        _existing = latest;
+        _payments.removeWhere((payment) => unique.containsKey(payment.id));
         _status = 'Added $added. ${_payments.length} left to check.';
       });
     } catch (error) {
       if (mounted) {
-        setState(() => _status = 'Some records may not have been added: $error');
+        setState(() => _status = 'No records from this batch were saved. Try again: $error');
       }
     } finally {
       if (mounted) setState(() => _busy = false);
