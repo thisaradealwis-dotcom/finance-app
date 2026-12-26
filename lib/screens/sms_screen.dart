@@ -30,6 +30,9 @@ class _SmsScreenState extends State<SmsScreen> {
     setState(() {
       _busy = true;
       _status = 'Reading messages…';
+      _payments = [];
+      _unread = [];
+      _existing = [];
     });
     try {
       final since = DateTime.now()
@@ -52,7 +55,10 @@ class _SmsScreenState extends State<SmsScreen> {
           body,
           DateTime.fromMillisecondsSinceEpoch(timestamp.toInt()),
         );
-        if (!isMoneyMessage(sms.sender, sms.body)) continue;
+        if (sms.date.isAfter(DateTime.now().add(const Duration(days: 1))) ||
+            !isMoneyMessage(sms.sender, sms.body)) {
+          continue;
+        }
         final payment = readPayment(sms);
         final due = readDue(sms);
         if (payment != null) {
@@ -120,14 +126,21 @@ class _SmsScreenState extends State<SmsScreen> {
   }
 
   Future<void> _copyUnread() async {
-    final text = samples(_unread)
-        .map((m) => '${m.sender} | ${mask(m.body)}')
-        .join('\n\n');
-    await Clipboard.setData(ClipboardData(text: text));
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Copied. Remove names and addresses before sharing.')),
-    );
+    try {
+      final text = samples(_unread)
+          .map((m) => '${m.sender} | ${mask(m.body)}')
+          .join('\n\n');
+      await Clipboard.setData(ClipboardData(text: text));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Copied. Remove names and addresses before sharing.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not copy message samples: $error')),
+      );
+    }
   }
 
   @override
