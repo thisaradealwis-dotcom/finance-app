@@ -1,0 +1,160 @@
+import 'dart:io';
+
+import 'package:finance_app/backup.dart';
+import 'package:finance_app/due.dart';
+import 'package:finance_app/entry.dart';
+import 'package:finance_app/store.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+void main() {
+  late Database database;
+  late Store store;
+  late Directory billDirectory;
+
+  setUpAll(() {
+    sqfliteFfiInit();
+  });
+
+  setUp(() async {
+    database = await databaseFactoryFfi.openDatabase(
+      inMemoryDatabasePath,
+      options: OpenDatabaseOptions(
+        version: 3,
+        onCreate: (db, _) async {
+          await db.execute('''
+            CREATE TABLE entries (
+              id TEXT PRIMARY KEY,
+              is_income INTEGER NOT NULL CHECK (is_income IN (0, 1)),
+              amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+              category TEXT NOT NULL,
+              date TEXT NOT NULL,
+              note TEXT NOT NULL,
+              tax_cents INTEGER NOT NULL DEFAULT 0 CHECK (tax_cents >= 0),
+              bill_file TEXT NOT NULL DEFAULT '',
+              updated_at INTEGER NOT NULL,
+              deleted INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1))
+            )
+          ''');
+          await db.execute('''
+            CREATE TABLE dues (
+              id TEXT PRIMARY KEY,
+              title TEXT NOT NULL,
+              amount_cents INTEGER NOT NULL,
+              date TEXT NOT NULL,
+              minimum_cents INTEGER,
+              paid INTEGER NOT NULL,
+              deleted INTEGER NOT NULL,
+              updated_at INTEGER NOT NULL
+            )
+          ''');
+        },
+      ),
+    );
+    billDirectory = await Directory.systemTemp.createTemp('finance-bills-');
+    store = Store.testing(database, billDirectory);
+  });
+
+  tearDown(() async {
+    await store.close();
+    if (await billDirectory.exists()) {
+      await billDirectory.delete(recursive: true);
+    }
+  });
+
+  Entry entry({
+    String id = 'entry-1',
+    int amount = 10000,
+    int updatedAt = 1,
+    bool deleted = false,
+  }) => Entry(
+        id: id,
+        isIncome: false,
+        amountCents: amount,
+        category: 'Food',
+        date: '2026-12-26',
+        note: 'Test',
+        updatedAt: updatedAt,
+        deleted: deleted,
+      );
+
+  test('batch import is atomic and safe to retry', () async {
+    final records = [entry(), entry(id: 'entry-2', amount: 20000)];
+    expect(await store.saveNewEntries(records), 2);
+    expect(await store.saveNewEntries(records), 0);
+    expect((await store.all()).length, 2);
+  });
+
+  test('batch import rejects duplicate IDs before writing any row', () async {
+    expect(
+      () => store.saveNewEntries([entry(), entry(amount: 30000)]),
+      throwsArgumentError,
+    );
+    expect(await store.all(), isEmpty);
+  });
+
+  test('restore keeps newer local data and adds missing rows', () async {
+    await store.save(entry(amount: 15000, updatedAt: 20));
+    final backup = Backup([
+      entry(amount: 9000, updatedAt: 10),
+      entry(id: 'new-row', amount: 5000, updatedAt: 11),
+    ], []);
+
+    expect(await store.restore(backup), 1);
+    final rows = await store.all();
+    expect(rows.map((e) => e.id).toSet(), {'entry-1', 'new-row'});
+    expect(rows.singleWhere((e) => e.id == 'entry-1').amountCents, 15000);
+  });
+
+  test('restore rolls back the entire batch on same-time conflict', () async {
+    await store.save(entry(amount: 15000, updatedAt: 20));
+    final backup = Backup([
+      entry(amount: 20000, updatedAt: 20),
+      entry(id: 'must-not-appear', updatedAt: 21),
+    ], []);
+
+    expect(() => store.restore(backup), throwsStateError);
+    expect(await store.allIds(), {'entry-1'});
+  });
+
+  test('saving an edit advances its update timestamp', () async {
+    await store.save(entry(updatedAt: 100));
+    await store.save(entry(amount: 20000, updatedAt: 100));
+    final saved = (await store.backup()).entries.single;
+    expect(saved.amountCents, 20000);
+    expect(saved.updatedAt, 101);
+  });
+
+  test('SMS bill refresh cannot undo a paid decision', () async {
+    final original = Due(
+      id: 'card-2027-01',
+      title: 'Card bill',
+      amountCents: 100000,
+      date: DateTime(2027, 1, 10),
+      paid: true,
+      updatedAt: 10,
+    );
+    await store.saveDue(original);
+    await store.refreshDueFromSms(Due(
+      id: original.id,
+      title: original.title,
+      amountCents: 120000,
+      date: original.date,
+      minimumCents: 5000,
+      updatedAt: 20,
+    ));
+
+    final saved = (await store.backup()).dues.single;
+    expect(saved.paid, isTrue);
+    expect(saved.amountCents, 100000);
+  });
+
+  test('backup snapshot includes deleted records for safe future sync', () async {
+    await store.save(entry());
+    await store.delete('entry-1');
+    expect(await store.all(), isEmpty);
+    expect(await store.allIds(), {'entry-1'});
+    final backup = await store.backup();
+    expect(backup.entries.single.deleted, isTrue);
+  });
+}
