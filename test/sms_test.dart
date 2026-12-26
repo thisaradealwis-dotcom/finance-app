@@ -11,6 +11,9 @@ void main() {
     expect(p.amountCents, 123456);
     expect(p.shop, 'SAMPLE SUPER TOWN');
     expect(p.category, 'Food');
+    expect(classifySms(sms('SAMPCCTXN',
+        'Cr Crd no..0000 Auth Pmt LKR 1,234.56 at SAMPLE Avl Bal LKR 5,000.00')),
+        SmsKind.purchase);
   });
 
   test('gives two equal purchases different ids', () {
@@ -23,6 +26,8 @@ void main() {
     final p = readPayment(sms('EDL e-Bill', 'Payment of Rs. 111.22 received from Bank to EDL'))!;
     expect(p.amountCents, 11122);
     expect(p.category, 'Utilities');
+    expect(classifySms(sms('EDL e-Bill', 'Payment of Rs. 111.22 received from Bank to EDL')),
+        SmsKind.billPayment);
   });
 
   test('reads card and water bills as amounts to pay', () {
@@ -31,8 +36,34 @@ void main() {
     expect(card.amountCents, 100000);
     expect(card.minimumCents, 10000);
     expect(card.date, DateTime(2030, 1, 21));
+    expect(classifySms(sms('COMBANK',
+        'Billing Summary of Credit Card Ending 0000 : Total Outstanding Amount - Rs. 1000.00 , Minimum Due - Rs. 100.00 , Due Date - 21.01.2030')),
+        SmsKind.billNotice);
     final water = readDue(sms('NWSDB Bill', 'Monthly Charges : Rs. 500.00\nTotal Due : Rs. 480.00'))!;
     expect(water.amountCents, 48000);
+  });
+
+  test('classifies transfers, refunds and card repayments for review', () {
+    final incoming = sms('BANK', 'LKR 5,000.00 credited to your account');
+    final outgoing = sms('BANK', 'You transferred LKR 2,000.00 to account 0000');
+    final refund = sms('BANK', 'Refund of LKR 500.00 has been processed');
+    final repayment = sms('BANK', 'Credit card payment of LKR 1,000.00 received');
+    expect(classifySms(incoming), SmsKind.incomingTransfer);
+    expect(classifySms(outgoing), SmsKind.outgoingTransfer);
+    expect(classifySms(refund), SmsKind.refundOrReversal);
+    expect(classifySms(repayment), SmsKind.cardRepayment);
+    for (final item in [incoming, outgoing, refund, repayment]) {
+      expect(readPayment(item), isNull);
+    }
+  });
+
+  test('unknown and promotional messages are never auto-booked', () {
+    final unknown = sms('BANK', 'Your account activity is LKR 750.00. Ref 0000');
+    final promo = sms('BANK', 'Special offer: save 20% on purchases above LKR 1,000');
+    expect(classifySms(unknown), SmsKind.unknown);
+    expect(classifySms(promo), SmsKind.promotion);
+    expect(readPayment(unknown), isNull);
+    expect(readPayment(promo), isNull);
   });
 
   test('never records approvals, offers or balance warnings', () {

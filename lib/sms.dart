@@ -10,6 +10,94 @@ class Sms {
   final DateTime date;
 }
 
+/// A broad, conservative classification used to decide whether a message can
+/// be parsed automatically or must remain in the user's review list.
+enum SmsKind {
+  purchase,
+  billPayment,
+  incomingTransfer,
+  outgoingTransfer,
+  refundOrReversal,
+  cardRepayment,
+  billNotice,
+  security,
+  promotion,
+  unknown,
+}
+
+String smsKindLabel(SmsKind kind) {
+  switch (kind) {
+    case SmsKind.purchase:
+      return 'Purchase';
+    case SmsKind.billPayment:
+      return 'Bill payment';
+    case SmsKind.incomingTransfer:
+      return 'Money received — review';
+    case SmsKind.outgoingTransfer:
+      return 'Transfer sent — review';
+    case SmsKind.refundOrReversal:
+      return 'Refund or reversal — review';
+    case SmsKind.cardRepayment:
+      return 'Card repayment — review';
+    case SmsKind.billNotice:
+      return 'Bill notice';
+    case SmsKind.security:
+      return 'Security message — excluded';
+    case SmsKind.promotion:
+      return 'Promotion — excluded';
+    case SmsKind.unknown:
+      return 'Unrecognised — review';
+  }
+}
+
+final _refund = RegExp(
+  r'\b(refund(?:ed)?|revers(?:al|ed)|voided|chargeback|credited back)\b',
+  caseSensitive: false,
+);
+final _cardRepayment = RegExp(
+  r'\b(credit card payment|card repayment|payment towards.{0,20}card|card bill payment)\b',
+  caseSensitive: false,
+);
+final _incomingTransfer = RegExp(
+  r'\b(credited to your account|salary credited|deposit of|funds received|transfer received|received a transfer)\b',
+  caseSensitive: false,
+);
+final _outgoingTransfer = RegExp(
+  r'\b(funds transferred|transfer sent|you transferred|transferred to|sent to account|debit transfer)\b',
+  caseSensitive: false,
+);
+final _billNotice = RegExp(
+  r'\b(minimum due|total outstanding|due date|total due|statement balance)\b',
+  caseSensitive: false,
+);
+final _promotion = RegExp(
+  r'\b(promo(?:tion)?|special offer|limited.?time offer|discount voucher|win a prize|subscribe now)\b',
+  caseSensitive: false,
+);
+
+/// Classifies message intent conservatively. Ambiguous financial messages are
+/// deliberately sent to review instead of being booked as expenses.
+SmsKind classifySms(Sms sms) {
+  final body = sms.body;
+  if (_otp.hasMatch(body)) return SmsKind.security;
+  if (_refund.hasMatch(body)) return SmsKind.refundOrReversal;
+  if (_cardRepayment.hasMatch(body)) return SmsKind.cardRepayment;
+  if (_incomingTransfer.hasMatch(body)) return SmsKind.incomingTransfer;
+  if (_outgoingTransfer.hasMatch(body)) return SmsKind.outgoingTransfer;
+  if (_billNotice.hasMatch(body)) return SmsKind.billNotice;
+  if (_promotion.hasMatch(body)) return SmsKind.promotion;
+
+  final sender = sms.sender.toUpperCase();
+  if (sender.contains('SAMPCC') && RegExp(r'\bAuth Pmt\b', caseSensitive: false).hasMatch(body)) {
+    return SmsKind.purchase;
+  }
+  if (sender.contains('EDL') &&
+      RegExp(r'Payment of\s*(?:LKR|Rs\.?)', caseSensitive: false).hasMatch(body)) {
+    return SmsKind.billPayment;
+  }
+  return SmsKind.unknown;
+}
+
 /// A payment that has already happened, waiting for the user to confirm it.
 class Payment {
   Payment(this.sms, this.amountCents, this.shop, this.category);
@@ -67,10 +155,16 @@ final _cardBill = RegExp(
 final _waterBill = RegExp('Total Due\\s*:\\s*$_amount');
 
 /// The payment in this message, or null if no rule matches.
+/// Only recognised purchases and utility bill payments can be booked here.
+/// Transfers, refunds and card repayments must be reviewed separately.
 Payment? readPayment(Sms sms) {
-  if (_otp.hasMatch(sms.body) || sms.date.isAfter(DateTime.now().add(const Duration(days: 1)))) {
+  if (_otp.hasMatch(sms.body) ||
+      sms.date.isAfter(DateTime.now().add(const Duration(days: 1)))) {
     return null;
   }
+  final kind = classifySms(sms);
+  if (kind != SmsKind.purchase && kind != SmsKind.billPayment) return null;
+
   final sender = sms.sender.toUpperCase();
   if (sender.contains('SAMPCC')) {
     final m = _sampathCard.firstMatch(sms.body);
