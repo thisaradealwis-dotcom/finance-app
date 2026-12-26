@@ -26,7 +26,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          channel: stable
+          flutter-version: '3.50.4'
           cache: true
 
       # Generates the android/ folder. Existing files are not overwritten.
@@ -40,11 +40,34 @@ jobs:
 
       - run: flutter pub get
 
+      # Reuse Gradle artifacts to reduce repeated Maven downloads and throttling.
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-flutter-3.50.4-${{ hashFiles('pubspec.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-flutter-3.50.4-
+
       - run: flutter analyze --no-fatal-infos
 
       - run: flutter test
 
-      - run: flutter build apk --release --build-number=${{ github.run_number }}
+      - name: Build release APK with transient network retries
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            echo "APK build attempt $attempt of 3"
+            if flutter build apk --release --build-number=${{ github.run_number }}; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              sleep $((attempt * 30))
+            fi
+          done
+          exit 1
 
       - name: Upload test APK
         if: github.ref != 'refs/heads/main'
