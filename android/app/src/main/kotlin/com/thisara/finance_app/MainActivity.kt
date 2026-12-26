@@ -8,6 +8,8 @@ import android.provider.CalendarContract
 import android.provider.Telephony
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import io.flutter.embedding.android.FlutterActivity
@@ -52,7 +54,15 @@ class MainActivity : FlutterActivity() {
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/sms")
             .setMethodCallHandler { call, result ->
-                if (call.method != "read") {
+                if (call.method == "runBackgroundNow") {
+                    val immediateWork = OneTimeWorkRequestBuilder<WeeklySmsWorker>().build()
+                    WorkManager.getInstance(applicationContext).enqueueUniqueWork(
+                        "finance-weekly-sms-manual-test",
+                        ExistingWorkPolicy.REPLACE,
+                        immediateWork,
+                    )
+                    result.success(null)
+                } else if (call.method != "read") {
                     result.notImplemented()
                 } else if (waiting != null) {
                     result.error("busy", "Already reading", null)
