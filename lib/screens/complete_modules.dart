@@ -351,7 +351,7 @@ class SettingsScreen extends StatelessWidget {
         SizedBox(height: 18),
         _SettingsSection(title: 'Automation & integrations', items: [
           _SettingsItem(icon: Icons.sms_outlined, title: 'SMS permissions',
-            detail: 'SMS import currently runs from the app. Weekly background scanning is not yet confirmed as implemented. Android permission and battery settings can affect scanning.'),
+            detail: 'Weekly WorkManager SMS capture is configured for a seven-day interval. Android may delay runs; it requires SMS permission. Verify it on the target phone before relying on it.'),
           _SettingsItem(icon: Icons.cloud_outlined, title: 'Cloud and email',
             detail: 'Google Drive sync, email import and statement file import are not connected yet.'),
           _SettingsItem(icon: Icons.auto_awesome_outlined, title: 'AI assistant',
