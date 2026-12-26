@@ -118,7 +118,8 @@ class _SmsScreenState extends State<SmsScreen> {
           if (!known.contains(payment.id)) payments.add(payment);
         } else if (due != null) {
           dues.putIfAbsent(due.title, () => due);
-        } else {
+        } else if (classifySms(sms) != SmsKind.promotion) {
+          // Promotions are not financial records and do not belong in review.
           unread.add(sms);
         }
       }
@@ -261,7 +262,11 @@ class _SmsScreenState extends State<SmsScreen> {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text('${m.sender}  ·  ${formatDate(m.date)}'),
-                subtitle: Text(mask(m.body), maxLines: 3, overflow: TextOverflow.ellipsis),
+                subtitle: Text(
+                  '${smsKindLabel(classifySms(m))}\\n${mask(m.body)}',
+                  maxLines: 4,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
           ],
         ],
