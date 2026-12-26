@@ -356,8 +356,8 @@ class _SmsScreenState extends State<SmsScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('From SMS'),
-        actions: [IconButton(tooltip: 'Manage SMS sources', icon: const Icon(Icons.tune_rounded), onPressed: _manageSources)],
         actions: [
+          IconButton(tooltip: 'Manage SMS sources', icon: const Icon(Icons.tune_rounded), onPressed: _manageSources),
           PopupMenuButton<String>(
             tooltip: 'Choose SMS date range',
             onSelected: (value) {
