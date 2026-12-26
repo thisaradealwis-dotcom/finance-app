@@ -252,8 +252,8 @@ void main() {
       'occurredAt': 123456,
     };
     await store.recordSmsDecision(
-      sender: fields['sender']!, fingerprint: fields['fingerprint']!,
-      kind: fields['kind']!, decision: fields['decision']!,
+      sender: fields['sender'] as String, fingerprint: fields['fingerprint'] as String,
+      kind: fields['kind'] as String, decision: fields['decision'] as String,
       reason: fields['reason']!, occurredAt: fields['occurredAt'] as int,
     );
     await store.recordSmsDecision(
