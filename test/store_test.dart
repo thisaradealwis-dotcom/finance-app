@@ -21,7 +21,7 @@ void main() {
     database = await databaseFactoryFfi.openDatabase(
       inMemoryDatabasePath,
       options: OpenDatabaseOptions(
-        version: 7,
+        version: 8,
         onCreate: (db, _) async {
           await db.execute('''
             CREATE TABLE entries (
@@ -96,6 +96,25 @@ void main() {
             )
           ''');
           await db.execute('''
+            CREATE TABLE financial_accounts (
+              id TEXT PRIMARY KEY,
+              account_type TEXT NOT NULL CHECK (account_type IN ('creditCard', 'loan', 'lease')),
+              name TEXT NOT NULL,
+              provider TEXT NOT NULL DEFAULT '',
+              original_amount_cents INTEGER NOT NULL CHECK (original_amount_cents > 0),
+              outstanding_cents INTEGER NOT NULL CHECK (outstanding_cents >= 0),
+              credit_limit_cents INTEGER,
+              monthly_payment_cents INTEGER,
+              interest_rate_bps INTEGER,
+              statement_day INTEGER,
+              due_day INTEGER,
+              start_date TEXT NOT NULL,
+              end_date TEXT,
+              active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+              updated_at INTEGER NOT NULL
+            )
+          ''');
+          await db.execute('''
             CREATE TABLE dues (
               id TEXT PRIMARY KEY,
               title TEXT NOT NULL,
@@ -136,6 +155,22 @@ void main() {
         updatedAt: updatedAt,
         deleted: deleted,
       );
+
+  test('credit card, loan and lease accounts save and archive safely', () async {
+    final base = {
+      'id': 'cc-1', 'account_type': 'creditCard', 'name': 'Visa', 'provider': 'Test Bank',
+      'original_amount_cents': 200000, 'outstanding_cents': 250000,
+      'credit_limit_cents': 500000, 'monthly_payment_cents': null,
+      'interest_rate_bps': 3200, 'statement_day': 20, 'due_day': 10,
+      'start_date': '2026-01-01', 'end_date': null, 'active': 1, 'updated_at': 100,
+    };
+    await store.saveFinancialAccount(base);
+    expect((await store.financialAccounts(type: 'creditCard')).single['outstanding_cents'], 250000);
+    await store.archiveFinancialAccount('cc-1');
+    expect(await store.financialAccounts(), isEmpty);
+    expect((await store.financialAccounts(includeInactive: true)).single['active'], 0);
+    expect(() => store.saveFinancialAccount({...base, 'id': 'bad', 'credit_limit_cents': 100000}), throwsArgumentError);
+  });
 
   test('background SMS queue is persistent, deduplicated and dismissible', () async {
     await database.insert('sms_pending', {
