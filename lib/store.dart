@@ -146,10 +146,16 @@ class Store {
   }
 
   /// Everything, including deleted rows, so a backup carries deletions too.
-  Future<Backup> backup() async => Backup(
-        (await _db.query('entries')).map(Entry.fromMap).toList(),
-        (await _db.query('dues')).map(Due.fromMap).toList(),
-      );
+  Future<Backup> backup() => _db.transaction((txn) async {
+        // Read both tables in one transaction so a backup cannot combine
+        // records from two different points in time.
+        final entries = await txn.query('entries');
+        final dues = await txn.query('dues');
+        return Backup(
+          entries.map((row) => Entry.fromMap(Map<String, Object?>.from(row))).toList(),
+          dues.map((row) => Due.fromMap(Map<String, Object?>.from(row))).toList(),
+        );
+      });
 
   /// Adds rows that are missing and replaces older ones. Returns how many
   /// rows changed. All or nothing.
