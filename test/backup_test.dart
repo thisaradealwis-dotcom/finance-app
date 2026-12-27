@@ -50,6 +50,26 @@ void main() {
     expect(copy.recurringBills, [recurring]);
   });
 
+  test('format 3 backup preserves monthly income and category plans', () {
+    final plans = [
+      {'month': '2026-03', 'category': '__income_target__',
+        'amount_cents': 25000000, 'updated_at': 200},
+      {'month': '2026-03', 'category': 'Food',
+        'amount_cents': 500000, 'updated_at': 201},
+    ];
+    final copy = Backup.decode(Backup([entry], [due],
+      monthlyBudgets: plans).encode());
+    expect(copy.monthlyBudgets, plans);
+  });
+
+  test('rejects malformed monthly budget data', () {
+    final invalid = Backup([entry], [due], monthlyBudgets: [
+      {'month': '2026-13', 'category': 'Food',
+        'amount_cents': 500000, 'updated_at': 1},
+    ]).encode();
+    expect(() => Backup.decode(invalid), throwsFormatException);
+  });
+
   test('rejects cut off, foreign or damaged text', () {
     final text = Backup([entry], [due]).encode();
     for (final wrong in [
