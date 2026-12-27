@@ -1939,11 +1939,54 @@ class Store {
     String? where,
     List<Object?>? whereArgs,
     ConflictAlgorithm? conflictAlgorithm,
-  }) {
+  }) async {
     final scoped = _scopePredicate(table, where, whereArgs);
-    return executor.update(table, _scopeValues(table, values),
-      where: scoped.where, whereArgs: scoped.whereArgs,
-      conflictAlgorithm: conflictAlgorithm);
+    final safeValues = _scopeValues(table, values);
+    if (!_isWorkspaceScoped(table)) {
+      return executor.update(table, safeValues,
+        where: scoped.where, whereArgs: scoped.whereArgs,
+        conflictAlgorithm: conflictAlgorithm);
+    }
+
+    // Update rows individually so every mutation advances its own Lamport
+    // clock and timestamp without replacing stable record identity metadata.
+    final matches = await executor.query(
+      table,
+      columns: ['rowid', 'lamport_clock', 'updated_at'],
+      where: scoped.where,
+      whereArgs: scoped.whereArgs,
+    );
+    var changed = 0;
+    for (final row in matches) {
+      final rowId = row['rowid'];
+      if (rowId is! int) throw StateError('Workspace update could not identify the target row.');
+      final oldClock = row['lamport_clock'] as int? ?? 0;
+      final oldUpdatedAt = row['updated_at'] as int? ?? 0;
+      if (oldClock >= 0x7ffffffffffffffe || oldUpdatedAt >= 0x7ffffffffffffffe) {
+        throw StateError('Workspace record metadata counter is exhausted.');
+      }
+      final suppliedUpdatedAt = safeValues['updated_at'];
+      var nextUpdatedAt = suppliedUpdatedAt is int
+          ? suppliedUpdatedAt
+          : DateTime.now().millisecondsSinceEpoch;
+      if (nextUpdatedAt <= oldUpdatedAt) nextUpdatedAt = oldUpdatedAt + 1;
+      final rowValues = <String, Object?>{
+        ...safeValues,
+        'lamport_clock': oldClock + 1,
+        'updated_at': nextUpdatedAt,
+      };
+      if (rowValues.containsKey('deleted')) {
+        rowValues['is_deleted'] = rowValues['deleted'];
+      }
+      changed += await executor.update(
+        table,
+        rowValues,
+        where: 'rowid = ? AND workspace_id = ?',
+        whereArgs: [rowId, workspace.workspaceId],
+        conflictAlgorithm: conflictAlgorithm,
+      );
+    }
+    return changed;
   }
 
   Future<int> _delete(
