@@ -55,7 +55,7 @@ def see(label, step):
             # It may be further down the list.
             adb('shell', 'input', 'swipe', '500', '1600', '500', '900', '300')
         time.sleep(2)
-    print(screen()[:4000])
+    print(screen()[:20000])
     fail(f'{step}: "{label}" is not on the screen')
 
 
@@ -147,7 +147,9 @@ def bill_schedules_reminders():
     tap('Add bill', 'new bill')
     tap_field(0, 'Testbill')
     tap_field(1, '500')
-    adb('shell', 'input', 'keyevent', '111')  # close the keyboard
+    # Back closes the keyboard only. Without a keyboard it would close the dialog.
+    if 'mInputShown=true' in adb('shell', 'dumpsys', 'input_method'):
+        adb('shell', 'input', 'keyevent', '4')
     time.sleep(2)
     tap('Due ', 'due date')
     tap('Next month', 'next month')
