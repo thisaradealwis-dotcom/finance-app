@@ -22,6 +22,7 @@ class _DuesScreenState extends State<DuesScreen> {
   List<Due> _dues = [];
   bool _loading = true;
   String? _error;
+  int _loadGeneration = 0;
 
   @override
   void initState() {
@@ -30,6 +31,7 @@ class _DuesScreenState extends State<DuesScreen> {
   }
 
   Future<void> _load() async {
+    final generation = ++_loadGeneration;
     if (mounted) {
       setState(() {
         _loading = true;
@@ -38,12 +40,12 @@ class _DuesScreenState extends State<DuesScreen> {
     }
     try {
       final dues = await widget.store.unpaidDues();
-      if (mounted) setState(() {
+      if (mounted && generation == _loadGeneration) setState(() {
         _dues = dues;
         _loading = false;
       });
     } catch (error) {
-      if (mounted) setState(() {
+      if (mounted && generation == _loadGeneration) setState(() {
         _error = 'Could not load bills: $error';
         _loading = false;
       });
