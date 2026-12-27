@@ -9,6 +9,7 @@ import androidx.core.content.ContextCompat
 import androidx.work.Worker
 import androidx.work.WorkerParameters
 import java.security.MessageDigest
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 /** Weekly, idempotent SMS capture. It never creates ledger transactions. */
@@ -22,17 +23,68 @@ class WeeklySmsWorker(context: Context, params: WorkerParameters) : Worker(conte
             ?: return Result.retry()
         System.loadLibrary("sqlcipher")
         val databaseFile = applicationContext.getDatabasePath("finance.db")
-        databaseFile.parentFile?.mkdirs()
+        if (!databaseFile.exists()) return Result.retry()
         val db = try {
-            SQLiteDatabase.openOrCreateDatabase(databaseFile, databaseKey, null, null)
+            SQLiteDatabase.openDatabase(
+                databaseFile.absolutePath,
+                databaseKey,
+                null,
+                SQLiteDatabase.OPEN_READWRITE,
+            )
         } catch (_: Exception) {
             return Result.retry()
         }
+
         try {
-            db.execSQL("""CREATE TABLE IF NOT EXISTS sms_pending (
-                id TEXT PRIMARY KEY, sender TEXT NOT NULL, body TEXT NOT NULL,
-                received_at INTEGER NOT NULL, processed INTEGER NOT NULL DEFAULT 0
-            )""")
+            // The native worker must obey the same personal-only gate as Store.
+            // It fails closed rather than creating a legacy/unscoped SMS table.
+            val personal = db.rawQuery(
+                "SELECT workspace_id FROM workspaces WHERE workspace_type='personal' AND status='active'",
+                emptyArray(),
+            )
+            val workspaceId = personal.use {
+                if (it.count != 1 || !it.moveToFirst()) return Result.failure()
+                it.getString(0)?.takeIf(String::isNotBlank) ?: return Result.failure()
+            }
+            val otherWorkspaces = db.rawQuery(
+                "SELECT COUNT(*) FROM workspaces WHERE workspace_type!='personal' OR status!='active'",
+                emptyArray(),
+            )
+            val hasOtherWorkspace = otherWorkspaces.use { it.moveToFirst() && it.getInt(0) != 0 }
+            if (hasOtherWorkspace) return Result.failure()
+
+            val owner = db.rawQuery(
+                "SELECT COUNT(*) FROM workspace_members WHERE workspace_id=? AND member_id='local-owner' AND role='OWNER' AND status='active'",
+                arrayOf(workspaceId),
+            )
+            if (owner.use { !it.moveToFirst() || it.getInt(0) != 1 }) return Result.failure()
+
+            val device = db.rawQuery(
+                "SELECT device_id FROM workspace_devices WHERE workspace_id=? AND member_id='local-owner' AND revoked_at IS NULL LIMIT 1",
+                arrayOf(workspaceId),
+            )
+            val deviceId = device.use {
+                if (!it.moveToFirst()) return Result.failure()
+                it.getString(0)?.takeIf(String::isNotBlank) ?: return Result.failure()
+            }
+
+            val columns = mutableSetOf<String>()
+            db.rawQuery("PRAGMA table_info(sms_pending)", emptyArray()).use { cursor ->
+                val nameIndex = cursor.getColumnIndex("name")
+                while (cursor.moveToNext()) columns.add(cursor.getString(nameIndex))
+            }
+            val required = setOf(
+                "id", "sender", "body", "received_at", "processed", "workspace_id",
+                "record_id", "device_id", "updated_at", "lamport_clock", "is_deleted", "created_by",
+            )
+            if (!columns.containsAll(required)) return Result.failure()
+
+            val foreignRows = db.rawQuery(
+                "SELECT COUNT(*) FROM sms_pending WHERE workspace_id IS NULL OR workspace_id != ?",
+                arrayOf(workspaceId),
+            )
+            if (foreignRows.use { !it.moveToFirst() || it.getInt(0) != 0 }) return Result.failure()
+
             applicationContext.contentResolver.query(
                 Telephony.Sms.Inbox.CONTENT_URI,
                 arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE),
@@ -51,8 +103,14 @@ class WeeklySmsWorker(context: Context, params: WorkerParameters) : Worker(conte
                     val masked = maskSensitiveText(body)
                     val id = stableId("$sender|$receivedAt|$masked")
                     db.execSQL(
-                        "INSERT OR IGNORE INTO sms_pending(id,sender,body,received_at,processed) VALUES(?,?,?,?,0)",
-                        arrayOf<Any>(id, sender, masked, receivedAt),
+                        """INSERT OR IGNORE INTO sms_pending(
+                            id,sender,body,received_at,processed,workspace_id,record_id,
+                            device_id,updated_at,lamport_clock,is_deleted,created_by
+                        ) VALUES(?,?,?,?,0,?,?,?,?,0,0,'local-owner')""",
+                        arrayOf<Any>(
+                            id, sender, masked, receivedAt, workspaceId,
+                            UUID.randomUUID().toString(), deviceId, receivedAt,
+                        ),
                     )
                 }
             }
@@ -76,7 +134,7 @@ class WeeklySmsWorker(context: Context, params: WorkerParameters) : Worker(conte
         ).containsMatchIn(body)
 
     private fun maskSensitiveText(input: String): String {
-        var text = Regex("https?://\\S+", RegexOption.IGNORE_CASE).replace(input, "[link]")
+        var text = Regex("https?://\\\\S+", RegexOption.IGNORE_CASE).replace(input, "[link]")
         val amounts = Regex("\\b(?:LKR|Rs\\.?)\\s*[\\d,]+(?:\\.\\d{1,2})?",
             RegexOption.IGNORE_CASE)
         val saved = mutableListOf<String>()
