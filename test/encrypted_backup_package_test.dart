@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:finance_app/security/encrypted_backup_package.dart';
@@ -67,6 +69,49 @@ void main() {
       () => EncryptedBackupPackage.encrypt(
         payload: [1],
         passphrase: 'short',
+      ),
+      throwsArgumentError,
+    );
+    expect(
+      () => EncryptedBackupPackage.encrypt(
+        payload: [256],
+        passphrase: passphrase,
+      ),
+      throwsArgumentError,
+    );
+  });
+
+  test('declared payload over the configured cap is rejected before KDF', () {
+    final oversizedDeclaration = List<int>.filled(66, 0);
+    oversizedDeclaration.setRange(0, 4, [70, 78, 66, 75]);
+    oversizedDeclaration[4] = 1;
+    oversizedDeclaration.setRange(
+      5,
+      9,
+      [0, 1, 0, 0], // 65536 KiB
+    );
+    oversizedDeclaration.setRange(9, 13, [0, 0, 0, 3]);
+    oversizedDeclaration[13] = 1;
+    final length = ByteData(8)
+      ..setUint64(0, EncryptedBackupPackage.maxPayloadBytes + 1, Endian.big);
+    oversizedDeclaration.setRange(42, 50, length.buffer.asUint8List());
+
+    expect(
+      () => EncryptedBackupPackage.decrypt(
+        packageBytes: oversizedDeclaration,
+        passphrase: passphrase,
+      ),
+      throwsFormatException,
+    );
+  });
+
+  test('decrypt rejects values that are not bytes', () {
+    final invalidBytes = List<int>.filled(66, 0);
+    invalidBytes[0] = 256;
+    expect(
+      () => EncryptedBackupPackage.decrypt(
+        packageBytes: invalidBytes,
+        passphrase: passphrase,
       ),
       throwsArgumentError,
     );
