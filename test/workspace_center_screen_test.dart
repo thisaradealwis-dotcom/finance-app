@@ -2,6 +2,14 @@ import 'package:finance_app/screens/workspace_center_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+Future<void> scrollToBottom(WidgetTester tester) async {
+  final list = find.byType(ListView).first;
+  for (var i = 0; i < 8; i++) {
+    await tester.drag(list, const Offset(0, -500));
+    await tester.pumpAndSettle();
+  }
+}
+
 void main() {
   testWidgets('workspace screen shows local personal state and locked family state', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: WorkspaceCenterScreen()));
@@ -10,17 +18,8 @@ void main() {
     expect(find.text('Family workspace'), findsOneWidget);
     expect(find.text('Private personal workspace'), findsOneWidget);
     expect(find.text('Google Drive backup'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('IMPLEMENTED').first,
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await scrollToBottom(tester);
     expect(find.text('IMPLEMENTED'), findsNWidgets(2));
-    await tester.scrollUntilVisible(
-      find.text('IN PROGRESS'),
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
     expect(find.text('IN PROGRESS'), findsOneWidget);
   });
 
@@ -33,11 +32,8 @@ void main() {
     expect(find.text('MEMBER'), findsOneWidget);
     expect(find.text('READ_ONLY'), findsOneWidget);
     expect(find.text('Family invitations'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Invitation flow locked'),
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await scrollToBottom(tester);
+    await tester.ensureVisible(find.text('Invitation flow locked'));
     await tester.tap(find.text('Invitation flow locked'));
     await tester.pumpAndSettle();
     expect(find.text(
