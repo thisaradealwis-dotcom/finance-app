@@ -46,6 +46,17 @@ class _FinancialAccountsScreenState extends State<FinancialAccountsScreen> {
     body: _loading ? const Center(child: CircularProgressIndicator()) :
       _accounts.isEmpty ? const Center(child: Text('No financial accounts added yet.')) :
       ListView(padding: const EdgeInsets.all(16), children: [
+        Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Total outstanding debt'),
+            const SizedBox(height: 4),
+            Text('LKR ${formatCents(_accounts.fold<int>(0, (sum, a) => sum + (a['outstanding_cents'] as int)))}',
+              style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 6),
+            Text('Monthly commitments: LKR ${formatCents(_accounts.fold<int>(0, (sum, a) => sum + ((a['monthly_payment_cents'] as int?) ?? 0)))}'),
+          ],
+        ))),
         for (final a in _accounts) Card(child: ListTile(
           leading: Icon(a['account_type'] == 'creditCard' ? Icons.credit_card : Icons.account_balance),
           title: Text(a['name'] as String),
