@@ -6,7 +6,7 @@ import 'package:finance_app/entry.dart';
 import 'package:finance_app/store.dart';
 import 'package:finance_app/security/encrypted_attachment_store.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_sqlcipher/sqflite.dart' show ConflictAlgorithm;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
