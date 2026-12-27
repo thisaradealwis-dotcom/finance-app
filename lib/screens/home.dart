@@ -29,6 +29,7 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Entry> _entries = [];
   List<Due> _upcomingDues = [];
   List<Map<String, Object?>> _accounts = [];
+  String _transactionSearch = '';
   bool _loading = true;
   int _loadGeneration = 0;
   String? _error;
@@ -138,7 +139,26 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) await _load();
   }
 
+  Future<bool> _confirmClipboardExport(String title) async {
+    if (!mounted) return false;
+    return await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: const Text(
+          'This copies personal financial information to the clipboard. '
+          'Other apps may be able to access clipboard contents. Continue only on a trusted device.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Continue')),
+        ],
+      ),
+    ) ?? false;
+  }
+
   Future<void> _export() async {
+    if (!await _confirmClipboardExport('Copy financial spreadsheet?')) return;
     try {
       final entries = await widget.store.all();
       await Clipboard.setData(ClipboardData(text: toCsv(entries)));
@@ -155,6 +175,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
   Future<void> _copyBackup() async {
+    if (!await _confirmClipboardExport('Copy plain-text backup?')) return;
     try {
       final backup = await widget.store.backup();
       await Clipboard.setData(ClipboardData(text: backup.encode()));
@@ -201,6 +222,14 @@ class _HomeScreenState extends State<HomeScreen> {
       if (e.isIncome) { income += e.amountCents; } else { expense += e.amountCents; }
     }
     final balance = income - expense;
+    final query = _transactionSearch.trim().toLowerCase();
+    final visibleEntries = _entries.where((entry) {
+      if (query.isEmpty) return true;
+      return entry.category.toLowerCase().contains(query) ||
+          entry.note.toLowerCase().contains(query) ||
+          entry.date.toLowerCase().contains(query) ||
+          formatCents(entry.amountCents).contains(query);
+    }).toList();
 
     return Scaffold(
       appBar: AppBar(
@@ -321,24 +350,46 @@ class _HomeScreenState extends State<HomeScreen> {
                             padding: const EdgeInsets.fromLTRB(16, 4, 16, 112),
                             children: [
                               _commitmentsOverview(),
-                              const SizedBox(height: 18),
+                              const SizedBox(height: 12),
+                              TextField(
+                                onChanged: (value) => setState(() => _transactionSearch = value),
+                                decoration: InputDecoration(
+                                  hintText: 'Search this month by category, note, date or amount',
+                                  prefixIcon: const Icon(Icons.search),
+                                  suffixIcon: _transactionSearch.isEmpty
+                                      ? null
+                                      : IconButton(
+                                          tooltip: 'Clear search',
+                                          onPressed: () => setState(() => _transactionSearch = ''),
+                                          icon: const Icon(Icons.close),
+                                        ),
+                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                                  isDense: true,
+                                ),
+                              ),
+                              const SizedBox(height: 14),
                               if (_entries.isEmpty)
                                 _emptyState()
+                              else if (visibleEntries.isEmpty)
+                                const Padding(
+                                  padding: EdgeInsets.all(24),
+                                  child: Center(child: Text('No transactions match your search.')),
+                                )
                               else ...[
                                 Row(children: [
                                   const Text('Recent transactions', style: TextStyle(
                                     fontSize: 17, fontWeight: FontWeight.w800, color: _navy,
                                   )),
                                   const Spacer(),
-                                  Text('${_entries.length} records', style: const TextStyle(
+                                  Text('${visibleEntries.length} of ${_entries.length} records', style: const TextStyle(
                                     color: _muted, fontSize: 12, fontWeight: FontWeight.w600,
                                   )),
                                 ]),
                                 const SizedBox(height: 10),
                                 Card(child: Column(children: [
-                                  for (var i = 0; i < _entries.length; i++) ...[
-                                    _transactionTile(_entries[i]),
-                                    if (i != _entries.length - 1)
+                                  for (var i = 0; i < visibleEntries.length; i++) ...[
+                                    _transactionTile(visibleEntries[i]),
+                                    if (i != visibleEntries.length - 1)
                                       const Divider(height: 1, indent: 68, endIndent: 14),
                                   ],
                                 ])),
