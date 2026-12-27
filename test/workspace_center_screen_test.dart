@@ -19,6 +19,10 @@ void main() {
     await tester.tap(find.text('Members'));
     await tester.pumpAndSettle();
 
+    expect(find.text('OWNER'), findsWidgets);
+    expect(find.text('ADMIN'), findsOneWidget);
+    expect(find.text('MEMBER'), findsOneWidget);
+    expect(find.text('READ_ONLY'), findsOneWidget);
     expect(find.text('Invite a family member'), findsOneWidget);
     await tester.tap(find.text('Preview invitation'));
     await tester.pumpAndSettle();
