@@ -138,7 +138,7 @@ class KeyEnvelope {
       ).deriveKeyFromPassword(password: passphrase, nonce: saltBytes);
 
   static void _validatePassphrase(String passphrase) {
-    if (passphrase.trim().length < 12) {
+    if (passphrase.trim().length < 12 || passphrase.length > 1024) {
       throw ArgumentError('Recovery passphrase must contain at least 12 characters.');
     }
   }
