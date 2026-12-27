@@ -2,8 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/security/device_key_vault.dart';
-import '../lib/workspace/device_identity_vault.dart';
+import 'package:finance_app/security/device_key_vault.dart';
+import 'package:finance_app/workspace/device_identity_vault.dart';
 
 class MemorySecureValueStore implements SecureValueStore {
   final Map<String, String> values = {};
