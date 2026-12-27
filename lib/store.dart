@@ -738,7 +738,14 @@ class Store {
     final original = account['original_amount_cents'];
     final outstanding = account['outstanding_cents'];
     final updated = account['updated_at'];
-    if (!types.contains(type) || !RegExp(r'^[A-Za-z0-9_-]{1,100} {
+    if (!types.contains(type) ||
+        !RegExp(r'^[A-Za-z0-9_-]{1,100}$').hasMatch(id) ||
+        name.isEmpty || name.length > 120 ||
+        account['provider'] is! String ||
+        (account['provider'] as String).length > 120 ||
+        original is! int || original <= 0 || original > 1000000000000 ||
+        outstanding is! int || outstanding < 0 || outstanding > 1000000000000 ||
+        updated is! int || updated < 0) {
       throw ArgumentError('Invalid financial account details');
     }
     if (type == 'creditCard') {
