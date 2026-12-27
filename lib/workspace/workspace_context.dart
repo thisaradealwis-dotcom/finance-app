@@ -61,8 +61,8 @@ class WorkspaceContext {
     );
     if (devices.length != 1 ||
         devices.single['device_id'] is! String ||
-        (devices.single['device_id'] as String).trim().isEmpty) {
-      throw StateError('Store access denied: exactly one active local device identity is required.');
+        !uuidV4.hasMatch(devices.single['device_id'] as String)) {
+      throw StateError('Store access denied: exactly one valid active local device identity is required.');
     }
     final deviceId = devices.single['device_id'] as String;
 
