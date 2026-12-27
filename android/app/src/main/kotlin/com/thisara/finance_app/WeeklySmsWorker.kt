@@ -24,7 +24,7 @@ class WeeklySmsWorker(context: Context, params: WorkerParameters) : Worker(conte
         val databaseFile = applicationContext.getDatabasePath("finance.db")
         databaseFile.parentFile?.mkdirs()
         val db = try {
-            SQLiteDatabase.openOrCreateDatabase(databaseFile, databaseKey, null, null, null)
+            SQLiteDatabase.openOrCreateDatabase(databaseFile, databaseKey, null, null)
         } catch (_: Exception) {
             return Result.retry()
         }
