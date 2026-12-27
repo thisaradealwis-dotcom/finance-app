@@ -50,6 +50,42 @@ class _DuesScreenState extends State<DuesScreen> {
     }
   }
 
+  Future<void> _enablePhoneReminders() async {
+    try {
+      final granted = await _reminders.invokeMethod<bool>('requestPermission') ?? false;
+      if (!granted) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Notification permission was not granted.')),
+        );
+        return;
+      }
+      var scheduled = 0;
+      final now = DateTime.now();
+      for (final due in _dues) {
+        final reminderAt = dueReminderTime(due);
+        if (!reminderAt.isAfter(now)) continue;
+        await _reminders.invokeMethod<void>('schedule', {
+          'id': due.id,
+          'title': 'Payment due tomorrow',
+          'body': '${due.title} • LKR ${formatCents(due.amountCents)}',
+          'millis': reminderAt.millisecondsSinceEpoch,
+        });
+        scheduled++;
+      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$scheduled phone reminder(s) scheduled for 9:00 am on the day before payment.')),
+      );
+    } on PlatformException catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not enable reminders: ${error.message}')),
+      );
+    } on MissingPluginException {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Phone reminders are unavailable in this build.')),
+      );
+    }
+  }
+
   Future<void> _edit([Due? current]) async {
     final due = await showDialog<Due>(
       context: context,
@@ -134,7 +170,16 @@ class _DuesScreenState extends State<DuesScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Bills & due dates')),
+      appBar: AppBar(
+        title: const Text('Bills & due dates'),
+        actions: [
+          IconButton(
+            tooltip: 'Enable phone reminders',
+            onPressed: _loading ? null : _enablePhoneReminders,
+            icon: const Icon(Icons.notifications_active_outlined),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _loading ? null : () => _edit(),
         icon: const Icon(Icons.add),
