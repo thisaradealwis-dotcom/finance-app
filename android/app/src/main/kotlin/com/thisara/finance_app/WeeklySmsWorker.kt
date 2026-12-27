@@ -60,11 +60,11 @@ class WeeklySmsWorker(context: Context, params: WorkerParameters) : Worker(conte
             if (owner.use { !it.moveToFirst() || it.getInt(0) != 1 }) return Result.failure()
 
             val device = db.rawQuery(
-                "SELECT device_id FROM workspace_devices WHERE workspace_id=? AND member_id='local-owner' AND revoked_at IS NULL LIMIT 1",
+                "SELECT device_id FROM workspace_devices WHERE workspace_id=? AND member_id='local-owner' AND revoked_at IS NULL",
                 arrayOf(workspaceId),
             )
             val deviceId = device.use {
-                if (!it.moveToFirst()) return Result.failure()
+                if (it.count != 1 || !it.moveToFirst()) return Result.failure()
                 it.getString(0)?.takeIf { value -> value.isNotBlank() } ?: return Result.failure()
             }
 
