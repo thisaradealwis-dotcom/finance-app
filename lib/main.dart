@@ -1,4 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+import 'security/android_secure_value_store.dart';
+import 'security/device_key_vault.dart';
 
 import 'screens/app_shell.dart';
 import 'store.dart';
@@ -18,40 +25,67 @@ class FinanceBootstrap extends StatefulWidget {
 }
 
 class _FinanceBootstrapState extends State<FinanceBootstrap> {
+  static const _smsChannel = MethodChannel('finance/sms');
+  final _passphrase = TextEditingController();
+  final _confirmation = TextEditingController();
+  late final DeviceKeyVault _vault;
   Store? _store;
   Object? _error;
   bool _opening = true;
+  bool _hasEnvelope = false;
+  bool _busy = false;
 
   @override
   void initState() {
     super.initState();
-    _openStore();
+    _vault = DeviceKeyVault(AndroidSecureValueStore());
+    _checkRecoverySetup();
   }
 
-  Future<void> _openStore() async {
-    if (mounted) {
-      setState(() {
-        _opening = true;
-        _error = null;
-      });
-    }
+  Future<void> _checkRecoverySetup() async {
     try {
-      final store = await Store.open();
-      if (!mounted) {
-        await store.close();
-        return;
-      }
-      setState(() {
-        _store = store;
-        _opening = false;
-      });
+      final configured = await _vault.hasRecoveryEnvelope();
+      if (!mounted) return;
+      setState(() { _hasEnvelope = configured; _opening = false; });
     } catch (error) {
       if (!mounted) return;
-      setState(() {
-        _error = error;
-        _opening = false;
-      });
+      setState(() { _error = error; _opening = false; });
     }
+  }
+
+  Future<void> _unlock() async {
+    if (_busy) return;
+    final passphrase = _passphrase.text;
+    if (passphrase.trim().length < 12) {
+      setState(() => _error = 'Use a recovery passphrase with at least 12 characters.');
+      return;
+    }
+    if (!_hasEnvelope && passphrase != _confirmation.text) {
+      setState(() => _error = 'The passphrases do not match.');
+      return;
+    }
+    setState(() { _busy = true; _error = null; });
+    try {
+      final key = await _vault.initialise(passphrase);
+      await _smsChannel.invokeMethod<void>(
+        'setDatabaseKey', {'key': base64Encode(key)},
+      );
+      final store = await Store.open(dataKey: key);
+      if (!mounted) { await store.close(); return; }
+      _passphrase.clear();
+      _confirmation.clear();
+      setState(() { _store = store; _busy = false; });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() { _error = error; _busy = false; });
+    }
+  }
+
+  @override
+  void dispose() {
+    _passphrase.dispose();
+    _confirmation.dispose();
+    super.dispose();
   }
 
   @override
@@ -65,40 +99,69 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
       home: Scaffold(
         body: SafeArea(
           child: Center(
-            child: Padding(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.all(28),
-              child: _opening
-                  ? const Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: _opening
+                    ? const Column(mainAxisSize: MainAxisSize.min, children: [
                         CircularProgressIndicator(),
                         SizedBox(height: 16),
-                        Text('Preparing your finance records…'),
-                      ],
-                    )
-                  : Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.storage_rounded, size: 48),
-                        const SizedBox(height: 16),
-                        const Text(
-                          'Your records could not be opened.',
-                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'The app has not intentionally deleted your records. Do not uninstall it while troubleshooting. Check available device storage and retry. Details: $_error',
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 20),
-                        FilledButton.icon(
-                          onPressed: _openStore,
-                          icon: const Icon(Icons.refresh_rounded),
-                          label: const Text('Try again'),
-                        ),
-                      ],
-                    ),
+                        Text('Preparing secure storage…'),
+                      ])
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Icon(Icons.lock_outline_rounded, size: 52),
+                          const SizedBox(height: 16),
+                          Text(
+                            _hasEnvelope ? 'Unlock your finance app' : 'Create your recovery passphrase',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            _hasEnvelope
+                                ? 'Enter your recovery passphrase to unlock your encrypted financial database.'
+                                : 'This passphrase protects your database recovery key. Store it safely. If you lose it and your device key is unavailable, your records cannot be recovered.',
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 20),
+                          TextField(
+                            controller: _passphrase,
+                            obscureText: true,
+                            enableSuggestions: false,
+                            autocorrect: false,
+                            decoration: const InputDecoration(labelText: 'Recovery passphrase'),
+                            onSubmitted: (_) => _hasEnvelope ? _unlock() : null,
+                          ),
+                          if (!_hasEnvelope) ...[
+                            const SizedBox(height: 12),
+                            TextField(
+                              controller: _confirmation,
+                              obscureText: true,
+                              enableSuggestions: false,
+                              autocorrect: false,
+                              decoration: const InputDecoration(labelText: 'Confirm passphrase'),
+                            ),
+                          ],
+                          if (_error != null) ...[
+                            const SizedBox(height: 12),
+                            Text('$_error', style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                          ],
+                          const SizedBox(height: 20),
+                          FilledButton(
+                            onPressed: _busy ? null : _unlock,
+                            child: Text(_busy ? 'Unlocking…' : _hasEnvelope ? 'Unlock' : 'Create secure storage'),
+                          ),
+                          if (_busy) const Padding(
+                            padding: EdgeInsets.only(top: 16),
+                            child: Center(child: CircularProgressIndicator()),
+                          ),
+                        ],
+                      ),
+              ),
             ),
           ),
         ),
