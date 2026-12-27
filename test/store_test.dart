@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:finance_app/backup.dart';
 import 'package:finance_app/due.dart';
@@ -569,6 +571,24 @@ void main() {
     final restoredEntry = (await store.all()).single;
     expect(restoredEntry.billFile, isNot(attachmentName));
     expect(await store.readBill(restoredEntry.billFile), clearBytes);
+  });
+
+
+  test('invalid recovery rows leave existing database records unchanged', () async {
+    await store.save(entry());
+    final payload = await store.createRecoveryPayload();
+    final decoded = jsonDecode(utf8.decode(payload)) as Map<String, dynamic>;
+    final tables = decoded['tables'] as Map<String, dynamic>;
+    final rows = tables['entries'] as List<dynamic>;
+    (rows.first as Map<String, dynamic>)['category'] = null;
+    final invalidPayload = Uint8List.fromList(utf8.encode(jsonEncode(decoded)));
+
+    await expectLater(
+      store.restoreRecoveryPayload(invalidPayload),
+      throwsA(isA<Exception>()),
+    );
+    expect((await store.all()).single.id, 'entry-1');
+    expect((await store.all()).single.category, 'Food');
   });
 
   test('backup snapshot includes deleted records for safe future sync', () async {
