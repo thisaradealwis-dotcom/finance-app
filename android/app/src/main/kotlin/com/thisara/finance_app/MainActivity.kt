@@ -53,7 +53,7 @@ class MainActivity : FlutterActivity() {
                         val bytes = call.argument<ByteArray>("bytes")
                         val fileName = call.argument<String>("fileName")
                         if (bytes == null || bytes.isEmpty() ||
-                            bytes.size > 512 * 1024 * 1024 + 128 ||
+                            bytes.size > 64 * 1024 * 1024 + 128 ||
                             fileName.isNullOrBlank()
                         ) {
                             result.error("invalid", "Invalid encrypted backup data", null)
@@ -249,7 +249,7 @@ class MainActivity : FlutterActivity() {
                         val count = stream.read(buffer)
                         if (count < 0) break
                         total += count
-                        if (total > 512 * 1024 * 1024 + 128) {
+                        if (total > 64 * 1024 * 1024 + 128) {
                             throw IllegalArgumentException("Backup file exceeds the supported size limit")
                         }
                         output.write(buffer, 0, count)
