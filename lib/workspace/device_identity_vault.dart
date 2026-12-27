@@ -67,10 +67,23 @@ class DeviceIdentityVault {
       late final List<int> signingPrivate;
       late final SimplePublicKey signingPublic;
       try {
-        encryptionPrivate = await encryptionPair.extractPrivateKeyBytes();
-        encryptionPublic = await encryptionPair.extractPublicKey();
-        signingPrivate = await signingPair.extractPrivateKeyBytes();
-        signingPublic = await signingPair.extractPublicKey();
+        // Copy private bytes before destroying the key-pair object. The
+        // cryptography package may expose sensitive buffers invalidated by
+        // destroy(), so the persisted copies must be independent byte lists.
+        encryptionPrivate = List<int>.from(
+          await encryptionPair.extractPrivateKeyBytes(),
+        );
+        encryptionPublic = SimplePublicKey(
+          List<int>.from((await encryptionPair.extractPublicKey()).bytes),
+          type: KeyPairType.x25519,
+        );
+        signingPrivate = List<int>.from(
+          await signingPair.extractPrivateKeyBytes(),
+        );
+        signingPublic = SimplePublicKey(
+          List<int>.from((await signingPair.extractPublicKey()).bytes),
+          type: KeyPairType.ed25519,
+        );
       } finally {
         encryptionPair.destroy();
         signingPair.destroy();
