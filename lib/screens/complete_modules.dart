@@ -5,6 +5,7 @@ import '../entry.dart';
 import '../store.dart';
 import '../security/android_secure_value_store.dart';
 import '../security/device_key_vault.dart';
+import '../security/backup_service.dart';
 import 'dues_screen.dart';
 import 'financial_accounts_screen.dart';
 import 'budget_planner_screen.dart';
@@ -342,6 +343,202 @@ class _MoreTile extends StatelessWidget {
   );
 }
 
+
+class _BackupRestoreControls extends StatefulWidget {
+  const _BackupRestoreControls({required this.store});
+  final Store store;
+
+  @override
+  State<_BackupRestoreControls> createState() => _BackupRestoreControlsState();
+}
+
+class _BackupRestoreControlsState extends State<_BackupRestoreControls> {
+  final BackupService _service = BackupService();
+  bool _busy = false;
+
+  Future<String?> _askPassphrase({required bool confirm}) async {
+    final passphrase = TextEditingController();
+    final repeated = TextEditingController();
+    String? error;
+    final result = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text(confirm ? 'Create backup passphrase' : 'Enter backup passphrase'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('This passphrase is separate from your app unlock passphrase. If you lose it, this backup cannot be decrypted.'),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: passphrase,
+                  obscureText: true,
+                  maxLength: 1024,
+                  enableSuggestions: false,
+                  autocorrect: false,
+                  decoration: const InputDecoration(labelText: 'Backup passphrase'),
+                ),
+                if (confirm)
+                  TextField(
+                    controller: repeated,
+                    obscureText: true,
+                    maxLength: 1024,
+                    enableSuggestions: false,
+                    autocorrect: false,
+                    decoration: const InputDecoration(labelText: 'Confirm backup passphrase'),
+                  ),
+                if (error != null)
+                  Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (passphrase.text.trim().length < 12 || passphrase.text.length > 1024) {
+                  setDialogState(() => error = 'Use a passphrase between 12 and 1024 characters.');
+                  return;
+                }
+                if (confirm && passphrase.text != repeated.text) {
+                  setDialogState(() => error = 'The passphrases do not match.');
+                  return;
+                }
+                Navigator.pop(dialogContext, passphrase.text);
+              },
+              child: const Text('Continue'),
+            ),
+          ],
+        ),
+      ),
+    );
+    passphrase.dispose();
+    repeated.dispose();
+    return result;
+  }
+
+  Future<void> _createBackup() async {
+    final passphrase = await _askPassphrase(confirm: true);
+    if (passphrase == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final saved = await _service.createBackup(widget.store, passphrase);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(saved
+            ? 'Encrypted backup saved successfully.'
+            : 'Backup export was cancelled.')),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Backup failed: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _restoreBackup() async {
+    final passphrase = await _askPassphrase(confirm: false);
+    if (passphrase == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final candidate = await _service.selectAndDecrypt(passphrase);
+      if (!mounted) return;
+      if (candidate == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Restore selection was cancelled.')),
+        );
+        return;
+      }
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Replace local financial data?'),
+          content: Text(
+            'Backup date: ' + candidate.exportedAt.toLocal().toString() + '\n' +
+            'Database rows: ' + candidate.recordCount.toString() + '\n' +
+            'Bill attachments: ' + candidate.attachmentCount.toString() + '\n\n' +
+            'This will replace all current app records and message settings. '
+            'Export a separate backup of your current data first if you may need it.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Replace and restore'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+      final count = await _service.restore(widget.store, candidate);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Restore completed. $count database rows restored.')),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Restore failed. Existing records were retained where validation failed: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text('Encrypted backup and restore', style: TextStyle(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          const Text(
+            'Create a password-protected file containing all local database tables and bill photos. '
+            'The file stays wherever you choose in Android’s file picker; no cloud upload occurs.',
+            style: TextStyle(color: _muted, height: 1.4, fontSize: 12),
+          ),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: _busy ? null : _createBackup,
+            icon: const Icon(Icons.lock_outline_rounded),
+            label: const Text('Create encrypted backup'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _busy ? null : _restoreBackup,
+            icon: const Icon(Icons.restore_rounded),
+            label: const Text('Restore encrypted backup'),
+          ),
+          if (_busy) const Padding(
+            padding: EdgeInsets.only(top: 12),
+            child: Center(child: CircularProgressIndicator()),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Important: restore replaces the current local data. Keep the backup passphrase safe and test recovery before storing real financial information.',
+            style: TextStyle(color: _muted, fontSize: 11, height: 1.4),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, required this.store});
   final Store store;
@@ -398,6 +595,8 @@ class SettingsScreen extends StatelessWidget {
           _SettingsItem(icon: Icons.backup_outlined, title: 'Backup and restore',
             detail: 'Manual clipboard backup is available. It is plain text and does not include bill photos. Treat it as sensitive information.'),
         ]),
+        const SizedBox(height: 12),
+        _BackupRestoreControls(store: store),
         SizedBox(height: 18),
         _SettingsSection(title: 'Automation & integrations', items: [
           _SettingsItem(icon: Icons.sms_outlined, title: 'SMS permissions',
