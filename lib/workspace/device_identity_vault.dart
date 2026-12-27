@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:cryptography/cryptography.dart';
 
-import 'device_key_vault.dart';
+import '../security/device_key_vault.dart';
 
 /// Public identity for one app installation. Private key material is never
 /// included in this object or its JSON representation.
