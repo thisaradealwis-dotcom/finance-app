@@ -69,6 +69,21 @@ class Store {
     await db.execute('PRAGMA user_version = 8');
   }
 
+  static Future<void> _verifyEncryptedDatabase(Database db) async {
+    final cipherVersion = await db.rawQuery('PRAGMA cipher_version');
+    if (cipherVersion.isEmpty ||
+        cipherVersion.first.values.every(
+          (value) => value == null || value.toString().trim().isEmpty,
+        )) {
+      throw StateError('SQLCipher is not active for this database connection.');
+    }
+    await db.rawQuery('SELECT count(*) FROM sqlite_master');
+    final integrity = await db.rawQuery('PRAGMA integrity_check');
+    if (integrity.isEmpty || integrity.first.values.first != 'ok') {
+      throw StateError('Encrypted database integrity check failed.');
+    }
+  }
+
   static Future<Database> _openEncryptedDatabase(
     String path, String password,
   ) async {
@@ -84,11 +99,7 @@ class Store {
       onUpgrade: (database, _, __) => _ensureSchema(database),
     );
     try {
-      await db.rawQuery('SELECT count(*) FROM sqlite_master');
-      final integrity = await db.rawQuery('PRAGMA integrity_check');
-      if (integrity.isEmpty || integrity.first.values.first != 'ok') {
-        throw StateError('Encrypted database integrity check failed.');
-      }
+      await _verifyEncryptedDatabase(db);
       if (await backup.exists()) await backup.delete();
       await _deleteSidecars(backup.path);
       return db;
@@ -131,10 +142,7 @@ class Store {
       await encrypted.rawQuery("SELECT sqlcipher_export('main', 'legacy')");
       await encrypted.execute('DETACH DATABASE legacy');
       await encrypted.execute('PRAGMA user_version = $sourceVersion');
-      final integrity = await encrypted.rawQuery('PRAGMA integrity_check');
-      if (integrity.isEmpty || integrity.first.values.first != 'ok') {
-        throw StateError('Database encryption migration verification failed.');
-      }
+      await _verifyEncryptedDatabase(encrypted);
     } finally {
       await encrypted.close();
     }
@@ -151,11 +159,7 @@ class Store {
         target.path, password: password, singleInstance: false,
       );
       try {
-        await verified.rawQuery('SELECT count(*) FROM sqlite_master');
-        final check = await verified.rawQuery('PRAGMA integrity_check');
-        if (check.isEmpty || check.first.values.first != 'ok') {
-          throw StateError('Encrypted database failed post-migration verification.');
-        }
+        await _verifyEncryptedDatabase(verified);
       } finally {
         await verified.close();
       }
