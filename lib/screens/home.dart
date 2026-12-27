@@ -271,7 +271,15 @@ class _HomeScreenState extends State<HomeScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            Padding(
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onHorizontalDragEnd: (details) {
+                final velocity = details.primaryVelocity ?? 0;
+                if (velocity.abs() > 180) {
+                  _moveMonth(velocity < 0 ? 1 : -1);
+                }
+              },
+              child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
               child: Column(
                 children: [
@@ -327,6 +335,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                 ],
+              ),
               ),
             ),
             Expanded(
