@@ -544,6 +544,32 @@ void main() {
     expect(await store.pendingSmsMessages(), hasLength(1));
   });
 
+
+  test('recovery payload restores encrypted bill-photo attachments', () async {
+    final source = File('${billDirectory.path}/recovery-source.jpg');
+    final clearBytes = List<int>.generate(128, (index) => index % 251);
+    await source.writeAsBytes(clearBytes, flush: true);
+    final attachmentName = await store.keepBill(source.path);
+    await store.save(Entry(
+      id: 'entry-with-bill',
+      isIncome: false,
+      amountCents: 12345,
+      category: 'Utilities',
+      date: '2026-12-27',
+      note: 'Synthetic test attachment',
+      billFile: attachmentName,
+      updatedAt: 100,
+    ));
+
+    final payload = await store.createRecoveryPayload();
+    await store.delete('entry-with-bill');
+    await store.removeBill(attachmentName);
+    await store.restoreRecoveryPayload(payload);
+
+    expect((await store.all()).single.billFile, attachmentName);
+    expect(await store.readBill(attachmentName), clearBytes);
+  });
+
   test('backup snapshot includes deleted records for safe future sync', () async {
     await store.save(entry());
     await store.delete('entry-1');
