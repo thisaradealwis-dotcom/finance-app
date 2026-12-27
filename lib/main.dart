@@ -7,6 +7,7 @@ import 'security/android_secure_value_store.dart';
 import 'security/device_key_vault.dart';
 
 import 'screens/app_shell.dart';
+import 'workspace/device_identity_vault.dart';
 import 'store.dart';
 
 Future<void> main() async {
@@ -78,6 +79,14 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
       );
       await _vault.clearUnlockFailures();
       final store = await Store.open(dataKey: key);
+      try {
+        final identity = await DeviceIdentityVault(AndroidSecureValueStore())
+            .getOrCreate(deviceId: store.workspace.deviceId);
+        await store.registerDeviceIdentity(identity);
+      } catch (_) {
+        await store.close();
+        rethrow;
+      }
       if (!mounted) { await store.close(); return; }
       _passphrase.clear();
       _confirmation.clear();
