@@ -65,7 +65,7 @@ class WeeklySmsWorker(context: Context, params: WorkerParameters) : Worker(conte
             )
             val deviceId = device.use {
                 if (!it.moveToFirst()) return Result.failure()
-                it.getString(0)?.takeIf(String::isNotBlank) ?: return Result.failure()
+                it.getString(0)?.takeIf { value -> value.isNotBlank() } ?: return Result.failure()
             }
 
             val columns = mutableSetOf<String>()
