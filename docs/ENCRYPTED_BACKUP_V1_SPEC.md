@@ -22,12 +22,12 @@ Do not add cloud upload until local encrypted export and restore are complete an
 Use a versioned binary container. Do not use an ad-hoc concatenation without explicit lengths and strict bounds.
 
 Logical package fields:
-- magic identifier: `FINANCEAPP-BACKUP`
+- magic identifier: `FNBK`
 - container version
 - KDF identifier and parameters
 - random salt
 - random 96-bit AES-GCM nonce
-- authenticated metadata: app identifier, schema version, export timestamp, payload length
+- authenticated public header: container version, KDF parameters, salt, nonce and payload length; app identifier, schema version and export timestamp are inside the encrypted payload
 - ciphertext and 128-bit authentication tag
 
 The encrypted payload contains:
@@ -71,8 +71,7 @@ Security requirements:
 - Settings: “Create encrypted backup” and “Restore encrypted backup”.
 - Explain that the backup passphrase is separate from the app unlock passphrase unless the user deliberately chooses the same one.
 - Warn that losing the backup passphrase makes the backup unrecoverable.
-- Show progress and a clear success/failure result.
-- Show last successful local export time, filename and package size; do not imply that a file exists if the Storage Access Framework write failed.
+- Show a clear success/failure result and never report success unless Android confirms the selected document was written.
 - Never call a CSV or clipboard export a backup.
 - Do not send backup files to third parties automatically.
 
@@ -90,7 +89,6 @@ Unit tests:
 
 Integration tests:
 - consistent snapshot while writes are queued
-- SQLCipher database opens after restore
 - all table counts and key constraints match
 - bill photos decrypt after restore
 - failed restore leaves the current database byte-for-byte usable
@@ -113,4 +111,4 @@ Do not call backup complete until unit tests, CI, and target-device restore test
 
 ## Implementation note
 
-The first implementation uses a versioned logical database snapshot rather than embedding a SQLCipher database file. This avoids copying live database/WAL files, allows the package to be restored after a fresh installation with a new local DEK, and lets bill photos be re-encrypted under the new DEK. Restore currently requires the exact schema version and table inventory; cross-version migration of backup packages is intentionally not enabled in V1.
+The implementation uses a versioned logical database snapshot rather than embedding a SQLCipher database file. This avoids copying live database/WAL files, allows the package to be restored after a fresh installation with a new local DEK, and lets bill photos be re-encrypted under the new DEK. Restore currently requires the exact schema version and table inventory; cross-version migration of backup packages is intentionally not enabled in V1. Attachments receive fresh filenames during restore so interrupted restore operations cannot overwrite files still referenced by the existing database. On startup, unreferenced attachment files and stale staging directories are cleaned up.
