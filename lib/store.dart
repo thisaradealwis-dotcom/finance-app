@@ -46,6 +46,8 @@ class Store {
       final legacyBillDir = Directory(p.join(docs.path, 'bills'));
       final billDir = Directory(p.join(legacyBillDir.path, workspace.workspaceId));
       await billDir.create(recursive: true);
+      final staleLegacyStage = Directory(legacyBillDir.path + '.restore-tmp');
+      if (await staleLegacyStage.exists()) await staleLegacyStage.delete(recursive: true);
       final staleStage = Directory(billDir.path + '.restore-tmp');
       if (await staleStage.exists()) await staleStage.delete(recursive: true);
       await _migrateLegacyAttachments(
@@ -223,18 +225,39 @@ class Store {
       final destination = File(p.join(workspaceDirectory.path, name));
 
       if (await destination.exists()) {
-        // Authenticate an existing workspace file before discarding any legacy copy.
-        final clear = await EncryptedAttachmentStore().read(
+        final attachmentStore = EncryptedAttachmentStore();
+        final clear = await attachmentStore.read(
           source: destination,
           dataKey: dataKey,
           attachmentId: name,
           workspaceId: workspaceId,
         );
+        if (!await EncryptedAttachmentStore.isWorkspaceBoundFile(destination)) {
+          final upgrade = File('${destination.path}.upgrade');
+          final previous = File('${destination.path}.v1-backup');
+          if (await upgrade.exists() || await previous.exists()) {
+            throw StateError('An interrupted attachment upgrade requires recovery.');
+          }
+          await attachmentStore.write(
+            destination: upgrade,
+            clearBytes: clear,
+            dataKey: dataKey,
+            attachmentId: name,
+            workspaceId: workspaceId,
+          );
+          await destination.rename(previous.path);
+          try {
+            await upgrade.rename(destination.path);
+            await previous.delete();
+          } catch (_) {
+            if (!await destination.exists() && await previous.exists()) {
+              await previous.rename(destination.path);
+            }
+            rethrow;
+          }
+        }
         if (await legacy.exists()) await legacy.delete();
         if (await legacyBackup.exists()) await legacyBackup.delete();
-        if (clear.isEmpty) {
-          // Empty files are valid; this branch deliberately performs no mutation.
-        }
         continue;
       }
 
