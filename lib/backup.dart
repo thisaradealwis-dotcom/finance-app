@@ -11,6 +11,7 @@ class Backup {
     this.financialAccounts = const [],
     this.accountPayments = const [],
     this.recurringBills = const [],
+    this.monthlyBudgets = const [],
   });
 
   final List<Entry> entries;
@@ -18,15 +19,17 @@ class Backup {
   final List<Map<String, Object?>> financialAccounts;
   final List<Map<String, Object?>> accountPayments;
   final List<Map<String, Object?>> recurringBills;
+  final List<Map<String, Object?>> monthlyBudgets;
 
   String encode() => jsonEncode({
     'app': 'finance_app',
-    'format': 2,
+    'format': 3,
     'entries': [for (final e in entries) e.toMap()],
     'dues': [for (final d in dues) d.toMap()],
     'financial_accounts': financialAccounts,
     'account_payments': accountPayments,
     'recurring_bills': recurringBills,
+    'monthly_budgets': monthlyBudgets,
   });
 
   /// Accepts legacy format 1 files and the expanded format 2 structure.
@@ -36,7 +39,7 @@ class Backup {
       final data = jsonDecode(text.trim()) as Map<String, dynamic>;
       final format = data['format'];
       if (data['app'] != 'finance_app' ||
-          (format != 1 && format != 2) ||
+          (format != 1 && format != 2 && format != 3) ||
           data['entries'] is! List ||
           data['dues'] is! List) {
         throw bad;
@@ -45,7 +48,7 @@ class Backup {
       bool validFlag(Object? value) => value is int && (value == 0 || value == 1);
       bool validInt(Object? value) => value is int;
       List<Map<String, Object?>> rows(String key) {
-        if (format == 1) return [];
+        if (format == 1 || (key == 'monthly_budgets' && format < 3)) return [];
         final value = data[key];
         if (value is! List) throw bad;
         return value.map((row) => Map<String, Object?>.from(row as Map)).toList();
@@ -157,10 +160,35 @@ class Backup {
             !validFlag(r['active']) || !validInt(r['updated_at'])) throw bad;
       }
 
+      final budgets = rows('monthly_budgets');
+      final budgetKeys = <String>{};
+      for (final budget in budgets) {
+        final month = budget['month'];
+        final category = budget['category'];
+        final amount = budget['amount_cents'];
+        if (month is! String ||
+            !RegExp(r'^\\d{4}-(0[1-9]|1[0-2])
+    } on TypeError {
+      throw bad;
+    } on FormatException {
+      rethrow;
+    } on ArgumentError {
+      throw bad;
+    }
+  }
+}
+).hasMatch(month) ||
+            category is! String || category.trim().isEmpty ||
+            category.length > 80 || amount is! int || amount <= 0 ||
+            !validInt(budget['updated_at']) || (budget['updated_at'] as int) < 0 ||
+            !budgetKeys.add('$month|$category')) throw bad;
+      }
+
       return Backup(entries, dues,
         financialAccounts: accounts,
         accountPayments: payments,
-        recurringBills: recurring);
+        recurringBills: recurring,
+        monthlyBudgets: budgets);
     } on TypeError {
       throw bad;
     } on FormatException {
