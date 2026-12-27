@@ -90,6 +90,7 @@ class MainActivity : FlutterActivity() {
                                 .setInitialDelay(delay, TimeUnit.MILLISECONDS)
                                 .setInputData(
                                     Data.Builder()
+                                        .putString("id", dueId)
                                         .putString("title", title.take(100))
                                         .putString("body", body.take(180))
                                         .build(),
