@@ -49,3 +49,19 @@ The development branch now includes `lib/workspace/device_enrollment_protocol.da
 - Both devices can derive the same 20-character pairing fingerprint from the two public identities and the workspace/invitation context for comparison over a separate trusted channel.
 
 This is a protocol primitive, not a complete invitation workflow. It does **not** persist or consume one-time invitation IDs, authenticate a human owner, establish Drive folder permissions, add membership, wrap or distribute a workspace key, rotate keys, or protect against a compromised device clock. The application must compare the fingerprint out of band and require explicit owner approval before any workspace key is wrapped. Invitation IDs must be stored and atomically marked consumed by the future enrollment repository. Family workspaces remain disabled.
+
+
+## One-time invitation ledger foundation
+
+A durable `workspace_enrollment_invitations` table and `EnrollmentInvitationRepository` now provide:
+
+- Unique invitation IDs with workspace, creator-device, signed-offer digest, creation and expiry metadata.
+- Pending, consumed, revoked and expired states.
+- Conditional state transition from pending to consumed, requiring the expected workspace, creator, offer digest, unexpired time, distinct accepting device and explicit owner fingerprint approval.
+- Replay prevention: only one pending-to-consumed update can succeed.
+- Expired pending invitations are marked expired; revoked/consumed invitations cannot be consumed again.
+- Duplicate invitation IDs fail rather than replacing existing rows.
+
+**Transaction requirement:** the repository must be given a SQLite transaction executor, and invitation consumption must be committed in the same transaction as membership and device registration. The current code provides this primitive and tests its transactional use; it is not yet wired to a user-facing invite flow.
+
+The table does not itself authenticate the owner, verify signatures, prove the out-of-band fingerprint, grant Drive access, or distribute workspace keys. Those checks must be performed by the orchestration layer before consume(), and family workspaces remain disabled.
