@@ -28,6 +28,12 @@ void main() {
         isNot(readPayment(sms('SAMPCCTXN', body('650.00')))!.id));
   });
 
+  test('a footer does not turn a card purchase into something else', () {
+    final p = readPayment(sms('SAMPCCTXN',
+        'Cr Crd no..0000 Auth Pmt LKR 100.00 at SAMPLE Avl Bal LKR 5.00 Total Outstanding LKR 9.00 Special offer inside'));
+    expect(p!.amountCents, 10000);
+  });
+
   test('reads an electricity payment', () {
     final p = readPayment(sms('EDL e-Bill', 'Payment of Rs. 111.22 received from Bank to EDL'))!;
     expect(p.amountCents, 11122);

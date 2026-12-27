@@ -255,6 +255,11 @@ class Store {
     return rows.map((row) => Map<String, Object?>.from(row)).toList();
   }
 
+  /// Removes the copies the weekly scan made.
+  Future<void> clearPendingSms() async {
+    await _db.delete('sms_pending');
+  }
+
   Future<void> completePendingSms(Iterable<String> ids) async {
     final values = ids.where((id) => id.trim().isNotEmpty).toSet().toList();
     if (values.isEmpty) return;

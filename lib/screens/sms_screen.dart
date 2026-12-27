@@ -35,6 +35,28 @@ class _SmsScreenState extends State<SmsScreen> {
   void initState() {
     super.initState();
     _setPreset('90');
+    _loadWeekly();
+  }
+
+  bool _weekly = false;
+
+  Future<void> _loadWeekly() async {
+    try {
+      final on = await _channel.invokeMethod<bool>('weekly');
+      if (mounted) setState(() => _weekly = on == true);
+    } on MissingPluginException {
+      // No phone underneath, as in tests.
+    }
+  }
+
+  Future<void> _setWeekly(bool on) async {
+    try {
+      await _channel.invokeMethod<void>('setWeekly', on);
+      if (!on) await widget.store.clearPendingSms();
+      if (mounted) setState(() => _weekly = on);
+    } catch (error) {
+      if (mounted) setState(() => _status = 'Could not change the weekly scan: $error');
+    }
   }
 
   Future<void> _chooseCustomRange() async {
@@ -619,15 +641,20 @@ class _SmsScreenState extends State<SmsScreen> {
             child: Text(_busy ? 'Please wait…' : 'Read SMS'),
           ),
           const SizedBox(height: 6),
-          OutlinedButton.icon(
-            onPressed: _busy ? null : _runBackgroundScanNow,
-            icon: const Icon(Icons.schedule_send_rounded),
-            label: const Text('Test background scan now'),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Weekly background scan'),
+            subtitle: const Text('Copies messages that mention an amount, for you to check. '
+                'Needs SMS permission: tap Read SMS once first. Turning it off removes the copies.'),
+            value: _weekly,
+            onChanged: _busy ? null : _setWeekly,
           ),
-          const Text(
-            'Grant SMS permission with Read SMS first. Android controls the exact timing of weekly background runs.',
-            style: TextStyle(fontSize: 12, color: Colors.blueGrey),
-          ),
+          if (_weekly)
+            OutlinedButton.icon(
+              onPressed: _busy ? null : _runBackgroundScanNow,
+              icon: const Icon(Icons.schedule_send_rounded),
+              label: const Text('Test background scan now'),
+            ),
           if (_payments.isNotEmpty) _heading('Payments found'),
           if (fresh.isNotEmpty)
             OutlinedButton(

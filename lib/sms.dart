@@ -83,12 +83,8 @@ SmsKind classifySms(Sms sms) {
   final body = sms.body;
   if (_otp.hasMatch(body)) return SmsKind.security;
   if (_refund.hasMatch(body)) return SmsKind.refundOrReversal;
-  if (_cardRepayment.hasMatch(body)) return SmsKind.cardRepayment;
-  if (_incomingTransfer.hasMatch(body)) return SmsKind.incomingTransfer;
-  if (_outgoingTransfer.hasMatch(body)) return SmsKind.outgoingTransfer;
-  if (_billNotice.hasMatch(body)) return SmsKind.billNotice;
-  if (_promotion.hasMatch(body)) return SmsKind.promotion;
 
+  // A bank's own payment layout wins over words found elsewhere in the message.
   final sender = sms.sender.toUpperCase();
   if (sender.contains('SAMPCC') && RegExp(r'\bAuth Pmt\b', caseSensitive: false).hasMatch(body)) {
     return SmsKind.purchase;
@@ -97,6 +93,13 @@ SmsKind classifySms(Sms sms) {
       RegExp(r'Payment of\s*(?:LKR|Rs\.?)', caseSensitive: false).hasMatch(body)) {
     return SmsKind.billPayment;
   }
+
+  if (_cardRepayment.hasMatch(body)) return SmsKind.cardRepayment;
+  if (_incomingTransfer.hasMatch(body)) return SmsKind.incomingTransfer;
+  if (_outgoingTransfer.hasMatch(body)) return SmsKind.outgoingTransfer;
+  if (_billNotice.hasMatch(body)) return SmsKind.billNotice;
+  if (_promotion.hasMatch(body)) return SmsKind.promotion;
+
   return SmsKind.unknown;
 }
 

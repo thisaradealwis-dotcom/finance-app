@@ -357,7 +357,7 @@ class SettingsScreen extends StatelessWidget {
         SizedBox(height: 18),
         _SettingsSection(title: 'Automation & integrations', items: [
           _SettingsItem(icon: Icons.sms_outlined, title: 'SMS permissions',
-            detail: 'Once a week, messages that mention an amount are copied for your review, with long numbers hidden. OTP messages are skipped. Nothing is added by itself. Android may delay the run.'),
+            detail: 'Off unless you turn it on in SMS import. Once a week, messages that mention an amount are copied for your review, with long numbers hidden. OTP messages are skipped. Nothing is added by itself. Android may delay the run.'),
           _SettingsItem(icon: Icons.cloud_outlined, title: 'Cloud and email',
             detail: 'Google Drive sync and email import are not connected yet. The app cannot use the internet.'),
           _SettingsItem(icon: Icons.auto_awesome_outlined, title: 'AI assistant',

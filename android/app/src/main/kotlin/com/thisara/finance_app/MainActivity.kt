@@ -47,12 +47,8 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
-        val weeklyWork = PeriodicWorkRequestBuilder<WeeklySmsWorker>(7, TimeUnit.DAYS)
-            .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build())
-            .build()
-        WorkManager.getInstance(applicationContext).enqueueUniquePeriodicWork(
-            "finance-weekly-sms-scan", ExistingPeriodicWorkPolicy.KEEP, weeklyWork,
-        )
+        // Off unless the user turns it on.
+        applyWeeklyScan()
         // Opens the calendar's own "new event" screen, so no permission is needed.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/calendar")
             .setMethodCallHandler { call, result ->
@@ -75,7 +71,13 @@ class MainActivity : FlutterActivity() {
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/sms")
             .setMethodCallHandler { call, result ->
-                if (call.method == "runBackgroundNow") {
+                if (call.method == "weekly") {
+                    result.success(weeklyOn())
+                } else if (call.method == "setWeekly") {
+                    settings().edit().putBoolean("weeklyScan", call.arguments == true).apply()
+                    applyWeeklyScan()
+                    result.success(null)
+                } else if (call.method == "runBackgroundNow") {
                     val immediateWork = OneTimeWorkRequestBuilder<WeeklySmsWorker>().build()
                     WorkManager.getInstance(applicationContext).enqueueUniqueWork(
                         "finance-weekly-sms-manual-test",
@@ -100,6 +102,24 @@ class MainActivity : FlutterActivity() {
                     }
                 }
             }
+    }
+
+    private fun settings() = getSharedPreferences("finance", MODE_PRIVATE)
+
+    private fun weeklyOn() = settings().getBoolean("weeklyScan", false)
+
+    private fun applyWeeklyScan() {
+        val manager = WorkManager.getInstance(applicationContext)
+        if (!weeklyOn()) {
+            manager.cancelUniqueWork("finance-weekly-sms-scan")
+            return
+        }
+        val work = PeriodicWorkRequestBuilder<WeeklySmsWorker>(7, TimeUnit.DAYS)
+            .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build())
+            .build()
+        manager.enqueueUniquePeriodicWork(
+            "finance-weekly-sms-scan", ExistingPeriodicWorkPolicy.KEEP, work,
+        )
     }
 
     /** A private copy of the chosen statement, removed after it is read. */
