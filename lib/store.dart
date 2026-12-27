@@ -909,13 +909,19 @@ class Store {
     });
   }
 
-  /// Reads both tables in one transaction for a consistent backup snapshot.
+  /// Reads every financial table in one transaction for a consistent snapshot.
   Future<Backup> backup() => _db.transaction((txn) async {
         final entries = await txn.query('entries');
         final dues = await txn.query('dues');
+        final accounts = await txn.query('financial_accounts');
+        final payments = await txn.query('account_payments');
+        final recurring = await txn.query('recurring_bills');
         return Backup(
           entries.map((row) => Entry.fromMap(Map<String, Object?>.from(row))).toList(),
           dues.map((row) => Due.fromMap(Map<String, Object?>.from(row))).toList(),
+          financialAccounts: accounts.map((row) => Map<String, Object?>.from(row)).toList(),
+          accountPayments: payments.map((row) => Map<String, Object?>.from(row)).toList(),
+          recurringBills: recurring.map((row) => Map<String, Object?>.from(row)).toList(),
         );
       });
 
@@ -930,6 +936,67 @@ class Store {
     if (backup.entries.map((e) => e.id).toSet().length != backup.entries.length ||
         backup.dues.map((d) => d.id).toSet().length != backup.dues.length) {
       throw ArgumentError('Backup contains duplicate record IDs');
+    }
+    final accountIds = <String>{};
+    for (final a in backup.financialAccounts) {
+      final id = a['id'];
+      final type = a['account_type'];
+      final original = a['original_amount_cents'];
+      final outstanding = a['outstanding_cents'];
+      if (id is! String || id.trim().isEmpty || !accountIds.add(id) ||
+          !{'creditCard', 'loan', 'lease'}.contains(type) ||
+          a['name'] is! String || (a['name'] as String).trim().isEmpty ||
+          a['provider'] is! String || original is! int || original <= 0 ||
+          outstanding is! int || outstanding < 0 ||
+          a['active'] is! int || !{0, 1}.contains(a['active']) ||
+          a['updated_at'] is! int || (a['updated_at'] as int) < 0 ||
+          a['start_date'] is! String || !isValidEntryDate(a['start_date'] as String) ||
+          (a['end_date'] != null && (a['end_date'] is! String ||
+              !isValidEntryDate(a['end_date'] as String)))) {
+        throw ArgumentError('Backup contains an invalid financial account');
+      }
+      if (type == 'creditCard') {
+        if (a['credit_limit_cents'] is! int ||
+            (a['credit_limit_cents'] as int) < outstanding ||
+            a['statement_day'] is! int || (a['statement_day'] as int) < 1 ||
+            (a['statement_day'] as int) > 31 ||
+            a['due_day'] is! int || (a['due_day'] as int) < 1 ||
+            (a['due_day'] as int) > 31) {
+          throw ArgumentError('Backup contains an invalid credit card');
+        }
+      } else if (outstanding > original) {
+        throw ArgumentError('Backup contains an invalid loan balance');
+      }
+    }
+    final paymentIds = <String>{};
+    for (final p in backup.accountPayments) {
+      if (p['id'] is! String || (p['id'] as String).trim().isEmpty ||
+          !paymentIds.add(p['id'] as String) ||
+          p['account_id'] is! String || !accountIds.contains(p['account_id']) ||
+          p['amount_cents'] is! int || (p['amount_cents'] as int) <= 0 ||
+          p['payment_date'] is! String || !isValidEntryDate(p['payment_date'] as String) ||
+          p['reference'] is! String || p['note'] is! String ||
+          p['updated_at'] is! int || (p['updated_at'] as int) < 0) {
+        throw ArgumentError('Backup contains an invalid account payment');
+      }
+    }
+    final recurringIds = <String>{};
+    for (final r in backup.recurringBills) {
+      if (r['id'] is! String || (r['id'] as String).trim().isEmpty ||
+          !recurringIds.add(r['id'] as String) ||
+          r['title'] is! String || (r['title'] as String).trim().isEmpty ||
+          r['amount_cents'] is! int || (r['amount_cents'] as int) <= 0 ||
+          r['due_day'] is! int || (r['due_day'] as int) < 1 ||
+          (r['due_day'] as int) > 31 ||
+          (r['minimum_cents'] != null && (r['minimum_cents'] is! int ||
+              (r['minimum_cents'] as int) < 0 ||
+              (r['minimum_cents'] as int) > (r['amount_cents'] as int))) ||
+          r['next_due_date'] is! String ||
+          !isValidEntryDate(r['next_due_date'] as String) ||
+          r['active'] is! int || !{0, 1}.contains(r['active']) ||
+          r['updated_at'] is! int || (r['updated_at'] as int) < 0) {
+        throw ArgumentError('Backup contains an invalid recurring bill');
+      }
     }
 
     return _db.transaction((txn) async {
@@ -966,6 +1033,15 @@ class Store {
       }
       for (final due in backup.dues) {
         await merge('dues', due.toMap());
+      }
+      for (final account in backup.financialAccounts) {
+        await merge('financial_accounts', account);
+      }
+      for (final payment in backup.accountPayments) {
+        await merge('account_payments', payment);
+      }
+      for (final bill in backup.recurringBills) {
+        await merge('recurring_bills', bill);
       }
       return changed;
     });
