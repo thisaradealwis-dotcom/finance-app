@@ -508,6 +508,40 @@ void main() {
     expect(restored.recurringBills.single['id'], 'internet');
   });
 
+
+  test('encrypted recovery payload captures and replaces every local table', () async {
+    await store.save(entry());
+    await store.discoverSmsSources(['BANK']);
+    await store.setSmsSourceStatus('BANK', 'approved');
+    await store.setSmsSourceRule('BANK', 'purchase', 'allow');
+    await store.saveSmsOffer(
+      sender: 'SHOP',
+      fingerprint: 'offer-1',
+      receivedAt: 1234,
+      maskedBody: 'Discount offer',
+    );
+    await database.insert('sms_pending', {
+      'id': 'pending-backup',
+      'sender': 'BANK',
+      'body': 'Card purchase LKR 1,250',
+      'received_at': 1234,
+      'processed': 0,
+    });
+
+    final payload = await store.createRecoveryPayload();
+    await store.delete('entry-1');
+    await store.removeSmsSource('BANK');
+    await store.dismissSmsOffer('offer-1');
+
+    final restoredCount = await store.restoreRecoveryPayload(payload);
+    expect(restoredCount, greaterThan(0));
+    expect((await store.all()).single.id, 'entry-1');
+    expect(await store.smsSourceStatus('BANK'), 'approved');
+    expect(await store.smsSourceRule('BANK', 'purchase'), 'allow');
+    expect(await store.smsOffers(), hasLength(1));
+    expect(await store.pendingSmsMessages(), hasLength(1));
+  });
+
   test('backup snapshot includes deleted records for safe future sync', () async {
     await store.save(entry());
     await store.delete('entry-1');
