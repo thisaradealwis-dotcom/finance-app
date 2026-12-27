@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/services.dart';
 
 import 'security/android_secure_value_store.dart';
 import 'security/device_key_vault.dart';
@@ -65,7 +66,9 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
     }
     setState(() { _busy = true; _error = null; });
     try {
+      final creatingEnvelope = !_hasEnvelope;
       final key = await _vault.initialise(passphrase);
+      if (creatingEnvelope) await _showRecoveryEnvelope();
       await _smsChannel.invokeMethod<void>(
         'setDatabaseKey', {'key': base64Encode(key)},
       );
@@ -78,6 +81,42 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
       if (!mounted) return;
       setState(() { _error = error; _busy = false; });
     }
+  }
+
+  Future<void> _showRecoveryEnvelope() async {
+    final envelope = await _vault.recoveryEnvelopeJson();
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Save your recovery envelope'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Keep this encrypted envelope separately from your recovery passphrase. It is needed to recover the database key if this phone is lost or its secure storage is erased. Do not publish it.'),
+            const SizedBox(height: 12),
+            SelectableText(envelope, style: const TextStyle(fontSize: 11)),
+          ]),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: envelope));
+              if (dialogContext.mounted) {
+                ScaffoldMessenger.of(dialogContext).showSnackBar(
+                  const SnackBar(content: Text('Recovery envelope copied. Store it somewhere secure.')),
+                );
+              }
+            },
+            child: const Text('Copy envelope'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('I have saved it'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
