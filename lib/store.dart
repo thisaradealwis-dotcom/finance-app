@@ -183,9 +183,11 @@ class Store {
     await for (final entity in directory.list(followLinks: false)) {
       if (entity is! File) continue;
       final filename = p.basename(entity.path);
-      if (filename.endsWith('.plaintext-backup') ||
-          filename.endsWith('.encrypted.tmp') ||
-          filename.endsWith('.tmp')) continue;
+      if (filename.endsWith('.plaintext-backup')) {
+        names.add(filename.substring(0, filename.length - '.plaintext-backup'.length));
+        continue;
+      }
+      if (filename.endsWith('.encrypted.tmp') || filename.endsWith('.tmp')) continue;
       names.add(filename);
     }
     for (final name in names) {
