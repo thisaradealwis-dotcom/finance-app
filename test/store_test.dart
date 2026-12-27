@@ -757,4 +757,113 @@ void main() {
     expect(tombstone.single['is_deleted'], 1);
   });
 
+
+  test('all financial and SMS data families receive validated workspace metadata', () async {
+    final workspaceId = store.workspace.workspaceId;
+    final deviceId = store.workspace.deviceId;
+
+    await store.save(entry(id: 'metadata-entry'));
+    await store.saveDue(Due(
+      id: 'metadata-due',
+      title: 'Synthetic utility bill',
+      amountCents: 12500,
+      date: DateTime(2026, 12, 27),
+      updatedAt: 100,
+    ));
+    await store.discoverSmsSources(['SYNTHETIC-BANK']);
+    await store.setSmsSourceRule('SYNTHETIC-BANK', 'purchase', 'review');
+    await store.approveSmsTemplate(
+      sender: 'SYNTHETIC-BANK',
+      fingerprint: 'synthetic-purchase-v1',
+      kind: 'purchase',
+      maskedSample: 'Card purchase at [merchant]',
+    );
+    await store.recordSmsDecision(
+      sender: 'SYNTHETIC-BANK',
+      fingerprint: 'synthetic-purchase-v1',
+      kind: 'purchase',
+      decision: 'review',
+      reason: 'Synthetic integration fixture',
+      occurredAt: 100,
+    );
+    await store.saveSmsOffer(
+      sender: 'SYNTHETIC-BANK',
+      fingerprint: 'synthetic-offer-v1',
+      receivedAt: 101,
+      maskedBody: 'Synthetic offer',
+    );
+    await database.insert('sms_pending', {
+      'id': 'metadata-pending',
+      'sender': 'SYNTHETIC-BANK',
+      'body': 'Synthetic masked message',
+      'received_at': 102,
+      'processed': 0,
+      'workspace_id': workspaceId,
+      'record_id': 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      'device_id': deviceId,
+      'updated_at': 102,
+      'lamport_clock': 0,
+      'is_deleted': 0,
+      'created_by': WorkspaceSchema.ownerMemberId,
+    });
+
+    await store.saveFinancialAccount({
+      'id': 'metadata-loan',
+      'account_type': 'loan',
+      'name': 'Synthetic loan',
+      'provider': 'Synthetic provider',
+      'original_amount_cents': 100000,
+      'outstanding_cents': 90000,
+      'credit_limit_cents': null,
+      'monthly_payment_cents': 5000,
+      'interest_rate_bps': 1200,
+      'statement_day': null,
+      'due_day': null,
+      'start_date': '2026-01-01',
+      'end_date': null,
+      'active': 1,
+      'updated_at': 103,
+    });
+    await store.recordAccountPayment({
+      'id': 'metadata-payment',
+      'account_id': 'metadata-loan',
+      'amount_cents': 1000,
+      'payment_date': '2026-12-27',
+      'reference': '',
+      'note': 'Synthetic payment',
+      'updated_at': 104,
+    });
+    await store.saveRecurringBill({
+      'id': 'metadata-recurring',
+      'title': 'Synthetic monthly bill',
+      'amount_cents': 5000,
+      'due_day': 15,
+      'minimum_cents': null,
+      'next_due_date': '2027-01-15',
+      'active': 1,
+      'updated_at': 105,
+    });
+    await store.saveMonthlyBudget(
+      month: '2026-12',
+      category: 'Synthetic category',
+      amountCents: 20000,
+    );
+
+    for (final table in WorkspaceSchema.scopedTables) {
+      final rows = await database.query(
+        table,
+        columns: ['workspace_id', 'device_id', 'created_by', 'record_id'],
+      );
+      expect(rows, isNotEmpty, reason: '$table should have a synthetic test record');
+      for (final row in rows) {
+        expect(row['workspace_id'], workspaceId, reason: '$table workspace scope');
+        expect(row['device_id'], deviceId, reason: '$table device identity');
+        expect(row['created_by'], WorkspaceSchema.ownerMemberId,
+            reason: '$table creator identity');
+        expect(row['record_id'], isA<String>(), reason: '$table record identity');
+        expect((row['record_id'] as String).isNotEmpty, isTrue);
+      }
+    }
+  });
+
 }
