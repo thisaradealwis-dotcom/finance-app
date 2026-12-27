@@ -14,19 +14,23 @@ import 'due.dart';
 import 'entry.dart';
 import 'security/encrypted_attachment_store.dart';
 import 'workspace/workspace_schema.dart';
+import 'workspace/workspace_context.dart';
 
 /// Local-first SQLite store. Every write that affects multiple records is
 /// committed in a single SQLite transaction.
 class Store {
-  Store._(this._db, this.billDir, this._dataKey);
+  Store._(this._db, this.billDir, this._dataKey, this.workspace);
 
   /// Creates a store around an already-open database for integration tests.
-  Store.testing(Database database, Directory billDirectory, {List<int>? dataKey})
-      : this._(database, billDirectory, dataKey);
+  Store.testing(Database database, Directory billDirectory, {
+    required WorkspaceContext workspace,
+    List<int>? dataKey,
+  }) : this._(database, billDirectory, dataKey, workspace);
 
   final Database _db;
   final Directory billDir;
   final List<int>? _dataKey;
+  final WorkspaceContext workspace;
   final EncryptedAttachmentStore _attachments = EncryptedAttachmentStore();
   static const int _maxRecoveryPayloadBytes = 64 * 1024 * 1024;
 
@@ -37,6 +41,7 @@ class Store {
     final db = await _openEncryptedDatabase(databasePath, password);
     try {
       await _ensureSchema(db);
+      final workspace = await WorkspaceContext.loadPersonal(db);
       final docs = await getApplicationDocumentsDirectory();
       final billDir = Directory(p.join(docs.path, 'bills'));
       await billDir.create(recursive: true);
@@ -44,7 +49,7 @@ class Store {
       if (await staleStage.exists()) await staleStage.delete(recursive: true);
       await _encryptLegacyAttachments(db, billDir, dataKey);
       await _removeOrphanedAttachments(db, billDir);
-      return Store._(db, billDir, dataKey);
+      return Store._(db, billDir, dataKey, workspace);
     } catch (_) {
       await db.close();
       rethrow;
