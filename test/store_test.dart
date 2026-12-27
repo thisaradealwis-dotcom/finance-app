@@ -298,6 +298,30 @@ void main() {
     expect(await store.all(), isEmpty);
   });
 
+  test('bill validation rejects oversized titles and amounts', () async {
+    await expectLater(
+      store.saveDue(Due(
+        id: 'due-too-large',
+        title: List<String>.filled(121, 'x').join(),
+        amountCents: 100,
+        date: DateTime(2026, 12, 27),
+        updatedAt: 1,
+      )),
+      throwsArgumentError,
+    );
+    await expectLater(
+      store.saveDue(Due(
+        id: 'due-too-large-amount',
+        title: 'Rent',
+        amountCents: 1000000000001,
+        date: DateTime(2026, 12, 27),
+        updatedAt: 1,
+      )),
+      throwsArgumentError,
+    );
+    expect(await store.unpaidDues(), isEmpty);
+  });
+
   test('batch import is atomic and safe to retry', () async {
     final records = [entry(), entry(id: 'entry-2', amount: 20000)];
     expect(await store.saveNewEntries(records), 2);
