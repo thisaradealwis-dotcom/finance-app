@@ -4,6 +4,7 @@ import 'package:finance_app/backup.dart';
 import 'package:finance_app/due.dart';
 import 'package:finance_app/entry.dart';
 import 'package:finance_app/store.dart';
+import 'package:finance_app/security/encrypted_attachment_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -130,7 +131,7 @@ void main() {
       ),
     );
     billDirectory = await Directory.systemTemp.createTemp('finance-bills-');
-    store = Store.testing(database, billDirectory);
+    store = Store.testing(database, billDirectory, dataKey: List<int>.filled(32, 7));
   });
 
   tearDown(() async {
@@ -191,6 +192,17 @@ void main() {
     expect((await store.pendingSmsMessages()).length, 1);
     await store.completePendingSms(['pending-1', 'pending-1']);
     expect(await store.pendingSmsMessages(), isEmpty);
+  });
+
+  test('bill attachments are encrypted at rest and decrypt on read', () async {
+    final source = File('${billDirectory.path}/source.jpg');
+    final clear = List<int>.generate(256, (i) => i % 251);
+    await source.writeAsBytes(clear, flush: true);
+    final name = await store.keepBill(source.path);
+    final stored = await store.billFile(name).readAsBytes();
+    expect(stored, isNot(equals(clear)));
+    expect(await store.readBill(name), equals(clear));
+    expect(await EncryptedAttachmentStore.isEncryptedFile(store.billFile(name)), isTrue);
   });
 
   test('batch import is atomic and safe to retry', () async {
