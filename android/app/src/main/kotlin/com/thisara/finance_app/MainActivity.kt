@@ -7,11 +7,18 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.CalendarContract
 import android.provider.Telephony
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import io.flutter.embedding.android.FlutterActivity
+import java.util.concurrent.TimeUnit
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
@@ -40,6 +47,12 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        val weeklyWork = PeriodicWorkRequestBuilder<WeeklySmsWorker>(7, TimeUnit.DAYS)
+            .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build())
+            .build()
+        WorkManager.getInstance(applicationContext).enqueueUniquePeriodicWork(
+            "finance-weekly-sms-scan", ExistingPeriodicWorkPolicy.KEEP, weeklyWork,
+        )
         // Opens the calendar's own "new event" screen, so no permission is needed.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/calendar")
             .setMethodCallHandler { call, result ->
@@ -62,7 +75,15 @@ class MainActivity : FlutterActivity() {
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/sms")
             .setMethodCallHandler { call, result ->
-                if (call.method != "read") {
+                if (call.method == "runBackgroundNow") {
+                    val immediateWork = OneTimeWorkRequestBuilder<WeeklySmsWorker>().build()
+                    WorkManager.getInstance(applicationContext).enqueueUniqueWork(
+                        "finance-weekly-sms-manual-test",
+                        ExistingWorkPolicy.REPLACE,
+                        immediateWork,
+                    )
+                    result.success(null)
+                } else if (call.method != "read") {
                     result.notImplemented()
                 } else if (waiting != null) {
                     result.error("busy", "Already reading", null)

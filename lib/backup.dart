@@ -7,11 +7,14 @@ import 'matching.dart';
 /// All records and bills as text, to move them to a new install or phone.
 /// Bill photos are not included.
 class Backup {
-  Backup(this.entries, this.dues, [this.links = const []]);
+  Backup(this.entries, this.dues, [this.links = const [], this.accounts = const []]);
 
   final List<Entry> entries;
   final List<Due> dues;
   final List<Link> links;
+
+  /// Cards, loans and leases, as stored.
+  final List<Map<String, Object?>> accounts;
 
   String encode() => jsonEncode({
         'app': 'finance_app',
@@ -19,6 +22,7 @@ class Backup {
         'entries': [for (final e in entries) e.toMap()],
         'dues': [for (final d in dues) d.toMap()],
         'links': [for (final l in links) l.toMap()],
+        'accounts': accounts,
       });
 
   /// Throws [FormatException] unless every row is usable and uniquely keyed.
@@ -114,7 +118,13 @@ class Backup {
         }
         links.add(l);
       }
-      return Backup(entries, dues, links);
+      final accounts = <Map<String, Object?>>[];
+      for (final row in (data['accounts'] ?? const []) as List) {
+        final map = Map<String, Object?>.from(row as Map);
+        if (map['id'] is! String || !validInt(map['updated_at'])) throw bad;
+        accounts.add(map);
+      }
+      return Backup(entries, dues, links, accounts);
     } on TypeError {
       throw bad;
     } on FormatException {

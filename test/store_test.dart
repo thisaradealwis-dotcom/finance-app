@@ -5,6 +5,7 @@ import 'package:finance_app/due.dart';
 import 'package:finance_app/entry.dart';
 import 'package:finance_app/store.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -20,7 +21,7 @@ void main() {
     database = await databaseFactoryFfi.openDatabase(
       inMemoryDatabasePath,
       options: OpenDatabaseOptions(
-        version: 4,
+        version: 9,
         onCreate: (db, _) async {
           await db.execute('''
             CREATE TABLE entries (
@@ -34,6 +35,83 @@ void main() {
               bill_file TEXT NOT NULL DEFAULT '',
               updated_at INTEGER NOT NULL,
               deleted INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1))
+            )
+          ''');
+          await db.execute('''
+            CREATE TABLE sms_sources (
+              sender_key TEXT PRIMARY KEY,
+              display_name TEXT NOT NULL,
+              status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'paused', 'blocked')),
+              updated_at INTEGER NOT NULL
+            )
+          ''');
+          await db.execute('''
+            CREATE TABLE sms_source_rules (
+              sender_key TEXT NOT NULL,
+              message_kind TEXT NOT NULL,
+              action TEXT NOT NULL CHECK (action IN ('allow', 'review', 'ignore')),
+              updated_at INTEGER NOT NULL,
+              PRIMARY KEY (sender_key, message_kind)
+            )
+          ''');
+          await db.execute('''
+            CREATE TABLE sms_templates (
+              sender_key TEXT NOT NULL,
+              fingerprint TEXT NOT NULL,
+              message_kind TEXT NOT NULL,
+              approved INTEGER NOT NULL CHECK (approved IN (0, 1)),
+              sample_masked TEXT NOT NULL,
+              updated_at INTEGER NOT NULL,
+              PRIMARY KEY (sender_key, fingerprint)
+            )
+          ''');
+          await db.execute('''
+            CREATE TABLE sms_audit (
+              id TEXT PRIMARY KEY,
+              sender_key TEXT NOT NULL,
+              fingerprint TEXT NOT NULL,
+              message_kind TEXT NOT NULL,
+              decision TEXT NOT NULL,
+              reason TEXT NOT NULL,
+              occurred_at INTEGER NOT NULL
+            )
+          ''');
+          await db.execute('''
+            CREATE TABLE sms_offers (
+              id TEXT PRIMARY KEY,
+              sender_key TEXT NOT NULL,
+              fingerprint TEXT NOT NULL,
+              received_at INTEGER NOT NULL,
+              masked_body TEXT NOT NULL,
+              dismissed INTEGER NOT NULL DEFAULT 0 CHECK (dismissed IN (0, 1))
+            )
+          ''');
+          await db.execute('''
+            CREATE TABLE sms_pending (
+              id TEXT PRIMARY KEY,
+              sender TEXT NOT NULL,
+              body TEXT NOT NULL,
+              received_at INTEGER NOT NULL,
+              processed INTEGER NOT NULL DEFAULT 0 CHECK (processed IN (0, 1))
+            )
+          ''');
+          await db.execute('''
+            CREATE TABLE financial_accounts (
+              id TEXT PRIMARY KEY,
+              account_type TEXT NOT NULL CHECK (account_type IN ('creditCard', 'loan', 'lease')),
+              name TEXT NOT NULL,
+              provider TEXT NOT NULL DEFAULT '',
+              original_amount_cents INTEGER NOT NULL CHECK (original_amount_cents > 0),
+              outstanding_cents INTEGER NOT NULL CHECK (outstanding_cents >= 0),
+              credit_limit_cents INTEGER,
+              monthly_payment_cents INTEGER,
+              interest_rate_bps INTEGER,
+              statement_day INTEGER,
+              due_day INTEGER,
+              start_date TEXT NOT NULL,
+              end_date TEXT,
+              active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+              updated_at INTEGER NOT NULL
             )
           ''');
           await db.execute('''
@@ -78,6 +156,43 @@ void main() {
         updatedAt: updatedAt,
         deleted: deleted,
       );
+
+  test('credit card, loan and lease accounts save and archive safely', () async {
+    final base = {
+      'id': 'cc-1', 'account_type': 'creditCard', 'name': 'Visa', 'provider': 'Test Bank',
+      'original_amount_cents': 200000, 'outstanding_cents': 250000,
+      'credit_limit_cents': 500000, 'monthly_payment_cents': null,
+      'interest_rate_bps': 3200, 'statement_day': 20, 'due_day': 10,
+      'start_date': '2026-01-01', 'end_date': null, 'active': 1, 'updated_at': 100,
+    };
+    await store.saveFinancialAccount(base);
+    expect((await store.financialAccounts(type: 'creditCard')).single['outstanding_cents'], 250000);
+    await store.archiveFinancialAccount('cc-1');
+    expect(await store.financialAccounts(), isEmpty);
+    expect((await store.financialAccounts(includeInactive: true)).single['active'], 0);
+    expect(() => store.saveFinancialAccount({...base, 'id': 'bad', 'credit_limit_cents': 100000}), throwsArgumentError);
+  });
+
+  test('background SMS queue is persistent, deduplicated and dismissible', () async {
+    await database.insert('sms_pending', {
+      'id': 'pending-1',
+      'sender': 'BANK',
+      'body': 'Card purchase LKR 1,250 at SHOP',
+      'received_at': 1000,
+      'processed': 0,
+    });
+    await database.insert('sms_pending', {
+      'id': 'pending-1',
+      'sender': 'BANK',
+      'body': 'Card purchase LKR 1,250 at SHOP',
+      'received_at': 1000,
+      'processed': 0,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+
+    expect((await store.pendingSmsMessages()).length, 1);
+    await store.completePendingSms(['pending-1', 'pending-1']);
+    expect(await store.pendingSmsMessages(), isEmpty);
+  });
 
   test('batch import is atomic and safe to retry', () async {
     final records = [entry(), entry(id: 'entry-2', amount: 20000)];
@@ -157,6 +272,92 @@ void main() {
     await store.saveDue(bill(40000, 2));
     await store.addDueIfNew(bill(100000, 3));
     expect((await store.unpaidDues()).single.amountCents, 40000);
+  });
+
+  test('SMS source approval is persistent and sender keys are normalised', () async {
+    await store.discoverSmsSources(['  Sampath Bank  ']);
+    expect(await store.smsSourceStatus('SAMPATH BANK'), 'pending');
+    await store.setSmsSourceStatus('Sampath Bank', 'approved');
+    expect(await store.smsSourceStatus('  sampath bank '), 'approved');
+    expect((await store.smsSources()).single['display_name'], 'Sampath Bank');
+  });
+
+  test('message type rules default to review and persist independently', () async {
+    await store.discoverSmsSources(['BANK']);
+    expect(await store.smsSourceRule('BANK', 'purchase'), 'allow');
+    expect(await store.smsSourceRule('BANK', 'security'), 'ignore');
+    await store.setSmsSourceRule('BANK', 'purchase', 'allow');
+    await store.setSmsSourceRule('BANK', 'billPayment', 'ignore');
+    expect(await store.smsSourceRule('BANK', 'purchase'), 'allow');
+    expect(await store.smsSourceRule('BANK', 'billPayment'), 'ignore');
+    expect(await store.smsSourceRule('BANK', 'incomingTransfer'), 'review');
+  });
+
+  test('security SMS cannot be authorised and promotions use separate handling', () async {
+    expect(() => store.setSmsSourceRule('BANK', 'security', 'allow'), throwsArgumentError);
+    expect(() => store.setSmsSourceRule('BANK', 'promotion', 'ignore'), throwsArgumentError);
+  });
+
+  test('removing an SMS source never deletes financial history', () async {
+    await store.save(entry());
+    await store.discoverSmsSources(['BANK']);
+    await store.removeSmsSource('BANK');
+    expect(await store.smsSources(), isEmpty);
+    expect((await store.all()).single.id, 'entry-1');
+  });
+
+
+  test('approved SMS templates persist by sender and fingerprint', () async {
+    await store.approveSmsTemplate(
+      sender: 'BANK',
+      fingerprint: 'fp-123',
+      kind: 'purchase',
+      maskedSample: 'Purchase [amount] at SHOP',
+    );
+    expect(await store.approvedSmsTemplateKind('bank', 'fp-123'), 'purchase');
+    expect(await store.approvedSmsTemplateKind('bank', 'other'), isNull);
+    expect(() => store.approveSmsTemplate(
+      sender: 'BANK', fingerprint: 'bad', kind: 'security', maskedSample: 'OTP',
+    ), throwsArgumentError);
+  });
+
+  test('SMS audit history stores decisions once without raw message content', () async {
+    final fields = {
+      'sender': 'BANK', 'fingerprint': 'fp-1', 'kind': 'unknown',
+      'decision': 'review', 'reason': 'Sender not approved',
+      'occurredAt': 123456,
+    };
+    await store.recordSmsDecision(
+      sender: fields['sender'] as String, fingerprint: fields['fingerprint'] as String,
+      kind: fields['kind'] as String, decision: fields['decision'] as String,
+      reason: fields['reason'] as String, occurredAt: fields['occurredAt'] as int,
+    );
+    await store.recordSmsDecision(
+      sender: fields['sender'] as String, fingerprint: fields['fingerprint'] as String,
+      kind: fields['kind'] as String, decision: fields['decision'] as String,
+      reason: fields['reason'] as String, occurredAt: fields['occurredAt'] as int,
+    );
+    final history = await store.smsAuditHistory();
+    expect(history, hasLength(1));
+    expect(history.single.containsKey('raw_body'), isFalse);
+    expect(history.single['decision'], 'review');
+  });
+
+  test('offers persist independently and can be dismissed', () async {
+    await store.saveSmsOffer(
+      sender: 'SHOP', fingerprint: 'offer-fp', receivedAt: 1000,
+      maskedBody: '20% off [link]',
+    );
+    await store.saveSmsOffer(
+      sender: 'SHOP', fingerprint: 'offer-fp', receivedAt: 1000,
+      maskedBody: '20% off [link]',
+    );
+    expect(await store.smsOffers(), hasLength(1));
+    final offer = (await store.smsOffers()).single;
+    await store.dismissSmsOffer(offer['id'] as String);
+    expect(await store.smsOffers(), isEmpty);
+    expect(await store.smsOffers(includeDismissed: true), hasLength(1));
+    expect((await store.all()), isEmpty);
   });
 
   test('backup snapshot includes deleted records for safe future sync', () async {
