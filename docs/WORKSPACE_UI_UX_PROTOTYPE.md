@@ -83,3 +83,77 @@ This first UI prototype does not implement workspace persistence, SQL schema
 migration, identity, cryptographic key exchange, Google OAuth, Drive APIs,
 background sync, conflict resolution or cloud backup. Those must be implemented
 and tested separately before enabling these controls.
+
+## Developer implementation board
+
+This board is the agreed delivery order. UI labels must reflect actual code status,
+not intended future capability.
+
+| Stage | Scope | Current status | Exit evidence |
+|---|---|---|---|
+| 0 | Existing local finance features and encrypted local database | Existing implementation; regression validation required | Full tests and offline device checks |
+| 1 | Workspace schema, workspace-scoped repositories, role enforcement | Next implementation stage | Migration tests and cross-workspace isolation tests |
+| 2 | Device identity, workspace keys, invitations and membership lifecycle | Not started | Two-device key exchange tests and threat review |
+| 3 | Append-only encrypted Drive sync and offline queue | Not started | Two-account OAuth tests and tamper/replay tests |
+| 4 | Conflict history, deterministic merge and member key rotation | Not started | Offline concurrent-edit and revocation tests |
+| 5 | Versioned encrypted Drive backup and restore | Local file backup exists; Drive automation not started | Fresh-install restore test and retention verification |
+| 6 | AI hand-off and optional BYOK | Not started | PII minimisation, consent and response validation tests |
+
+## Workspace access model
+
+Roles are scoped to a single workspace:
+- OWNER: full control, including member administration and workspace lifecycle.
+- ADMIN: manage members and workspace settings, but cannot transfer or delete the owner.
+- MEMBER: read and write permitted shared records.
+- READ_ONLY: view permitted shared records without mutation.
+
+Account visibility is an additional per-account restriction, not a replacement
+for the workspace role. A record must pass both workspace membership and
+account-visibility checks before it can be read or changed.
+
+## Required record metadata
+
+The target synchronised record envelope carries workspace_id, record_id (UUID
+v4), device_id, updated_at (UTC), lamport_clock, is_deleted and created_by.
+Existing tables do not yet uniformly satisfy this target. Migration must be
+incremental, preserve existing records, assign a private personal workspace
+without moving data into family space, and provide rollback/recovery tests.
+Do not claim full compliance until every synchronised table and repository
+query/write is workspace-scoped.
+
+## Storage and cryptography decisions
+
+- Personal backup may use a user's private Drive appDataFolder or a user-selected
+  folder. appDataFolder is not shared with other accounts.
+- Family sync requires a standard shared Drive folder and explicit access for
+  each invited Google account.
+- Drive stores encrypted immutable objects; it is not a transactional database
+  or a distributed lock manager.
+- Delta object names must be unique and collision-resistant. File content must
+  be authenticated and bind workspace, device, sequence/clock and key version.
+- LWW tie-breaking is deterministic, but losing financial edits must be kept
+  in conflict/audit history and surfaced for review.
+- Revocation and key rotation prevent a removed member from decrypting future
+  key-version data; they cannot erase data or keys already downloaded.
+- Hardware-backed private-key protection must be capability-checked; do not
+  assume every Android device supports the same secure hardware.
+
+## UI truthfulness requirements
+
+The workspace screen is a non-mutating prototype until its service layer exists.
+No button may claim to create a workspace, send an invitation, sync, back up,
+restore or revoke access before the operation returns verified success.
+Keep visible states for offline, pending, syncing, delayed, conflict, revoked,
+backup failure, restore preview and key-rotation pending.
+
+## Acceptance test gates
+
+Do not enable family sync or automatic Drive backup until:
+1. Offline create/edit/read works without crashes.
+2. Two-device concurrent edits converge without silent loss.
+3. A revoked member cannot decrypt newly rotated-key deltas.
+4. Drive objects reveal no readable financial values or merchant details.
+5. Restore succeeds on a clean installation after authentication and preview.
+6. Secret scanning and log tests find no API keys, recovery phrases or tokens.
+7. Google Drive OAuth and folder permissions are tested using two separate
+   real Google accounts.
