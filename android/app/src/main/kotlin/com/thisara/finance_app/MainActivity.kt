@@ -4,21 +4,42 @@ import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.provider.CalendarContract
 import android.provider.Telephony
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
+import com.tom_roush.pdfbox.text.PDFTextStripper
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 
-/** Reads the SMS inbox when the Dart side asks for it. */
+/** Reads SMS and statement files when the Dart side asks for it. */
 class MainActivity : FlutterActivity() {
     private val requestCode = 4101
     private var waiting: MethodChannel.Result? = null
     private var sinceMillis = 0L
     private var untilExclusiveMillis = Long.MAX_VALUE
+    private val pickCode = 4102
+    private var picking: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        PDFBoxResourceLoader.init(applicationContext)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/pdf")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "pick" -> pick(result)
+                    "text" -> text(call.argument<String>("password") ?: "", result)
+                    "forget" -> {
+                        picked().delete()
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         // Opens the calendar's own "new event" screen, so no permission is needed.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/calendar")
             .setMethodCallHandler { call, result ->
@@ -58,6 +79,65 @@ class MainActivity : FlutterActivity() {
                     }
                 }
             }
+    }
+
+    /** A private copy of the chosen statement, removed after it is read. */
+    private fun picked() = File(cacheDir, "statement.pdf")
+
+    /** Android's own file chooser, so no storage permission is needed. */
+    private fun pick(result: MethodChannel.Result) {
+        if (picking != null) {
+            result.error("busy", "Already choosing a file", null)
+            return
+        }
+        picking = result
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("application/pdf")
+        try {
+            startActivityForResult(intent, pickCode)
+        } catch (e: ActivityNotFoundException) {
+            picking = null
+            result.error("failed", "No file chooser on this phone", null)
+        }
+    }
+
+    override fun onActivityResult(code: Int, resultCode: Int, data: Intent?) {
+        if (code != pickCode) {
+            super.onActivityResult(code, resultCode, data)
+            return
+        }
+        val result = picking ?: return
+        picking = null
+        val uri: Uri? = data?.data
+        if (resultCode != RESULT_OK || uri == null) {
+            result.success(false)
+            return
+        }
+        try {
+            val source = contentResolver.openInputStream(uri)
+                ?: throw IllegalStateException("The file could not be opened")
+            source.use { input -> picked().outputStream().use { input.copyTo(it) } }
+            result.success(true)
+        } catch (e: Exception) {
+            result.error("failed", e.message, null)
+        }
+    }
+
+    /** Reading a PDF is slow, so it runs away from the screen's thread. */
+    private fun text(password: String, result: MethodChannel.Result) {
+        Thread {
+            try {
+                val text = PDDocument.load(picked(), password).use { document ->
+                    PDFTextStripper().apply { sortByPosition = true }.getText(document)
+                }
+                runOnUiThread { result.success(text) }
+            } catch (e: InvalidPasswordException) {
+                runOnUiThread { result.error("password", "Password needed", null) }
+            } catch (e: Throwable) {
+                runOnUiThread { result.error("failed", e.message, null) }
+            }
+        }.start()
     }
 
     override fun onRequestPermissionsResult(

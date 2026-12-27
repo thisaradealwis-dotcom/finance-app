@@ -8,6 +8,7 @@ import '../store.dart';
 import 'dues_screen.dart';
 import 'entry_form.dart';
 import 'sms_screen.dart';
+import 'statement_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.store});
@@ -66,6 +67,13 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _openSms() async {
     await Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => SmsScreen(store: widget.store),
+    ));
+    if (mounted) await _load();
+  }
+
+  Future<void> _openStatements() async {
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => StatementScreen(store: widget.store),
     ));
     if (mounted) await _load();
   }
@@ -155,6 +163,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         actions: [
           IconButton(tooltip: 'Bills and due dates', icon: const Icon(Icons.event_note_rounded), onPressed: _openDues),
+          IconButton(tooltip: 'Bank statements', icon: const Icon(Icons.upload_file_outlined), onPressed: _openStatements),
           IconButton(tooltip: 'Import from SMS', icon: const Icon(Icons.sms_outlined), onPressed: _openSms),
           PopupMenuButton<String>(
             tooltip: 'Backup and export',

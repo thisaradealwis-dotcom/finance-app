@@ -74,6 +74,7 @@ const expenseCategories = [
   'Shopping',
   'Entertainment',
   'Loan or lease payment',
+  'Bank charges and interest',
   'Other',
 ];
 
@@ -82,6 +83,7 @@ const incomeCategories = [
   'Bonus or commission',
   'Business',
   'Interest',
+  'Refund or cashback',
   'Other income',
 ];
 

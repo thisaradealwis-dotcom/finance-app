@@ -7,6 +7,7 @@ import 'package:sqflite/sqflite.dart';
 import 'backup.dart';
 import 'due.dart';
 import 'entry.dart';
+import 'matching.dart';
 
 /// Local-first SQLite store. Every write that affects multiple records is
 /// committed in a single SQLite transaction.
@@ -23,7 +24,7 @@ class Store {
   static Future<Store> open() async {
     final db = await openDatabase(
       p.join(await getDatabasesPath(), 'finance.db'),
-      version: 3,
+      version: 4,
       onCreate: (db, _) async {
         await db.execute('''
           CREATE TABLE entries (
@@ -40,10 +41,15 @@ class Store {
           )
         ''');
         await _addDuesAndIndex(db);
+        await addLinks(db);
       },
       // Version 2 existed in two builds, only one of which created dues.
       // IF NOT EXISTS makes this migration safe for both layouts.
-      onUpgrade: (db, _, __) => _addDuesAndIndex(db),
+      // Only adds what is missing. Existing records are never touched.
+      onUpgrade: (db, _, __) async {
+        await _addDuesAndIndex(db);
+        await addLinks(db);
+      },
     );
     try {
       final docs = await getApplicationDocumentsDirectory();
@@ -73,6 +79,65 @@ class Store {
       'CREATE INDEX IF NOT EXISTS idx_entries_month '
       'ON entries(deleted, date, updated_at)',
     );
+  }
+
+  /// Statement lines already handled.
+  static Future<void> addLinks(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS links (
+        id TEXT PRIMARY KEY,
+        account TEXT NOT NULL,
+        date TEXT NOT NULL,
+        description TEXT NOT NULL,
+        amount_cents INTEGER NOT NULL,
+        money_in INTEGER NOT NULL,
+        ref TEXT NOT NULL,
+        status TEXT NOT NULL,
+        entry_id TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      )
+    ''');
+  }
+
+  /// All statement lines, newest first.
+  Future<List<Link>> links() async {
+    final rows = await _db.query('links', orderBy: 'date DESC, id');
+    return rows.map((row) => Link.fromMap(Map<String, Object?>.from(row))).toList();
+  }
+
+  /// Saves one statement import: all of it, or nothing.
+  Future<void> applyImport(ImportPlan plan) async {
+    for (final entry in plan.records) {
+      _validateEntry(entry);
+    }
+    await _db.transaction((txn) async {
+      for (final entry in plan.records) {
+        await txn.insert('entries', entry.toMap(),
+            conflictAlgorithm: ConflictAlgorithm.ignore);
+      }
+      for (final link in plan.links) {
+        await txn.insert('links', link.toMap(),
+            conflictAlgorithm: ConflictAlgorithm.ignore);
+      }
+      for (final link in plan.updates) {
+        await txn.insert('links', link.toMap(),
+            conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+    });
+  }
+
+  /// Stores the user's answer for a line, with the new record if there is one.
+  Future<void> saveLink(Link link, {Entry? add}) async {
+    if (add != null) await save(add);
+    await _db.insert('links', link.toMap(),
+        conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  /// Takes back what was decided for a line. A record the import made is
+  /// removed; a record the user made is kept.
+  Future<void> undoLink(Link link) async {
+    if (link.entryId == link.id) await delete(link.id);
+    await saveLink(link.change('ask'));
   }
 
   void _validateEntry(Entry entry) {
@@ -158,9 +223,11 @@ class Store {
   Future<Backup> backup() => _db.transaction((txn) async {
         final entries = await txn.query('entries');
         final dues = await txn.query('dues');
+        final links = await txn.query('links');
         return Backup(
           entries.map((row) => Entry.fromMap(Map<String, Object?>.from(row))).toList(),
           dues.map((row) => Due.fromMap(Map<String, Object?>.from(row))).toList(),
+          links.map((row) => Link.fromMap(Map<String, Object?>.from(row))).toList(),
         );
       });
 
@@ -211,6 +278,9 @@ class Store {
       }
       for (final due in backup.dues) {
         await merge('dues', due.toMap());
+      }
+      for (final link in backup.links) {
+        await merge('links', link.toMap());
       }
       return changed;
     });

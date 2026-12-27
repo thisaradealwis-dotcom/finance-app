@@ -2,20 +2,23 @@ import 'dart:convert';
 
 import 'due.dart';
 import 'entry.dart';
+import 'matching.dart';
 
 /// All records and bills as text, to move them to a new install or phone.
 /// Bill photos are not included.
 class Backup {
-  Backup(this.entries, this.dues);
+  Backup(this.entries, this.dues, [this.links = const []]);
 
   final List<Entry> entries;
   final List<Due> dues;
+  final List<Link> links;
 
   String encode() => jsonEncode({
         'app': 'finance_app',
         'format': 1,
         'entries': [for (final e in entries) e.toMap()],
         'dues': [for (final d in dues) d.toMap()],
+        'links': [for (final l in links) l.toMap()],
       });
 
   /// Throws [FormatException] unless every row is usable and uniquely keyed.
@@ -95,7 +98,23 @@ class Backup {
         }
         dues.add(d);
       }
-      return Backup(entries, dues);
+      // Older backups have no statement lines.
+      final links = <Link>[];
+      final linkIds = <String>{};
+      for (final row in (data['links'] ?? const []) as List) {
+        final map = Map<String, Object?>.from(row as Map);
+        if (!validFlag(map['money_in'])) throw bad;
+        final l = Link.fromMap(map);
+        if (l.id.isEmpty ||
+            !linkIds.add(l.id) ||
+            l.cents <= 0 ||
+            !linkStates.contains(l.status) ||
+            !isValidEntryDate(l.date)) {
+          throw bad;
+        }
+        links.add(l);
+      }
+      return Backup(entries, dues, links);
     } on TypeError {
       throw bad;
     } on FormatException {

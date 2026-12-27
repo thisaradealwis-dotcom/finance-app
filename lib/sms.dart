@@ -142,9 +142,14 @@ bool looksRepeated(int cents, DateTime date, String shop, List<Entry> existing) 
 String guessCategory(String shop) {
   final s = shop.toLowerCase();
   bool has(String words) => RegExp(words).hasMatch(s);
-  if (has('keells|cargil|food|super|arpico|bakery|restaurant')) return 'Food';
-  if (has('fuel|filling|ceypetco|petrol|uber|pickme')) return 'Transport';
+  if (has('interest charge|overlimit|over limit|annual fee|late payment|charges|stamp duty|wtax')) {
+    return 'Bank charges and interest';
+  }
+  // Health first: a pharmacy can have "super" in its name.
   if (has('pharma|hospital|medic|health')) return 'Health';
+  if (has('keells|cargil|food|super|arpico|bakery|restaurant|pizz')) return 'Food';
+  if (has('fuel|filling|ceypetco|petrol|uber|pickme')) return 'Transport';
+  if (has('ceylon ele|national wa|electricity|water board')) return 'Utilities';
   if (has('mobitel|dialog|hutch|airtel|telecom')) return 'Phone and internet';
   return 'Other';
 }

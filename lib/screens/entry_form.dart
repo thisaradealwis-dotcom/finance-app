@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../entry.dart';
+import '../matching.dart';
 import '../store.dart';
 
 /// Adds a new record, or edits an existing one.
@@ -78,9 +79,37 @@ class _EntryFormState extends State<EntryForm> {
     if (picked != null && mounted) setState(() => _date = picked);
   }
 
+  /// Asks before adding a payment that a statement already brought in.
+  Future<bool> _confirmNotRepeated() async {
+    final cents = parseCents(_amount.text);
+    if (cents == null) return true;
+    final links = await widget.store.links();
+    if (!mounted) return false;
+    if (!fromStatement(links, cents, _date)) return true;
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Already recorded?'),
+        content: const Text('A statement already added a payment of this amount '
+            'near this date.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true), child: const Text('Add anyway')),
+        ],
+      ),
+    );
+    return yes == true;
+  }
+
   Future<void> _save() async {
     if (_saving || !_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
+    if (widget.entry == null && !_isIncome && !await _confirmNotRepeated()) {
+      if (mounted) setState(() => _saving = false);
+      return;
+    }
     String? newBill;
     final oldBill = widget.entry?.billFile ?? '';
     try {

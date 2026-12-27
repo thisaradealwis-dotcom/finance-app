@@ -38,6 +38,12 @@ jobs:
           grep -q android.permission.READ_SMS "$M" || sed -i 's|<application|<uses-permission android:name="android.permission.READ_SMS" />\n    <application|' "$M"
           grep -q android.permission.READ_SMS "$M"
 
+      - name: Add the PDF reader
+        run: |
+          G=android/app/build.gradle.kts
+          test -f "$G"
+          printf '\n%s\n' 'dependencies { implementation("com.tom-roush:pdfbox-android:2.0.27.0") }' >> "$G"
+
       - run: flutter pub get
 
       - run: flutter analyze --no-fatal-infos

@@ -20,7 +20,7 @@ void main() {
     database = await databaseFactoryFfi.openDatabase(
       inMemoryDatabasePath,
       options: OpenDatabaseOptions(
-        version: 3,
+        version: 4,
         onCreate: (db, _) async {
           await db.execute('''
             CREATE TABLE entries (
@@ -48,6 +48,7 @@ void main() {
               updated_at INTEGER NOT NULL
             )
           ''');
+          await Store.addLinks(db);
         },
       ),
     );

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../due.dart';
 import '../entry.dart';
+import '../matching.dart';
 import '../sms.dart';
 import '../store.dart';
 
@@ -22,6 +23,7 @@ class _SmsScreenState extends State<SmsScreen> {
   List<Sms> _unread = [];
   List<Payment> _payments = [];
   List<Entry> _existing = [];
+  List<Link> _links = [];
   String _status = 'Choose a period, then tap Read SMS.';
   bool _busy = false;
   int _sinceMillis = 0;
@@ -100,6 +102,7 @@ class _SmsScreenState extends State<SmsScreen> {
       );
       final known = await widget.store.allIds();
       final existing = await widget.store.all();
+      final links = await widget.store.links();
       final payments = <Payment>[];
       final dues = <String, Due>{};
       final unread = <Sms>[];
@@ -136,6 +139,7 @@ class _SmsScreenState extends State<SmsScreen> {
         _payments = payments;
         _unread = unread;
         _existing = existing;
+        _links = links;
         _status = '${payments.length} new payments to check. '
             'Bills found are under Bills & due dates.'
             '${(raw?.length ?? 0) >= 3000 ? ' Only the newest 3000 messages were read. Choose a shorter period for older ones.' : ''}';
@@ -155,7 +159,8 @@ class _SmsScreenState extends State<SmsScreen> {
   }
 
   bool _looksRepeated(Payment p) =>
-      looksRepeated(p.amountCents, p.sms.date, p.shop, _existing);
+      looksRepeated(p.amountCents, p.sms.date, p.shop, _existing) ||
+      fromStatement(_links, p.amountCents, p.sms.date);
 
   Future<void> _add(List<Payment> chosen) async {
     if (_busy) return;
