@@ -43,11 +43,14 @@ class Store {
       await _ensureSchema(db);
       final workspace = await WorkspaceContext.loadPersonal(db);
       final docs = await getApplicationDocumentsDirectory();
-      final billDir = Directory(p.join(docs.path, 'bills'));
+      final legacyBillDir = Directory(p.join(docs.path, 'bills'));
+      final billDir = Directory(p.join(legacyBillDir.path, workspace.workspaceId));
       await billDir.create(recursive: true);
       final staleStage = Directory(billDir.path + '.restore-tmp');
       if (await staleStage.exists()) await staleStage.delete(recursive: true);
-      await _encryptLegacyAttachments(db, billDir, dataKey);
+      await _migrateLegacyAttachments(
+        db, legacyBillDir, billDir, dataKey, workspace.workspaceId,
+      );
       await _removeOrphanedAttachments(db, billDir);
       return Store._(db, billDir, dataKey, workspace);
     } catch (_) {
@@ -191,67 +194,92 @@ class Store {
     }
   }
 
-  static Future<void> _encryptLegacyAttachments(
-    Database db, Directory directory, List<int> dataKey,
+  /// Moves legacy flat-folder attachments into the active workspace directory.
+  /// Version-1 files are authenticated with their legacy AAD and rewritten as
+  /// version-2 files whose AAD includes the workspace ID.
+  static Future<void> _migrateLegacyAttachments(
+    Database db,
+    Directory legacyDirectory,
+    Directory workspaceDirectory,
+    List<int> dataKey,
+    String workspaceId,
   ) async {
-    await directory.create(recursive: true);
-    final entries = await db.query('entries', columns: ['bill_file']);
-    final names = entries.map((row) => row['bill_file'] as String)
-        .where((name) => name.isNotEmpty).toSet();
-    await for (final entity in directory.list(followLinks: false)) {
-      if (entity is! File) continue;
-      final filename = p.basename(entity.path);
-      if (filename.endsWith('.plaintext-backup')) {
-        names.add(filename.substring(0, filename.length - '.plaintext-backup'.length));
-        continue;
-      }
-      if (filename.endsWith('.encrypted.tmp') || filename.endsWith('.tmp')) continue;
-      names.add(filename);
-    }
+    await legacyDirectory.create(recursive: true);
+    await workspaceDirectory.create(recursive: true);
+    final rows = await db.query('entries', columns: ['bill_file']);
+    final names = rows
+        .map((row) => row['bill_file'] as String)
+        .where((name) => name.isNotEmpty)
+        .toSet();
+
     for (final name in names) {
-      if (p.basename(name) != name || name.contains('..') ||
+      if (p.basename(name) != name ||
+          name.contains('..') ||
           !RegExp(r'^[A-Za-z0-9._-]{1,128}$').hasMatch(name)) {
         throw StateError('Unsafe bill-photo filename found in storage.');
       }
-      final file = File(p.join(directory.path, name));
-      final backup = File(file.path + '.plaintext-backup');
-      if (!await file.exists() && await backup.exists()) {
-        await backup.rename(file.path);
-      }
-      if (!await file.exists()) continue;
-      if (await EncryptedAttachmentStore.isEncryptedFile(file)) {
-        if (await backup.exists()) await backup.delete();
+      final legacy = File(p.join(legacyDirectory.path, name));
+      final legacyBackup = File('${legacy.path}.plaintext-backup');
+      final destination = File(p.join(workspaceDirectory.path, name));
+
+      if (await destination.exists()) {
+        // Authenticate an existing workspace file before discarding any legacy copy.
+        final clear = await EncryptedAttachmentStore().read(
+          source: destination,
+          dataKey: dataKey,
+          attachmentId: name,
+          workspaceId: workspaceId,
+        );
+        if (await legacy.exists()) await legacy.delete();
+        if (await legacyBackup.exists()) await legacyBackup.delete();
+        if (clear.isEmpty) {
+          // Empty files are valid; this branch deliberately performs no mutation.
+        }
         continue;
       }
-      final clearBytes = await file.readAsBytes();
-      final temporary = File(file.path + '.encrypted.tmp');
-      if (await temporary.exists()) await temporary.delete();
-      await EncryptedAttachmentStore().write(
-        destination: temporary, clearBytes: clearBytes,
-        dataKey: dataKey, attachmentId: name,
-      );
-      if (await backup.exists()) {
-        await temporary.delete();
-        throw StateError('A legacy bill-photo backup already exists.');
-      }
-      await file.rename(backup.path);
-      try {
-        await temporary.rename(file.path);
-        await backup.delete();
-      } catch (_) {
-        if (!await file.exists() && await backup.exists()) {
-          await backup.rename(file.path);
+
+      List<int>? clearBytes;
+      if (await legacy.exists()) {
+        if (await EncryptedAttachmentStore.isEncryptedFile(legacy)) {
+          clearBytes = await EncryptedAttachmentStore().read(
+            source: legacy,
+            dataKey: dataKey,
+            attachmentId: name,
+            workspaceId: workspaceId,
+          );
+        } else {
+          clearBytes = await legacy.readAsBytes();
         }
-        rethrow;
+      } else if (await legacyBackup.exists()) {
+        clearBytes = await legacyBackup.readAsBytes();
       }
+      if (clearBytes == null) {
+        throw StateError('A transaction references a missing bill photo.');
+      }
+
+      await EncryptedAttachmentStore().write(
+        destination: destination,
+        clearBytes: clearBytes,
+        dataKey: dataKey,
+        attachmentId: name,
+        workspaceId: workspaceId,
+      );
+      if (await legacy.exists()) await legacy.delete();
+      if (await legacyBackup.exists()) await legacyBackup.delete();
+    }
+
+    // The old flat directory is no longer an active attachment namespace.
+    await for (final entity in legacyDirectory.list(followLinks: false)) {
+      if (entity is File) await entity.delete();
     }
   }
 
   /// Removes unreferenced attachment files left by interrupted saves/restores.
   /// The database is authoritative: an attachment is retained only while an
-  /// entry row references its filename.
+  /// entry row in this workspace references its filename.
   static Future<void> _removeOrphanedAttachments(
-    Database db, Directory directory,
+    Database db,
+    Directory directory,
   ) async {
     final rows = await db.query('entries', columns: ['bill_file']);
     final referenced = rows
@@ -261,7 +289,6 @@ class Store {
     await for (final entity in directory.list(followLinks: false)) {
       if (entity is! File) continue;
       final name = p.basename(entity.path);
-      if (name.endsWith('.plaintext-backup')) continue;
       if (name.endsWith('.tmp') || !referenced.contains(name)) {
         await entity.delete();
       }
@@ -1373,7 +1400,7 @@ class Store {
     final key = _dataKey;
     if (key == null) throw StateError('Encrypted attachment key is unavailable.');
     final bytes = await _attachments.read(
-      source: billFile(name), dataKey: key, attachmentId: name,
+      source: billFile(name), dataKey: key, attachmentId: name,\n      workspaceId: workspace.workspaceId,
     );
     return Uint8List.fromList(bytes);
   }
