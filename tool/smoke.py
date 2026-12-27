@@ -32,13 +32,17 @@ def screen():
 
 
 def find(label):
-    """Centre of the first item whose text starts with [label]."""
+    """Centre of the item saying [label], or else the first starting with it."""
+    nodes = []
     for node in re.findall(r'<node [^>]*>', screen()):
         texts = re.findall(r'(?:text|content-desc)="([^"]*)"', node)
-        if any(t.startswith(label) for t in texts):
-            x1, y1, x2, y2 = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node).groups())
-            return (x1 + x2) // 2, (y1 + y2) // 2
-    return None
+        nodes.append((node, texts))
+    hits = [n for n, texts in nodes if label in texts] or [
+        n for n, texts in nodes if any(t.startswith(label) for t in texts)]
+    if not hits:
+        return None
+    x1, y1, x2, y2 = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', hits[0]).groups())
+    return (x1 + x2) // 2, (y1 + y2) // 2
 
 
 def see(label, step):
@@ -114,6 +118,9 @@ def backup_file():
     tap('finance-backup-', 'picking the backup')
     see('Restore this backup?', 'backup is readable')
     tap('Restore', 'restoring')
+    if find('Restore this backup?'):
+        fail('the restore question did not close')
+    see('MONTH OVERVIEW', 'back on Home after restoring')
 
 
 def app_lock():
