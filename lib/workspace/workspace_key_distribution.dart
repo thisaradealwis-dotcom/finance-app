@@ -167,6 +167,7 @@ class WorkspaceKeyDistribution {
       senderEncryptionPublicKey: sender.encryptionPublicKey,
       senderSigningPublicKey: sender.signingPublicKey,
       recipientEncryptionPublicKey: recipient.encryptionPublicKey,
+      recipientSigningPublicKey: recipient.signingPublicKey,
       workspaceKeyVersion: workspaceKeyVersion,
       nonce: base64Encode(box.nonce),
       ciphertext: base64Encode(box.cipherText),
@@ -221,7 +222,8 @@ class WorkspaceKeyDistribution {
     }
     _validateEnvelope(envelope);
     if (envelope.recipientDeviceId != recipient.deviceId ||
-        envelope.recipientEncryptionPublicKey != recipient.encryptionPublicKey) {
+        envelope.recipientEncryptionPublicKey != recipient.encryptionPublicKey ||
+        envelope.recipientSigningPublicKey != recipient.signingPublicKey) {
       throw StateError('Workspace-key envelope is addressed to another device.');
     }
     final signatureValid = await DeviceIdentityVault.verifySignature(
@@ -294,6 +296,7 @@ class WorkspaceKeyDistribution {
     required String senderEncryptionPublicKey,
     required String senderSigningPublicKey,
     required String recipientEncryptionPublicKey,
+    required String recipientSigningPublicKey,
     required int workspaceKeyVersion,
   }) =>
       utf8.encode(jsonEncode({
