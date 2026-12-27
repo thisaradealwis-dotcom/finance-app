@@ -211,6 +211,22 @@ class WorkspaceSchema {
         created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL,UNIQUE(workspace_id,member_id))
     ''');
     await db.execute('''
+      CREATE TABLE IF NOT EXISTS workspace_enrollment_invitations (
+        invitation_id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        created_by_device_id TEXT NOT NULL,
+        offer_digest TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        status TEXT NOT NULL CHECK(status IN ('pending','consumed','revoked','expired')),
+        accepted_by_device_id TEXT,
+        consumed_at INTEGER,
+        CHECK(expires_at > created_at),
+        CHECK((status = 'consumed' AND accepted_by_device_id IS NOT NULL AND consumed_at IS NOT NULL)
+          OR status != 'consumed')
+      )
+    ''');
+    await db.execute('''
       CREATE TABLE IF NOT EXISTS workspace_devices (
         device_id TEXT PRIMARY KEY,workspace_id TEXT NOT NULL,member_id TEXT NOT NULL,
         platform TEXT NOT NULL DEFAULT 'unknown',public_encryption_key TEXT NOT NULL DEFAULT '',
