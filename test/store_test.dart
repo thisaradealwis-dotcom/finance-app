@@ -740,7 +740,8 @@ void main() {
       where: 'id = ?', whereArgs: ['stable-record']);
 
     expect(after.single['record_id'], before.single['record_id']);
-    expect(after.single['device_id'], before.single['device_id']);
+    expect(before.single['device_id'], store.workspace.deviceId);
+    expect(after.single['device_id'], store.workspace.deviceId);
     expect(after.single['created_by'], before.single['created_by']);
     expect(after.single['lamport_clock'],
       (before.single['lamport_clock'] as int) + 1);
