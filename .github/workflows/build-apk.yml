@@ -39,7 +39,7 @@ jobs:
           test -f "$GRADLE"
           sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 23/' "$GRADLE"
           mkdir -p android/app
-          printf '%s\n' '-keep class net.sqlcipher.** { *; }' > android/app/proguard-rules.pro
+          printf '%s\n' '-keep class net.zetetic.** { *; }' > android/app/proguard-rules.pro
           grep -q 'minSdk = 23' "$GRADLE"
           # Flutter generates this Gradle file during the workflow. Inject WorkManager
           # with Python so quoting/escaping cannot silently skip the dependency.
