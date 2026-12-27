@@ -279,12 +279,12 @@ void main() {
   });
 
   test('transaction validation rejects oversized and malformed text', () async {
-    expect(
-      () => store.save(entry(amount: 1000000000001)),
+    await expectLater(
+      store.save(entry(amount: 1000000000001)),
       throwsArgumentError,
     );
-    expect(
-      () => store.save(Entry(
+    await expectLater(
+      store.save(Entry(
         id: 'entry-note-too-long',
         isIncome: false,
         amountCents: 100,
