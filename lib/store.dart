@@ -13,6 +13,7 @@ import 'backup.dart';
 import 'due.dart';
 import 'entry.dart';
 import 'security/encrypted_attachment_store.dart';
+import 'workspace/workspace_schema.dart';
 
 /// Local-first SQLite store. Every write that affects multiple records is
 /// committed in a single SQLite transaction.
@@ -73,7 +74,8 @@ class Store {
     await _addFinancialAccounts(db);
     await _addCommitmentTables(db);
     await _addMonthlyBudgets(db);
-    await db.execute('PRAGMA user_version = 10');
+    await WorkspaceSchema.ensure(db);
+    await db.execute('PRAGMA user_version = 11');
   }
 
   static Future<void> _verifyEncryptedDatabase(Database db) async {
@@ -101,7 +103,7 @@ class Store {
       await _migratePlaintextDatabase(source, target, backup, password);
     }
     final db = await cipher.openDatabase(
-      path, password: password, version: 10,
+      path, password: password, version: 11,
       onCreate: (database, _) => _ensureSchema(database),
       onUpgrade: (database, _, __) => _ensureSchema(database),
     );

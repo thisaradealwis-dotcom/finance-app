@@ -1,261 +1,157 @@
 import 'package:flutter/material.dart';
 
-/// UI/UX prototype for the planned local-first personal and family workspace
-/// model. This screen is intentionally presentation-only: it does not create
-/// workspaces, invite members, upload data, or synchronise financial records.
+/// Personal workspace metadata exists locally. Family operations stay locked
+/// until every repository enforces workspace and role boundaries.
 class WorkspaceCenterScreen extends StatefulWidget {
   const WorkspaceCenterScreen({super.key});
-
   @override
   State<WorkspaceCenterScreen> createState() => _WorkspaceCenterScreenState();
 }
 
 class _WorkspaceCenterScreenState extends State<WorkspaceCenterScreen> {
   int _selectedTab = 0;
-
   static const _ink = Color(0xFF172B4D);
   static const _muted = Color(0xFF758398);
   static const _teal = Color(0xFF087F8C);
   static const _line = Color(0xFFE7EDF2);
 
   void _showPlanned(String feature) {
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(feature),
-        content: const Text(
-          'This is a UI preview only. The secure workspace, invitation, '
-          'Google Drive and synchronisation services are not connected yet. '
-          'No data will be shared or uploaded from this screen.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Understood'),
-          ),
-        ],
+    showDialog<void>(context: context, builder: (context) => AlertDialog(
+      title: Text(feature),
+      content: const Text(
+        'The local personal-workspace schema is in place. Family access is '
+        'locked because repository isolation, device key exchange and encrypted '
+        'synchronisation are not complete. No data will be shared or uploaded.',
       ),
-    );
+      actions: [TextButton(onPressed: () => Navigator.pop(context),
+        child: const Text('Understood'))],
+    ));
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Workspace & sharing'),
-            Text(
-              'PERSONAL DATA CONTROL',
-              style: TextStyle(
-                fontSize: 9,
-                letterSpacing: 1.2,
-                color: _muted,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ],
-        ),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-        children: [
-          _PrototypeNotice(),
-          const SizedBox(height: 16),
-          _SectionHeading(
-            title: 'Your workspaces',
-            subtitle: 'Keep personal records separate from shared family finances.',
-          ),
-          const SizedBox(height: 10),
-          _WorkspaceCard(
-            icon: Icons.person_rounded,
-            title: 'Personal workspace',
-            description: 'Private financial records on this phone.',
-            status: 'CURRENT',
-            active: true,
-            onTap: () => setState(() => _selectedTab = 0),
-          ),
-          const SizedBox(height: 10),
-          _WorkspaceCard(
-            icon: Icons.people_alt_rounded,
-            title: 'Family workspace',
-            description: 'A separate space for records you choose to share.',
-            status: 'PLANNED',
-            active: false,
-            onTap: () => _showPlanned('Family workspace'),
-          ),
-          const SizedBox(height: 22),
-          SegmentedButton<int>(
-            segments: const [
-              ButtonSegment(value: 0, label: Text('Overview'), icon: Icon(Icons.dashboard_outlined)),
-              ButtonSegment(value: 1, label: Text('Members'), icon: Icon(Icons.group_outlined)),
-              ButtonSegment(value: 2, label: Text('Devices'), icon: Icon(Icons.devices_outlined)),
-            ],
-            selected: {_selectedTab},
-            onSelectionChanged: (value) => setState(() => _selectedTab = value.first),
-          ),
-          const SizedBox(height: 16),
-          if (_selectedTab == 0) _overview(context),
-          if (_selectedTab == 1) _members(context),
-          if (_selectedTab == 2) _devices(context),
-          const SizedBox(height: 20),
-          _SectionHeading(
-            title: 'Implementation status',
-            subtitle: 'Visible development stages for contributors and testers.',
-          ),
-          const SizedBox(height: 10),
-          const _RoadmapItem(
-            number: '01',
-            title: 'Workspace data model',
-            detail: 'Personal and family workspace boundaries.',
-            state: 'DESIGN',
-          ),
-          const _RoadmapItem(
-            number: '02',
-            title: 'Membership and permissions',
-            detail: 'Invitations, roles, device identity and revocation.',
-            state: 'PLANNED',
-          ),
-          const _RoadmapItem(
-            number: '03',
-            title: 'Encrypted synchronisation',
-            detail: 'Offline queue, change history and conflict review.',
-            state: 'PLANNED',
-          ),
-          const _RoadmapItem(
-            number: '04',
-            title: 'Encrypted Drive backup',
-            detail: 'Automatic backup generations and restore.',
-            state: 'PLANNED',
-          ),
-          const SizedBox(height: 14),
-          const Text(
-            'Prototype only. Existing personal finance functions continue to use the current local database. '
-            'Family sharing, cloud sync and automatic Google Drive backup are not available yet.',
-            style: TextStyle(color: _muted, fontSize: 11, height: 1.45),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Workspace & sharing'),
+        Text('PERSONAL DATA CONTROL', style: TextStyle(
+          fontSize: 9, letterSpacing: 1.2, color: _muted,
+          fontWeight: FontWeight.w800)),
+      ],
+    )),
+    body: ListView(padding: const EdgeInsets.fromLTRB(16,8,16,28), children: [
+      _PrototypeNotice(),
+      const SizedBox(height:16),
+      _SectionHeading(title:'Your workspaces',
+        subtitle:'Keep personal records separate from shared family finances.'),
+      const SizedBox(height:10),
+      _WorkspaceCard(icon:Icons.person_rounded,title:'Personal workspace',
+        description:"Private records stored in this phone's encrypted database.",
+        status:'LOCAL',active:true,onTap:()=>setState(()=>_selectedTab=0)),
+      const SizedBox(height:10),
+      _WorkspaceCard(icon:Icons.people_alt_rounded,title:'Family workspace',
+        description:'Locked until every query and write enforces workspace permissions.',
+        status:'LOCKED',active:false,
+        onTap:()=>_showPlanned('Family workspace is locked')),
+      const SizedBox(height:22),
+      SegmentedButton<int>(segments:const [
+        ButtonSegment(value:0,label:Text('Overview'),icon:Icon(Icons.dashboard_outlined)),
+        ButtonSegment(value:1,label:Text('Members'),icon:Icon(Icons.group_outlined)),
+        ButtonSegment(value:2,label:Text('Devices'),icon:Icon(Icons.devices_outlined)),
+      ],selected:{_selectedTab},
+        onSelectionChanged:(value)=>setState(()=>_selectedTab=value.first)),
+      const SizedBox(height:16),
+      if(_selectedTab==0)_overview(context),
+      if(_selectedTab==1)_members(context),
+      if(_selectedTab==2)_devices(context),
+      const SizedBox(height:20),
+      _SectionHeading(title:'Implementation status',
+        subtitle:'Visible development stages and release gates.'),
+      const SizedBox(height:10),
+      const _RoadmapItem(number:'01',title:'Workspace metadata schema',
+        detail:'Personal workspace and legacy-record migration.',
+        state:'IMPLEMENTED'),
+      const _RoadmapItem(number:'02',title:'Repository isolation and permissions',
+        detail:'Scope every query, write, join, worker and attachment.',
+        state:'IN PROGRESS'),
+      const _RoadmapItem(number:'03',title:'Device identity and invitations',
+        detail:'Protected keys, member verification and revocation.',
+        state:'LOCKED'),
+      const _RoadmapItem(number:'04',title:'Encrypted sync and Drive backup',
+        detail:'Immutable deltas, conflict review and recovery.',
+        state:'LOCKED'),
+      const SizedBox(height:14),
+      const Text('Family sharing and cloud operations are unavailable until '
+        'workspace isolation is tested.',
+        style:TextStyle(color:_muted,fontSize:11,height:1.45)),
+    ]),
+  );
 
-  Widget _overview(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      const _StatusPanel(
-        icon: Icons.phone_android_rounded,
-        title: 'This phone is the primary data store',
-        description: 'Your finance app continues to work locally, including when there is no internet connection.',
-        label: 'LOCAL',
-        color: Color(0xFF16845B),
-      ),
-      const SizedBox(height: 10),
-      _StatusPanel(
-        icon: Icons.sync_rounded,
-        title: 'Family synchronisation',
-        description: 'Encrypted change sharing between approved family devices is not connected yet.',
-        label: 'NOT CONNECTED',
-        color: Color(0xFF9A6A16),
-        actionLabel: 'View planned flow',
-        onAction: () => _showPlanned('Encrypted family synchronisation'),
-      ),
-      const SizedBox(height: 10),
-      _StatusPanel(
-        icon: Icons.cloud_done_outlined,
-        title: 'Google Drive backup',
-        description: 'Encrypted manual backup and restore are available locally. Automatic Drive upload is a future stage.',
-        label: 'MANUAL ONLY',
-        color: Color(0xFF9A6A16),
-        actionLabel: 'View backup plan',
-        onAction: () => _showPlanned('Automatic Google Drive backup'),
-      ),
-      const SizedBox(height: 10),
+  Widget _overview(BuildContext context)=>Column(
+    crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      const _StatusPanel(icon:Icons.phone_android_rounded,
+        title:'Private personal workspace',
+        description:'Existing local records are assigned to a personal workspace in the encrypted database. Offline entry and viewing remain local.',
+        label:'LOCAL',color:Color(0xFF16845B)),
+      const SizedBox(height:10),
+      _StatusPanel(icon:Icons.sync_rounded,title:'Family synchronisation',
+        description:'Locked until all repository operations enforce workspace and role boundaries.',
+        label:'LOCKED',color:Color(0xFF9A6A16),
+        actionLabel:'Why is this locked?',
+        onAction:()=>_showPlanned('Family synchronisation is locked')),
+      const SizedBox(height:10),
+      _StatusPanel(icon:Icons.cloud_done_outlined,title:'Google Drive backup',
+        description:'Local encrypted file backup remains separate. Automatic Drive upload is not implemented.',
+        label:'MANUAL ONLY',color:Color(0xFF9A6A16),
+        actionLabel:'View backup plan',
+        onAction:()=>_showPlanned('Automatic Google Drive backup')),
+      const SizedBox(height:10),
       const _PermissionPreview(),
-    ],
-  );
+    ]);
 
-  Widget _members(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      _SectionHeading(
-        title: 'Family members',
-        subtitle: 'Only invited members should receive access to the family workspace.',
-      ),
-      const SizedBox(height: 10),
-      const _MemberTile(
-        initials: 'YO',
-        name: 'You',
-        detail: 'Workspace owner · This device',
-        role: 'OWNER',
-      ),
-      const SizedBox(height: 8),
-      Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: _line),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Icon(Icons.person_add_alt_1_rounded, color: _teal, size: 28),
-            const SizedBox(height: 8),
-            const Text('Invite a family member', style: TextStyle(fontWeight: FontWeight.w800, color: _ink)),
-            const SizedBox(height: 5),
-            const Text(
-              'The planned flow verifies the person and their device, then grants access only to the selected workspace.',
-              style: TextStyle(color: _muted, fontSize: 12, height: 1.4),
-            ),
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: () => _showPlanned('Invite family member'),
-              icon: const Icon(Icons.qr_code_2_rounded),
-              label: const Text('Preview invitation'),
-            ),
-          ],
-        ),
-      ),
-      const SizedBox(height: 14),
+  Widget _members(BuildContext context)=>Column(
+    crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      _SectionHeading(title:'Family members',
+        subtitle:'Role presets are defined; live membership management is disabled.'),
+      const SizedBox(height:10),
+      const _MemberTile(initials:'YO',name:'You',
+        detail:'Local personal workspace owner',role:'OWNER'),
+      const SizedBox(height:8),
+      Container(padding:const EdgeInsets.all(16),
+        decoration:BoxDecoration(color:Colors.white,
+          borderRadius:BorderRadius.circular(18),border:Border.all(color:_line)),
+        child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          const Icon(Icons.lock_outline_rounded,color:_teal,size:28),
+          const SizedBox(height:8),
+          const Text('Family invitations',style:TextStyle(
+            fontWeight:FontWeight.w800,color:_ink)),
+          const SizedBox(height:5),
+          const Text('Invitations remain disabled until device keys, identity verification and workspace-scoped permissions are implemented.',
+            style:TextStyle(color:_muted,fontSize:12,height:1.4)),
+          const SizedBox(height:12),
+          OutlinedButton.icon(
+            onPressed:()=>_showPlanned('Invitations are not enabled'),
+            icon:const Icon(Icons.lock_outline_rounded),
+            label:const Text('Invitation flow locked')),
+        ])),
+      const SizedBox(height:14),
       const _PermissionPreview(),
-    ],
-  );
+    ]);
 
-  Widget _devices(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      const _SectionHeading(
-        title: 'Authorised devices',
-        subtitle: 'Each device will have its own identity and protected encryption keys.',
-      ),
-      const SizedBox(height: 10),
-      const _MemberTile(
-        initials: 'PH',
-        name: 'This phone',
-        detail: 'Current device · Local database',
-        role: 'CURRENT',
-      ),
-      const SizedBox(height: 8),
-      _MemberTile(
-        initials: '＋',
-        name: 'Add another device',
-        detail: 'Link a second phone after secure device verification is implemented.',
-        role: 'PLANNED',
-        onTap: () => _showPlanned('Add another device'),
-      ),
-      const SizedBox(height: 12),
-      _StatusPanel(
-        icon: Icons.key_rounded,
-        title: 'Device key protection',
-        description: 'Device-specific private keys and family workspace key exchange are not implemented in this prototype.',
-        label: 'DESIGN REQUIRED',
-        color: Color(0xFF9A6A16),
-        actionLabel: 'View security approach',
-        onAction: () => _showPlanned('Device identity and key exchange'),
-      ),
-    ],
-  );
+  Widget _devices(BuildContext context)=>Column(
+    crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      const _SectionHeading(title:'Registered local device',
+        subtitle:'Device identity metadata is present; cryptographic key protection is not assessed.'),
+      const SizedBox(height:10),
+      const _MemberTile(initials:'PH',name:'This phone',
+        detail:'Local device record · Key protection not assessed',role:'CURRENT'),
+      const SizedBox(height:8),
+      _StatusPanel(icon:Icons.key_rounded,title:'Device key protection',
+        description:'No X25519 keypair is generated or stored by this stage.',
+        label:'NOT IMPLEMENTED',color:Color(0xFF9A6A16),
+        actionLabel:'View security approach',
+        onAction:()=>_showPlanned('Device identity and key exchange')),
+    ]);
 }
 
 class _PrototypeNotice extends StatelessWidget {
