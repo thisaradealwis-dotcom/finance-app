@@ -179,11 +179,22 @@ class Store {
   ) async {
     await directory.create(recursive: true);
     final entries = await db.query('entries', columns: ['bill_file']);
-    final referenced = entries.map((row) => row['bill_file'] as String)
+    final names = entries.map((row) => row['bill_file'] as String)
         .where((name) => name.isNotEmpty).toSet();
-    for (final name in referenced) {
+    await for (final entity in directory.list(followLinks: false)) {
+      if (entity is! File) continue;
+      final filename = p.basename(entity.path);
+      if (filename.endsWith('.plaintext-backup') ||
+          filename.endsWith('.encrypted.tmp') ||
+          filename.endsWith('.tmp')) continue;
+      names.add(filename);
+    }
+    for (final name in names) {
       if (p.basename(name) != name || name.contains('..') ||
-          !RegExp(r'^[A-Za-z0-9._-]{1,128}
+          !RegExp(r'^[A-Za-z0-9._-]{1,128}$').hasMatch(name)) {
+        throw StateError('Unsafe bill-photo filename found in storage.');
+      }
+      final file = File(p.join(directory.path, name));
       final backup = File(file.path + '.plaintext-backup');
       if (!await file.exists() && await backup.exists()) {
         await backup.rename(file.path);
