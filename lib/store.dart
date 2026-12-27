@@ -1909,8 +1909,21 @@ class Store {
             }
           }
           final previousClock = previous['lamport_clock'];
-          if (previousClock is int && previousClock < 0x7ffffffffffffffe) {
+          if (previousClock is int) {
+            if (previousClock >= 0x7ffffffffffffffe) {
+              throw StateError('Workspace record Lamport clock is exhausted.');
+            }
             safeValues['lamport_clock'] = previousClock + 1;
+          }
+          final previousUpdatedAt = previous['updated_at'];
+          if (previousUpdatedAt is int) {
+            final suppliedUpdatedAt = safeValues['updated_at'];
+            if (suppliedUpdatedAt is! int || suppliedUpdatedAt <= previousUpdatedAt) {
+              if (previousUpdatedAt >= 0x7ffffffffffffffe) {
+                throw StateError('Workspace record timestamp is exhausted.');
+              }
+              safeValues['updated_at'] = previousUpdatedAt + 1;
+            }
           }
           if (safeValues.containsKey('deleted')) {
             safeValues['is_deleted'] = safeValues['deleted'];
