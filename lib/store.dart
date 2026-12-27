@@ -1540,9 +1540,10 @@ class Store {
       }
 
       for (final oldName in previousAttachmentNames) {
-        if (await billFile(oldName).exists()) {
-          await billFile(oldName).delete();
-        }
+        try {
+          final oldFile = billFile(oldName);
+          if (await oldFile.exists()) await oldFile.delete();
+        } catch (_) {}
       }
     } catch (_) {
       for (final file in installedFiles) {
@@ -1550,7 +1551,9 @@ class Store {
       }
       rethrow;
     } finally {
-      if (await staged.exists()) await staged.delete(recursive: true);
+      if (await staged.exists()) {
+        try { await staged.delete(recursive: true); } catch (_) {}
+      }
     }
     return tables.values.fold<int>(0, (count, rows) => count + rows.length);
   }
