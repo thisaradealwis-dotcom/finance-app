@@ -1884,6 +1884,13 @@ class Store {
     ConflictAlgorithm? conflictAlgorithm,
   }) async {
     var safeValues = _scopeValues(table, values);
+    if (_isWorkspaceScoped(table)) {
+      safeValues = {
+        ...safeValues,
+        if (safeValues['device_id'] == null) 'device_id': workspace.deviceId,
+        if (safeValues['created_by'] == null) 'created_by': workspace.memberId,
+      };
+    }
     if (_isWorkspaceScoped(table) &&
         conflictAlgorithm == ConflictAlgorithm.replace) {
       final info = await executor.rawQuery('PRAGMA table_info("$table")');
@@ -1903,10 +1910,11 @@ class Store {
         );
         if (existing.isNotEmpty) {
           final previous = existing.single;
-          for (final field in ['record_id', 'device_id', 'created_by']) {
-            if (safeValues[field] == null && previous[field] != null) {
-              safeValues[field] = previous[field];
-            }
+          if (safeValues['record_id'] == null && previous['record_id'] != null) {
+            safeValues['record_id'] = previous['record_id'];
+          }
+          if (previous['created_by'] != null) {
+            safeValues['created_by'] = previous['created_by'];
           }
           final previousClock = previous['lamport_clock'];
           if (previousClock is int) {
@@ -1954,7 +1962,10 @@ class Store {
     ConflictAlgorithm? conflictAlgorithm,
   }) async {
     final scoped = _scopePredicate(table, where, whereArgs);
-    final safeValues = _scopeValues(table, values);
+    var safeValues = _scopeValues(table, values);
+    if (_isWorkspaceScoped(table)) {
+      safeValues = {...safeValues, 'device_id': workspace.deviceId};
+    }
     if (!_isWorkspaceScoped(table)) {
       return executor.update(table, safeValues,
         where: scoped.where, whereArgs: scoped.whereArgs,
