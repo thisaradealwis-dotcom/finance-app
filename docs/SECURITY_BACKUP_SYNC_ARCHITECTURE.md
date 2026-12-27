@@ -58,7 +58,7 @@ Status: approved architecture. Initial SQLCipher, passphrase unlock and encrypte
 
 Implemented in source on the feature branch, pending CI and device verification:
 - Versioned Argon2id/AES-256-GCM recovery envelope for a random 256-bit DEK.
-- Device key vault backed by Android encrypted secure storage; startup requires the recovery passphrase and verifies the envelope before opening records.
+- Device key vault backed by Android encrypted secure storage; startup requires the recovery passphrase and verifies the envelope before opening records. Failed local unlock attempts are throttled after five failures with an increasing delay (30 seconds up to 15 minutes).
 - SQLCipher is now the Store production open path. Existing plaintext SQLite is migrated through `sqlcipher_export` to a temporary encrypted database, integrity-checked, then atomically swapped with a rollback copy retained until successful reopen.
 - Native WorkManager opens the same SQLCipher database. Its DEK copy is wrapped by a non-exportable Android Keystore AES-GCM key; raw DEK bytes are not written directly to SharedPreferences.
 - Bill-photo writes and reads use AES-256-GCM with attachment-ID authenticated data. Startup migration encrypts legacy files and uses per-file rollback copies.
