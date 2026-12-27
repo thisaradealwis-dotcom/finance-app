@@ -138,6 +138,15 @@ void main() {
             )
           ''');
           await db.execute('''
+            CREATE TABLE monthly_budgets (
+              month TEXT NOT NULL,
+              category TEXT NOT NULL,
+              amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+              updated_at INTEGER NOT NULL,
+              PRIMARY KEY (month, category)
+            )
+          ''');
+          await db.execute('''
             CREATE TABLE recurring_bills (
               id TEXT PRIMARY KEY,
               title TEXT NOT NULL,
