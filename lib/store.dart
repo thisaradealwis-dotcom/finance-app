@@ -27,6 +27,7 @@ class Store {
   final Directory billDir;
   final List<int>? _dataKey;
   final EncryptedAttachmentStore _attachments = EncryptedAttachmentStore();
+  static const int _maxRecoveryPayloadBytes = 64 * 1024 * 1024;
 
   static Future<Store> open({required List<int> dataKey}) async {
     if (dataKey.length != 32) throw ArgumentError('Database key must be 256 bits.');
@@ -1416,8 +1417,8 @@ class Store {
       'attachments': attachments,
     };
     final encoded = utf8.encode(jsonEncode(payload));
-    if (encoded.isEmpty || encoded.length > 64 * 1024 * 1024) {
-      throw StateError('The backup is larger than the supported 512 MiB limit.');
+    if (encoded.isEmpty || encoded.length > _maxRecoveryPayloadBytes) {
+      throw StateError('The backup exceeds the supported 64 MiB payload limit.');
     }
     return Uint8List.fromList(encoded);
   }
@@ -1425,7 +1426,7 @@ class Store {
   /// Replaces all application records atomically after validating the complete
   /// payload. Attachments are re-encrypted with this installation's DEK.
   Future<int> restoreRecoveryPayload(Uint8List payloadBytes) async {
-    if (payloadBytes.isEmpty || payloadBytes.length > 512 * 1024 * 1024) {
+    if (payloadBytes.isEmpty || payloadBytes.length > _maxRecoveryPayloadBytes) {
       throw const FormatException('Backup payload size is invalid.');
     }
     final dynamic decoded;
