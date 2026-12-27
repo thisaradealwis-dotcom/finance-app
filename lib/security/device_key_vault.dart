@@ -20,6 +20,9 @@ class DeviceKeyVault {
 
   final SecureValueStore _storage;
 
+  Future<bool> hasRecoveryEnvelope() async =>
+      (await _storage.read(_envelopeName)) != null;
+
   /// Creates the first key, or verifies and repairs an existing key pair.
   /// It never silently replaces an existing key or envelope.
   Future<List<int>> initialise(String passphrase) async {
