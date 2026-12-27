@@ -41,39 +41,41 @@ void main() {
   });
 
   test('truncated, unsupported and invalid inputs fail before KDF', () async {
-    expect(
-      () => EncryptedBackupPackage.decrypt(
+    await expectLater(
+      EncryptedBackupPackage.decrypt(
         packageBytes: [1, 2, 3],
         passphrase: passphrase,
       ),
       throwsFormatException,
     );
+
     final unsupported = List<int>.filled(66, 0);
     unsupported.setRange(0, 4, [70, 78, 66, 75]);
     unsupported[4] = 99;
-    expect(
-      () => EncryptedBackupPackage.decrypt(
+    await expectLater(
+      EncryptedBackupPackage.decrypt(
         packageBytes: unsupported,
         passphrase: passphrase,
       ),
       throwsFormatException,
     );
-    expect(
-      () => EncryptedBackupPackage.encrypt(
+
+    await expectLater(
+      EncryptedBackupPackage.encrypt(
         payload: [],
         passphrase: passphrase,
       ),
       throwsArgumentError,
     );
-    expect(
-      () => EncryptedBackupPackage.encrypt(
+    await expectLater(
+      EncryptedBackupPackage.encrypt(
         payload: [1],
         passphrase: 'short',
       ),
       throwsArgumentError,
     );
-    expect(
-      () => EncryptedBackupPackage.encrypt(
+    await expectLater(
+      EncryptedBackupPackage.encrypt(
         payload: [256],
         passphrase: passphrase,
       ),
@@ -81,23 +83,19 @@ void main() {
     );
   });
 
-  test('declared payload over the configured cap is rejected before KDF', () {
+  test('declared payload over the configured cap is rejected before KDF', () async {
     final oversizedDeclaration = List<int>.filled(66, 0);
     oversizedDeclaration.setRange(0, 4, [70, 78, 66, 75]);
     oversizedDeclaration[4] = 1;
-    oversizedDeclaration.setRange(
-      5,
-      9,
-      [0, 1, 0, 0], // 65536 KiB
-    );
+    oversizedDeclaration.setRange(5, 9, [0, 1, 0, 0]); // 65536 KiB
     oversizedDeclaration.setRange(9, 13, [0, 0, 0, 3]);
     oversizedDeclaration[13] = 1;
     final length = ByteData(8)
       ..setUint64(0, EncryptedBackupPackage.maxPayloadBytes + 1, Endian.big);
     oversizedDeclaration.setRange(42, 50, length.buffer.asUint8List());
 
-    expect(
-      () => EncryptedBackupPackage.decrypt(
+    await expectLater(
+      EncryptedBackupPackage.decrypt(
         packageBytes: oversizedDeclaration,
         passphrase: passphrase,
       ),
@@ -105,11 +103,11 @@ void main() {
     );
   });
 
-  test('decrypt rejects values that are not bytes', () {
+  test('decrypt rejects values that are not bytes', () async {
     final invalidBytes = List<int>.filled(66, 0);
     invalidBytes[0] = 256;
-    expect(
-      () => EncryptedBackupPackage.decrypt(
+    await expectLater(
+      EncryptedBackupPackage.decrypt(
         packageBytes: invalidBytes,
         passphrase: passphrase,
       ),
