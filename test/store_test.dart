@@ -531,7 +531,9 @@ void main() {
     final payload = await store.createRecoveryPayload();
     await store.delete('entry-1');
     await store.removeSmsSource('BANK');
-    await store.dismissSmsOffer('offer-1');
+    final offerId = (await store.smsOffers()).single['id'] as String;
+    await store.dismissSmsOffer(offerId);
+    await store.completePendingSms(['pending-backup']);
 
     final restoredCount = await store.restoreRecoveryPayload(payload);
     expect(restoredCount, greaterThan(0));
