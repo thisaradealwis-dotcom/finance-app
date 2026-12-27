@@ -56,7 +56,7 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
     if (_busy) return;
     final passphrase = _passphrase.text;
     if (passphrase.trim().length < 12) {
-      setState(() => _error = 'Use a recovery passphrase with at least 12 characters.');
+      setState(() => _error = 'Use a recovery passphrase between 12 and 1024 characters.');
       return;
     }
     if (!_hasEnvelope && passphrase != _confirmation.text) {
