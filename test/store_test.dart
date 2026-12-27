@@ -126,6 +126,29 @@ void main() {
               updated_at INTEGER NOT NULL
             )
           ''');
+          await db.execute('''
+            CREATE TABLE account_payments (
+              id TEXT PRIMARY KEY,
+              account_id TEXT NOT NULL,
+              amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+              payment_date TEXT NOT NULL,
+              reference TEXT NOT NULL DEFAULT '',
+              note TEXT NOT NULL DEFAULT '',
+              updated_at INTEGER NOT NULL
+            )
+          ''');
+          await db.execute('''
+            CREATE TABLE recurring_bills (
+              id TEXT PRIMARY KEY,
+              title TEXT NOT NULL,
+              amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+              due_day INTEGER NOT NULL CHECK (due_day BETWEEN 1 AND 31),
+              minimum_cents INTEGER,
+              next_due_date TEXT NOT NULL,
+              active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+              updated_at INTEGER NOT NULL
+            )
+          ''');
         },
       ),
     );
@@ -170,6 +193,48 @@ void main() {
     expect(await store.financialAccounts(), isEmpty);
     expect((await store.financialAccounts(includeInactive: true)).single['active'], 0);
     expect(() => store.saveFinancialAccount({...base, 'id': 'bad', 'credit_limit_cents': 100000}), throwsArgumentError);
+  });
+
+  test('account payments update balances once and reject overpayments', () async {
+    final account = {
+      'id': 'loan-1', 'account_type': 'loan', 'name': 'Personal loan',
+      'provider': 'Test Finance', 'original_amount_cents': 500000,
+      'outstanding_cents': 300000, 'credit_limit_cents': null,
+      'monthly_payment_cents': 25000, 'interest_rate_bps': 1800,
+      'statement_day': null, 'due_day': null, 'start_date': '2026-01-01',
+      'end_date': null, 'active': 1, 'updated_at': 100,
+    };
+    await store.saveFinancialAccount(account);
+    final payment = {
+      'id': 'payment-1', 'account_id': 'loan-1', 'amount_cents': 50000,
+      'payment_date': '2026-12-27', 'reference': 'TXN-01',
+      'note': 'Monthly instalment', 'updated_at': 200,
+    };
+    expect(await store.recordAccountPayment(payment), isTrue);
+    expect(await store.recordAccountPayment(payment), isFalse);
+    expect((await store.financialAccounts()).single['outstanding_cents'], 250000);
+    expect(await store.accountPayments('loan-1'), hasLength(1));
+    expect(() => store.recordAccountPayment({
+      ...payment, 'id': 'payment-2', 'amount_cents': 300000,
+    }), throwsArgumentError);
+    expect((await store.financialAccounts()).single['outstanding_cents'], 250000);
+  });
+
+  test('recurring bills generate deterministic dues and clamp month-end dates', () async {
+    await store.saveRecurringBill({
+      'id': 'rent', 'title': 'House rent', 'amount_cents': 750000,
+      'due_day': 31, 'minimum_cents': null, 'next_due_date': '2027-01-31',
+      'active': 1, 'updated_at': 100,
+    });
+    expect(await store.generateRecurringDues(through: DateTime(2027, 3, 31)), 3);
+    expect(await store.generateRecurringDues(through: DateTime(2027, 3, 31)), 0);
+    final dues = await store.unpaidDues();
+    expect(dues.map((d) => formatDate(d.date)).toList(),
+      ['2027-01-31', '2027-02-28', '2027-03-31']);
+    final template = (await store.recurringBills()).single;
+    expect(template['next_due_date'], '2027-04-30');
+    await store.archiveRecurringBill('rent');
+    expect(await store.recurringBills(), isEmpty);
   });
 
   test('background SMS queue is persistent, deduplicated and dismissible', () async {
