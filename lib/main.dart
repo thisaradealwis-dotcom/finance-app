@@ -177,6 +177,7 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
                           TextField(
                             controller: _passphrase,
                             obscureText: true,
+                            maxLength: 1024,
                             enableSuggestions: false,
                             autocorrect: false,
                             decoration: const InputDecoration(labelText: 'Recovery passphrase'),
@@ -187,6 +188,7 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
                             TextField(
                               controller: _confirmation,
                               obscureText: true,
+                              maxLength: 1024,
                               enableSuggestions: false,
                               autocorrect: false,
                               decoration: const InputDecoration(labelText: 'Confirm passphrase'),
