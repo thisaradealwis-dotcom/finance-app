@@ -566,8 +566,9 @@ void main() {
     await store.removeBill(attachmentName);
     await store.restoreRecoveryPayload(payload);
 
-    expect((await store.all()).single.billFile, attachmentName);
-    expect(await store.readBill(attachmentName), clearBytes);
+    final restoredEntry = (await store.all()).single;
+    expect(restoredEntry.billFile, isNot(attachmentName));
+    expect(await store.readBill(restoredEntry.billFile), clearBytes);
   });
 
   test('backup snapshot includes deleted records for safe future sync', () async {
