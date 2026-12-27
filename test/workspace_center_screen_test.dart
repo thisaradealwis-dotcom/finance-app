@@ -32,9 +32,8 @@ void main() {
     expect(find.text('MEMBER'), findsOneWidget);
     expect(find.text('READ_ONLY'), findsOneWidget);
     expect(find.text('Family invitations'), findsOneWidget);
-    await tester.drag(find.byType(ListView).first, const Offset(0, -220));
+    await tester.drag(find.byType(ListView).first, const Offset(0, -450));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Invitation flow locked'));
     await tester.tap(find.text('Invitation flow locked'));
     await tester.pumpAndSettle();
     expect(find.text(
