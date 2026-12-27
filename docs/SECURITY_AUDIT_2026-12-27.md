@@ -53,3 +53,15 @@ When a backend is introduced:
 - Apply rate limits by IP and authenticated principal, with stricter limits for login, recovery and export endpoints.
 - Validate request schemas, lengths, ranges, enums and file uploads server-side.
 - Keep secrets in server-side secret storage; never ship privileged API keys in the Android binary.
+
+
+## 2026-12-27 implementation progress
+
+The feature branch now contains the first integration of:
+- Passphrase-gated local startup using the existing Argon2id/AES-GCM recovery envelope.
+- SQLCipher as the production database open path, including an export-based migration path from the existing plaintext SQLite file and integrity checks.
+- Android Keystore wrapping of the database key so the native WorkManager SMS worker can access the same encrypted database without storing the raw key in SharedPreferences.
+- AES-GCM encryption and authenticated reads for bill-photo attachments, including startup conversion of referenced legacy attachments.
+- Tests for encrypted attachment integration and recovery-envelope setup state.
+
+These changes are **not yet security-verified**. CI must compile Dart and Kotlin and pass tests; then device testing must verify migration, wrong-passphrase rejection, attachment recovery, weekly SMS queue access, and recovery after app restart. The prior audit findings for encryption should be considered implementation-in-progress, not closed.
