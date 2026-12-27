@@ -249,6 +249,10 @@ class Store {
       )
     ''');
     await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_dues_unpaid_date '
+      'ON dues(paid, deleted, date)',
+    );
+    await db.execute(
       'CREATE INDEX IF NOT EXISTS idx_entries_month '
       'ON entries(deleted, date, updated_at)',
     );
