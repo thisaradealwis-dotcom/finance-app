@@ -14,6 +14,7 @@ import 'recurring_bills_screen.dart';
 import 'entry_form.dart';
 import 'feature_screens.dart';
 import 'sms_screen.dart';
+import 'workspace_center_screen.dart';
 
 const _ink = Color(0xFF172B4D);
 const _muted = Color(0xFF758398);
@@ -576,6 +577,8 @@ class MoreScreen extends StatelessWidget {
           onTap: () => _open(context, SmsScreen(store: store))),
         _MoreTile(icon: Icons.compare_arrows_rounded, title: 'Statement matching', detail: 'Review the current import and reconciliation status',
           onTap: () => _open(context, StatementScreen(store: store))),
+        _MoreTile(icon: Icons.people_alt_rounded, title: 'Workspace & family sharing', detail: 'Personal privacy, family members, devices and sync status',
+          onTap: () => _open(context, const WorkspaceCenterScreen())),
         _MoreTile(icon: Icons.settings_rounded, title: 'Settings & security', detail: 'Data handling, backup status and feature readiness',
           onTap: () => _open(context, SettingsScreen(store: store))),
       ],
