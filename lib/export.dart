@@ -22,6 +22,6 @@ String _plain(int cents) => formatCents(cents).replaceAll(',', '');
 
 /// Quotes text, and stops a spreadsheet from running it as a formula.
 String _cell(String text) {
-  final safe = RegExp(r'^[=+\-@]').hasMatch(text) ? "'$text" : text;
+  final safe = RegExp(r'^[\u0000-\u0020]*[=+\-@]').hasMatch(text) ? "'$text" : text;
   return '"${safe.replaceAll('"', '""')}"';
 }
