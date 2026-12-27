@@ -126,6 +126,71 @@ void main() {
     ), isFalse);
   });
 
+  test('stored public-key substitution is detected and never repaired silently', () async {
+    final storage = MemorySecureValueStore();
+    final vault = DeviceIdentityVault(storage);
+    await vault.getOrCreate(deviceId: aliceDeviceId);
+
+    final original = storage.values['finance.device_identity.v1']!;
+    final record = Map<String, Object?>.from(jsonDecode(original) as Map);
+    record['x25519_public_key'] = base64Encode(List<int>.filled(32, 9));
+    final tampered = jsonEncode(record);
+    storage.values['finance.device_identity.v1'] = tampered;
+
+    await expectLater(
+      vault.getOrCreate(deviceId: aliceDeviceId),
+      throwsA(isA<StateError>()),
+    );
+    expect(storage.values['finance.device_identity.v1'], tampered);
+  });
+
+  test('signing is bound to the enrolled device ID', () async {
+    final storage = MemorySecureValueStore();
+    final vault = DeviceIdentityVault(storage);
+    await vault.getOrCreate(deviceId: aliceDeviceId);
+
+    await expectLater(
+      vault.sign(deviceId: bobDeviceId, message: utf8.encode('challenge')),
+      throwsA(isA<StateError>()),
+    );
+  });
+
+  test('signature verification rejects malformed public keys and signatures', () async {
+    await expectLater(
+      DeviceIdentityVault.verifySignature(
+        signingPublicKey: base64Encode([1, 2, 3]),
+        message: utf8.encode('challenge'),
+        signatureBytes: List<int>.filled(64, 0),
+      ),
+      throwsA(isA<FormatException>()),
+    );
+
+    final storage = MemorySecureValueStore();
+    final vault = DeviceIdentityVault(storage);
+    final identity = await vault.getOrCreate(deviceId: aliceDeviceId);
+    await expectLater(
+      DeviceIdentityVault.verifySignature(
+        signingPublicKey: identity.signingPublicKey,
+        message: utf8.encode('challenge'),
+        signatureBytes: [1, 2, 3],
+      ),
+      throwsA(isA<FormatException>()),
+    );
+  });
+
+  test('wrapping-key derivation refuses an unregistered local device', () async {
+    final vault = DeviceIdentityVault(MemorySecureValueStore());
+    await expectLater(
+      vault.deriveWorkspaceWrappingKey(
+        deviceId: aliceDeviceId,
+        remoteEncryptionPublicKey: base64Encode(List<int>.filled(32, 7)),
+        workspaceId: 'workspace-test-001',
+        invitationId: 'invite-test-001',
+      ),
+      throwsA(isA<StateError>()),
+    );
+  });
+
   test('workspace wrapping rejects malformed remote public keys', () async {
     final storage = MemorySecureValueStore();
     final vault = DeviceIdentityVault(storage);
