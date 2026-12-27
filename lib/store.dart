@@ -15,11 +15,13 @@ import 'entry.dart';
 import 'security/encrypted_attachment_store.dart';
 import 'workspace/workspace_schema.dart';
 import 'workspace/workspace_context.dart';
+import 'workspace/workspace_access.dart';
 
 /// Local-first SQLite store. Every write that affects multiple records is
 /// committed in a single SQLite transaction.
 class Store {
-  Store._(this._db, this.billDir, this._dataKey, this.workspace);
+  Store._(this._db, this.billDir, this._dataKey, this.workspace)
+      : _access = WorkspaceAccessRepository(_db);
 
   /// Creates a store around an already-open database for integration tests.
   Store.testing(Database database, Directory billDirectory, {
@@ -31,6 +33,7 @@ class Store {
   final Directory billDir;
   final List<int>? _dataKey;
   final WorkspaceContext workspace;
+  final WorkspaceAccessRepository _access;
   final EncryptedAttachmentStore _attachments = EncryptedAttachmentStore();
   static const int _maxRecoveryPayloadBytes = 64 * 1024 * 1024;
 
@@ -833,7 +836,17 @@ class Store {
       where: clauses.isEmpty ? null : clauses.join(' AND '),
       whereArgs: args.isEmpty ? null : args,
       orderBy: 'account_type, name');
-    return rows.map((row) => Map<String, Object?>.from(row)).toList();
+    final visible = <Map<String, Object?>>[];
+    for (final row in rows) {
+      final permission = await _access.authorize(
+        workspaceId: workspace.workspaceId,
+        memberId: workspace.memberId,
+        action: WorkspaceAction.readRecord,
+        accountId: row['id'] as String,
+      );
+      if (permission.allowed) visible.add(Map<String, Object?>.from(row));
+    }
+    return visible;
   }
 
   Future<void> saveFinancialAccount(Map<String, Object?> account) async {
@@ -881,11 +894,33 @@ class Store {
         (end != null && (end is! String || !isValidEntryDate(end) || end.compareTo(start) < 0))) {
       throw ArgumentError('Account dates are invalid');
     }
+    final existing = await _query('financial_accounts',
+      columns: ['id'], where: 'id = ?', whereArgs: [id], limit: 1);
+    if (existing.isEmpty) {
+      if (workspace.role != 'OWNER' && workspace.role != 'ADMIN') {
+        throw StateError('Only workspace owners or admins can create financial accounts.');
+      }
+    } else {
+      final permission = await _access.authorize(
+        workspaceId: workspace.workspaceId,
+        memberId: workspace.memberId,
+        action: WorkspaceAction.writeRecord,
+        accountId: id,
+      );
+      if (!permission.allowed) throw StateError('You cannot edit this financial account.');
+    }
     await _insert('financial_accounts', account, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<void> archiveFinancialAccount(String id) async {
     if (id.trim().isEmpty) return;
+    final permission = await _access.authorize(
+      workspaceId: workspace.workspaceId,
+      memberId: workspace.memberId,
+      action: WorkspaceAction.writeRecord,
+      accountId: id,
+    );
+    if (!permission.allowed) throw StateError('You cannot archive this financial account.');
     await _update('financial_accounts', {
       'active': 0, 'updated_at': DateTime.now().millisecondsSinceEpoch,
     }, where: 'id = ?', whereArgs: [id]);
@@ -911,6 +946,13 @@ class Store {
       throw ArgumentError('Invalid payment details');
     }
     return _db.transaction((txn) async {
+      final permission = await WorkspaceAccessRepository(txn).authorize(
+        workspaceId: workspace.workspaceId,
+        memberId: workspace.memberId,
+        action: WorkspaceAction.writeRecord,
+        accountId: accountId,
+      );
+      if (!permission.allowed) throw StateError('You cannot record a payment for this account.');
       final duplicate = await _queryOn(txn, 'account_payments',
         where: 'id = ?', whereArgs: [id], limit: 1);
       if (duplicate.isNotEmpty) {
@@ -950,6 +992,13 @@ class Store {
 
   Future<List<Map<String, Object?>>> accountPayments(String accountId) async {
     if (accountId.trim().isEmpty) return [];
+    final permission = await _access.authorize(
+      workspaceId: workspace.workspaceId,
+      memberId: workspace.memberId,
+      action: WorkspaceAction.readRecord,
+      accountId: accountId,
+    );
+    if (!permission.allowed) throw StateError('You cannot view payments for this account.');
     final rows = await _query('account_payments',
       where: 'account_id = ?', whereArgs: [accountId],
       orderBy: 'payment_date DESC, updated_at DESC');
