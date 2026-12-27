@@ -517,8 +517,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   ]),
                 )),
               const SizedBox(height: 16),
-              Text('Data coverage: ${monthRows.length} records in $_monthLabel, '
-                '${entries.length} active records overall.',
+              Text('Data coverage: ${monthRows.length} active records in $_monthLabel.',
                 style: const TextStyle(color: _muted, fontSize: 12)),
               const SizedBox(height: 6),
               const Text(
