@@ -230,7 +230,18 @@ class Store {
       }
       if (await upgrade.exists()) await upgrade.delete();
       if (await destination.exists() && await previous.exists()) {
-        await previous.delete();
+        try {
+          await EncryptedAttachmentStore().read(
+            source: destination,
+            dataKey: dataKey,
+            attachmentId: name,
+            workspaceId: workspaceId,
+          );
+          await previous.delete();
+        } catch (_) {
+          await destination.delete();
+          await previous.rename(destination.path);
+        }
       }
 
       if (await destination.exists()) {
@@ -242,7 +253,7 @@ class Store {
           workspaceId: workspaceId,
         );
         if (!await EncryptedAttachmentStore.isWorkspaceBoundFile(destination)) {
-                    await attachmentStore.write(
+          await attachmentStore.write(
             destination: upgrade,
             clearBytes: clear,
             dataKey: dataKey,
