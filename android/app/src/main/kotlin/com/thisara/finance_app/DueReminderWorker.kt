@@ -26,6 +26,7 @@ class DueReminderWorker(
             ) != PackageManager.PERMISSION_GRANTED
         ) return Result.success()
 
+        val dueId = inputData.getString("id") ?: return Result.failure()
         val title = inputData.getString("title") ?: return Result.failure()
         val body = inputData.getString("body") ?: return Result.failure()
         val manager = applicationContext.getSystemService(
@@ -48,7 +49,7 @@ class DueReminderWorker(
         val pendingIntent = launchIntent?.let {
             PendingIntent.getActivity(
                 applicationContext,
-                title.hashCode(),
+                dueId.hashCode(),
                 it,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
@@ -63,7 +64,7 @@ class DueReminderWorker(
             .apply { if (pendingIntent != null) setContentIntent(pendingIntent) }
             .build()
         NotificationManagerCompat.from(applicationContext)
-            .notify(title.hashCode(), notification)
+            .notify(dueId.hashCode(), notification)
         return Result.success()
     }
 
