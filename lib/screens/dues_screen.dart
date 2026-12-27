@@ -21,6 +21,7 @@ class _DuesScreenState extends State<DuesScreen> {
 
   List<Due> _dues = [];
   bool _loading = true;
+  String _filter = 'all';
   String? _error;
   int _loadGeneration = 0;
 
@@ -88,6 +89,26 @@ class _DuesScreenState extends State<DuesScreen> {
     }
   }
 
+  Future<void> _scheduleReminder(Due due) async {
+    final reminderAt = dueReminderTime(due);
+    try {
+      if (due.paid || due.deleted || !reminderAt.isAfter(DateTime.now())) {
+        await _reminders.invokeMethod<void>('cancel', {'id': due.id});
+        return;
+      }
+      await _reminders.invokeMethod<void>('schedule', {
+        'id': due.id,
+        'title': 'Payment due tomorrow',
+        'body': '${due.title} • LKR ${formatCents(due.amountCents)}',
+        'millis': reminderAt.millisecondsSinceEpoch,
+      });
+    } on PlatformException {
+      // Reminder delivery is optional; the in-app due list remains authoritative.
+    } on MissingPluginException {
+      // Older builds may not have the reminder channel.
+    }
+  }
+
   Future<void> _edit([Due? current]) async {
     final due = await showDialog<Due>(
       context: context,
@@ -96,6 +117,7 @@ class _DuesScreenState extends State<DuesScreen> {
     if (due == null) return;
     try {
       await widget.store.saveDue(due);
+      await _scheduleReminder(due);
       await _load();
     } catch (error) {
       if (mounted) {
@@ -171,6 +193,14 @@ class _DuesScreenState extends State<DuesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final today = DateTime.now();
+    final startOfToday = DateTime(today.year, today.month, today.day);
+    final visibleDues = _dues.where((due) {
+      if (_filter == 'overdue') return due.date.isBefore(startOfToday);
+      if (_filter == 'upcoming') return !due.date.isBefore(startOfToday);
+      return true;
+    }).toList();
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Bills & due dates'),
@@ -208,7 +238,35 @@ class _DuesScreenState extends State<DuesScreen> {
                   : ListView(
                       padding: const EdgeInsets.only(bottom: 96),
                       children: [
-                        for (final d in _dues)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                          child: Wrap(
+                            spacing: 8,
+                            children: [
+                              ChoiceChip(
+                                label: Text('All (${_dues.length})'),
+                                selected: _filter == 'all',
+                                onSelected: (_) => setState(() => _filter = 'all'),
+                              ),
+                              ChoiceChip(
+                                label: Text('Overdue (${_dues.where((d) => d.date.isBefore(startOfToday)).length})'),
+                                selected: _filter == 'overdue',
+                                onSelected: (_) => setState(() => _filter = 'overdue'),
+                              ),
+                              ChoiceChip(
+                                label: Text('Upcoming (${_dues.where((d) => !d.date.isBefore(startOfToday)).length})'),
+                                selected: _filter == 'upcoming',
+                                onSelected: (_) => setState(() => _filter = 'upcoming'),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (visibleDues.isEmpty)
+                          const Padding(
+                            padding: EdgeInsets.all(24),
+                            child: Center(child: Text('No bills in this category.')),
+                          ),
+                        for (final d in visibleDues)
                           ListTile(
                             title: Text('${d.title}: LKR ${formatCents(d.amountCents)}'),
                             subtitle: Text([
