@@ -1,5 +1,5 @@
 import 'dart:math';
-import 'package:sqflite_sqlcipher/sqflite.dart' show DatabaseExecutor;
+import 'package:sqflite_sqlcipher/sqflite.dart' show DatabaseExecutor, ConflictAlgorithm;
 
 class WorkspaceSchema {
   WorkspaceSchema._();
