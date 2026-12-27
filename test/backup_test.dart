@@ -70,6 +70,22 @@ void main() {
     expect(() => Backup.decode(invalid), throwsFormatException);
   });
 
+  test('rejects oversized transaction text in imported backups', () {
+    final oversized = Entry(
+      id: 'oversized-note',
+      isIncome: false,
+      amountCents: 100,
+      category: 'Food',
+      date: '2026-01-31',
+      note: List<String>.filled(501, 'x').join(),
+      updatedAt: 1,
+    );
+    expect(
+      () => Backup.decode(Backup([oversized], []).encode()),
+      throwsFormatException,
+    );
+  });
+
   test('rejects cut off, foreign or damaged text', () {
     final text = Backup([entry], [due]).encode();
     for (final wrong in [
