@@ -17,6 +17,7 @@ class DuesScreen extends StatefulWidget {
 
 class _DuesScreenState extends State<DuesScreen> {
   static const _calendar = MethodChannel('finance/calendar');
+  static const _reminders = MethodChannel('finance/reminders');
 
   List<Due> _dues = [];
   bool _loading = true;
@@ -79,6 +80,15 @@ class _DuesScreenState extends State<DuesScreen> {
         deleted: deleted,
         updatedAt: DateTime.now().millisecondsSinceEpoch,
       ));
+      if (paid || deleted) {
+        try {
+          await _reminders.invokeMethod<void>('cancel', {'id': d.id});
+        } on PlatformException {
+          // A stale notification is less harmful than blocking the bill update.
+        } on MissingPluginException {
+          // Older builds may not include reminder scheduling.
+        }
+      }
       await _load();
     } catch (error) {
       if (mounted) {
