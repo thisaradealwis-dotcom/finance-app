@@ -720,7 +720,7 @@ class Store {
     final note = payment['note'] ?? '';
     final updatedAt = payment['updated_at'];
     if (id is! String || !RegExp(r'^[A-Za-z0-9_-]{1,100}$').hasMatch(id) ||
-        accountId is! String || accountId.trim().isEmpty ||
+        accountId is! String || !RegExp(r'^[A-Za-z0-9_-]{1,100}$').hasMatch(accountId) ||
         amount is! int || amount <= 0 ||
         date is! String || !isValidEntryDate(date) ||
         reference is! String || reference.length > 120 ||
@@ -730,10 +730,19 @@ class Store {
     }
     return _db.transaction((txn) async {
       final duplicate = await txn.query('account_payments',
-        columns: ['id'], where: 'id = ?', whereArgs: [id], limit: 1);
-      if (duplicate.isNotEmpty) return false;
+        where: 'id = ?', whereArgs: [id], limit: 1);
+      if (duplicate.isNotEmpty) {
+        final existing = duplicate.first;
+        final same = existing['account_id'] == accountId &&
+            existing['amount_cents'] == amount &&
+            existing['payment_date'] == date &&
+            existing['reference'] == reference.trim() &&
+            existing['note'] == note.trim();
+        if (!same) throw StateError('Payment ID already exists with different details.');
+        return false;
+      }
       final accounts = await txn.query('financial_accounts',
-        columns: ['outstanding_cents', 'active'],
+        columns: ['outstanding_cents', 'active', 'updated_at'],
         where: 'id = ?', whereArgs: [accountId], limit: 1);
       if (accounts.isEmpty || accounts.first['active'] != 1) {
         throw StateError('The selected financial account is unavailable.');
@@ -742,6 +751,8 @@ class Store {
       if (amount > outstanding) {
         throw ArgumentError('Payment cannot exceed the current outstanding balance.');
       }
+      final previousUpdated = accounts.first['updated_at'] as int;
+      final accountUpdated = updatedAt > previousUpdated ? updatedAt : previousUpdated + 1;
       await txn.insert('account_payments', {
         'id': id, 'account_id': accountId, 'amount_cents': amount,
         'payment_date': date, 'reference': reference.trim(),
@@ -749,7 +760,7 @@ class Store {
       });
       await txn.update('financial_accounts', {
         'outstanding_cents': outstanding - amount,
-        'updated_at': updatedAt,
+        'updated_at': accountUpdated,
       }, where: 'id = ?', whereArgs: [accountId]);
       return true;
     });
