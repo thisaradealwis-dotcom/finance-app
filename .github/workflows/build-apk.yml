@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [main, improve-existing-features-dec26]
+    branches: [main, improve-existing-features-dec26, device-feedback-month-navigation-dec27]
   pull_request:
     branches: [main]
   workflow_dispatch:
