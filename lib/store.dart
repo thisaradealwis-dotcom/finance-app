@@ -1910,7 +1910,7 @@ class Store {
         );
         if (existing.isNotEmpty) {
           final previous = existing.single;
-          if (safeValues['record_id'] == null && previous['record_id'] != null) {
+          if (previous['record_id'] != null) {
             safeValues['record_id'] = previous['record_id'];
           }
           if (previous['created_by'] != null) {
