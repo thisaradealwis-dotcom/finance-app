@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
+import 'package:cryptography/cryptography.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart'
     show Database, DatabaseExecutor, ConflictAlgorithm;
@@ -1308,6 +1309,190 @@ class Store {
     if (name.isEmpty) return;
     final file = billFile(name);
     if (await file.exists()) await file.delete();
+  }
+
+
+  /// Creates a consistent, versioned logical snapshot of every application
+  /// table plus decrypted attachment bytes. The caller must encrypt the
+  /// returned bytes before writing them outside private app storage.
+  Future<Uint8List> createRecoveryPayload() async {
+    final snapshot = await _db.transaction((txn) async {
+      final tableRows = await txn.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+      );
+      final tables = <String, List<Map<String, Object?>>>{};
+      for (final item in tableRows) {
+        final name = item['name'] as String;
+        final rows = await txn.query(name);
+        tables[name] = rows.map((row) => Map<String, Object?>.from(row)).toList();
+      }
+      return tables;
+    });
+
+    final attachmentNames = <String>{};
+    for (final row in snapshot['entries'] ?? const <Map<String, Object?>>[]) {
+      final name = row['bill_file'];
+      if (name is String && name.isNotEmpty) attachmentNames.add(name);
+    }
+
+    final attachments = <Map<String, Object?>>[];
+    for (final name in attachmentNames) {
+      final clearBytes = await readBill(name);
+      final digest = await Sha256().hash(clearBytes);
+      attachments.add({
+        'id': name,
+        'sha256': digest.bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join(),
+        'bytes': base64Encode(clearBytes),
+      });
+    }
+
+    final payload = <String, Object?>{
+      'app': 'finance_app',
+      'format': 1,
+      'schema_version': await _db.getVersion(),
+      'exported_at': DateTime.now().toUtc().millisecondsSinceEpoch,
+      'tables': snapshot,
+      'attachments': attachments,
+    };
+    final encoded = utf8.encode(jsonEncode(payload));
+    if (encoded.isEmpty || encoded.length > 512 * 1024 * 1024) {
+      throw StateError('The backup is larger than the supported 512 MiB limit.');
+    }
+    return Uint8List.fromList(encoded);
+  }
+
+  /// Replaces all application records atomically after validating the complete
+  /// payload. Attachments are re-encrypted with this installation's DEK.
+  Future<int> restoreRecoveryPayload(Uint8List payloadBytes) async {
+    if (payloadBytes.isEmpty || payloadBytes.length > 512 * 1024 * 1024) {
+      throw const FormatException('Backup payload size is invalid.');
+    }
+    final dynamic decoded;
+    try {
+      decoded = jsonDecode(utf8.decode(payloadBytes));
+    } on FormatException {
+      throw const FormatException('Backup payload is not valid UTF-8 JSON.');
+    }
+    if (decoded is! Map ||
+        decoded['app'] != 'finance_app' ||
+        decoded['format'] != 1 ||
+        decoded['schema_version'] != await _db.getVersion() ||
+        decoded['tables'] is! Map ||
+        decoded['attachments'] is! List) {
+      throw const FormatException('Backup format or database schema is not supported by this app version.');
+    }
+
+    final currentRows = await _db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+    );
+    final currentTables = currentRows.map((r) => r['name'] as String).toList();
+    final rawTables = Map<String, dynamic>.from(decoded['tables'] as Map);
+    if (rawTables.keys.toSet().difference(currentTables.toSet()).isNotEmpty ||
+        currentTables.toSet().difference(rawTables.keys.toSet()).isNotEmpty) {
+      throw const FormatException('Backup table inventory does not match this app version.');
+    }
+
+    final tables = <String, List<Map<String, Object?>>>{};
+    for (final table in currentTables) {
+      final rawRows = rawTables[table];
+      if (rawRows is! List || rawRows.length > 1000000) {
+        throw const FormatException('Backup contains an invalid table.');
+      }
+      tables[table] = rawRows.map((row) {
+        if (row is! Map) throw const FormatException('Backup contains an invalid row.');
+        return Map<String, Object?>.from(row);
+      }).toList();
+    }
+
+    bool safeAttachmentId(String id) {
+      if (id.isEmpty || id.length > 128 || id.contains('..') || p.basename(id) != id) return false;
+      return id.codeUnits.every((c) =>
+          (c >= 48 && c <= 57) || (c >= 65 && c <= 90) ||
+          (c >= 97 && c <= 122) || c == 46 || c == 95 || c == 45);
+    }
+
+    final attachmentRows = <String, List<int>>{};
+    for (final item in decoded['attachments'] as List) {
+      if (item is! Map ||
+          item['id'] is! String ||
+          item['bytes'] is! String ||
+          item['sha256'] is! String) {
+        throw const FormatException('Backup contains an invalid attachment entry.');
+      }
+      final id = item['id'] as String;
+      if (!safeAttachmentId(id) || attachmentRows.containsKey(id)) {
+        throw const FormatException('Backup contains an unsafe or duplicate attachment ID.');
+      }
+      final bytes = base64Decode(item['bytes'] as String);
+      final digest = await Sha256().hash(bytes);
+      final actualHash = digest.bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+      if (actualHash != item['sha256']) {
+        throw const FormatException('Backup attachment integrity check failed.');
+      }
+      attachmentRows[id] = bytes;
+    }
+
+    final referenced = <String>{};
+    for (final row in tables['entries'] ?? const <Map<String, Object?>>[]) {
+      final name = row['bill_file'];
+      if (name is String && name.isNotEmpty) referenced.add(name);
+    }
+    if (!referenced.containsAll(attachmentRows.keys) ||
+        !attachmentRows.keys.toSet().containsAll(referenced)) {
+      throw const FormatException('Backup attachment manifest does not match its transaction records.');
+    }
+
+    final key = _dataKey;
+    if (key == null) throw StateError('Encrypted attachment key is unavailable.');
+    final staged = Directory(billDir.path + '.restore-tmp');
+    final previous = Directory(billDir.path + '.restore-old');
+    if (await previous.exists()) {
+      throw StateError('A previous restore rollback directory exists. Do not delete it manually.');
+    }
+    if (await staged.exists()) await staged.delete(recursive: true);
+    await staged.create(recursive: true);
+    try {
+      for (final entry in attachmentRows.entries) {
+        await _attachments.write(
+          destination: File(p.join(staged.path, entry.key)),
+          clearBytes: entry.value,
+          dataKey: key,
+          attachmentId: entry.key,
+        );
+      }
+
+      if (await billDir.exists()) await billDir.rename(previous.path);
+      try {
+        await staged.rename(billDir.path);
+        try {
+          await _db.transaction((txn) async {
+            for (final table in currentTables) {
+              await txn.delete(table);
+            }
+            for (final table in currentTables) {
+              for (final row in tables[table]!) {
+                await txn.insert(table, row);
+              }
+            }
+          });
+        } catch (_) {
+          if (await billDir.exists()) await billDir.delete(recursive: true);
+          if (await previous.exists()) await previous.rename(billDir.path);
+          rethrow;
+        }
+      } catch (_) {
+        if (!await billDir.exists() && await previous.exists()) {
+          await previous.rename(billDir.path);
+        }
+        rethrow;
+      }
+      if (await previous.exists()) {
+        try { await previous.delete(recursive: true); } catch (_) {}
+      }
+    } finally {
+      if (await staged.exists()) await staged.delete(recursive: true);
+    }
+    return tables.values.fold<int>(0, (count, rows) => count + rows.length);
   }
 
   Future<void> close() => _db.close();
