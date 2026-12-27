@@ -116,17 +116,21 @@ class DeviceIdentityVault {
 
     final encryptionPair = await _x25519.newKeyPairFromSeed(encryptionPrivate);
     final signingPair = await _ed25519.newKeyPairFromSeed(signingPrivate);
-    late final SimplePublicKey derivedEncryptionPublic;
-    late final SimplePublicKey derivedSigningPublic;
+    late final List<int> derivedEncryptionPublic;
+    late final List<int> derivedSigningPublic;
     try {
-      derivedEncryptionPublic = await encryptionPair.extractPublicKey();
-      derivedSigningPublic = await signingPair.extractPublicKey();
+      derivedEncryptionPublic = List<int>.from(
+        (await encryptionPair.extractPublicKey()).bytes,
+      );
+      derivedSigningPublic = List<int>.from(
+        (await signingPair.extractPublicKey()).bytes,
+      );
     } finally {
       encryptionPair.destroy();
       signingPair.destroy();
     }
-    if (!_constantTimeEquals(derivedEncryptionPublic.bytes, encryptionPublic) ||
-        !_constantTimeEquals(derivedSigningPublic.bytes, signingPublic)) {
+    if (!_constantTimeEquals(derivedEncryptionPublic, encryptionPublic) ||
+        !_constantTimeEquals(derivedSigningPublic, signingPublic)) {
       throw StateError('Stored device identity failed its key-pair integrity check.');
     }
     return _publicIdentity(record);
