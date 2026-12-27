@@ -84,4 +84,14 @@ void main() {
     );
   });
 
+
+  test('rejects malformed local device IDs', () async {
+    await db.update('workspace_devices', {'device_id': 'not-a-uuid'},
+      where: 'member_id = ?', whereArgs: [WorkspaceSchema.ownerMemberId]);
+    await expectLater(
+      WorkspaceContext.loadPersonal(db),
+      throwsA(isA<StateError>()),
+    );
+  });
+
 }
