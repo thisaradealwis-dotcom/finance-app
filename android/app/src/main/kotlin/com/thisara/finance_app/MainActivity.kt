@@ -18,6 +18,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.workDataOf
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
@@ -40,6 +41,8 @@ class MainActivity : FlutterActivity() {
     private var unlocking: MethodChannel.Result? = null
     private val saveCode = 4104
     private val openCode = 4105
+    private val notifyCode = 4106
+    private var notifying: MethodChannel.Result? = null
     private var saving: MethodChannel.Result? = null
     private var savingText = ""
     private var opening: MethodChannel.Result? = null
@@ -78,6 +81,23 @@ class MainActivity : FlutterActivity() {
                     )
                     "open" -> openFile(result)
                     "lastSaved" -> result.success(settings().getLong("lastBackup", 0L))
+                    else -> result.notImplemented()
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/reminders")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "allowed" -> result.success(notificationsOn())
+                    "allow" -> allowNotifications(result)
+                    "sync" -> {
+                        @Suppress("UNCHECKED_CAST")
+                        syncReminders(call.arguments as List<Map<String, Any>>)
+                        result.success(null)
+                    }
+                    "test" -> {
+                        schedule("test|now", "Test reminder", "Bill reminders work on this phone.", 5000)
+                        result.success(null)
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -224,6 +244,54 @@ class MainActivity : FlutterActivity() {
             picking = null
             result.error("failed", "No file chooser on this phone", null)
         }
+    }
+
+    private fun notificationsOn() =
+        (getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager)
+            .areNotificationsEnabled()
+
+    private fun allowNotifications(result: MethodChannel.Result) {
+        if (notificationsOn() || notifying != null) {
+            result.success(notificationsOn())
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            notifying = result
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), notifyCode)
+        } else {
+            result.success(false)
+        }
+    }
+
+    /**
+     * Makes the waiting reminders match the unpaid bills. A reminder that is
+     * already waiting is left alone, so one the phone delayed is not lost.
+     */
+    private fun syncReminders(wanted: List<Map<String, Any>>) {
+        val manager = WorkManager.getInstance(applicationContext)
+        val old = settings().getStringSet("reminders", emptySet()) ?: emptySet()
+        val keys = wanted.map { it["key"] as String }.toSet()
+        for (key in old - keys) manager.cancelUniqueWork(key)
+        val now = System.currentTimeMillis()
+        for (item in wanted) {
+            val delay = (item["millis"] as Number).toLong() - now
+            if (delay > 0) {
+                schedule(item["key"] as String, item["title"] as String, item["body"] as String, delay)
+            }
+        }
+        settings().edit().putStringSet("reminders", keys).apply()
+    }
+
+    private fun schedule(key: String, title: String, body: String, delay: Long) {
+        val work = OneTimeWorkRequestBuilder<DueReminderWorker>()
+            .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+            .setInputData(workDataOf("key" to key, "title" to title, "body" to body))
+            .build()
+        WorkManager.getInstance(applicationContext)
+            .enqueueUniqueWork(key, ExistingWorkPolicy.KEEP, work)
     }
 
     /** The chooser includes Google Drive, so the app itself needs no internet. */
@@ -381,6 +449,11 @@ class MainActivity : FlutterActivity() {
         grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(code, permissions, grantResults)
+        if (code == notifyCode) {
+            notifying?.success(notificationsOn())
+            notifying = null
+            return
+        }
         if (code != requestCode) return
         val result = waiting ?: return
         waiting = null

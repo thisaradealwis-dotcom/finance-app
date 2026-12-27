@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../due.dart';
 import '../entry.dart';
+import '../reminders.dart';
 import '../store.dart';
 
 /// Bills and card payments that are still to be paid.
@@ -21,6 +22,7 @@ class _DuesScreenState extends State<DuesScreen> {
   List<Due> _dues = [];
   bool _loading = true;
   String? _error;
+  bool _allowed = true;
 
   @override
   void initState() {
@@ -37,8 +39,11 @@ class _DuesScreenState extends State<DuesScreen> {
     }
     try {
       final dues = await widget.store.unpaidDues();
+      await syncReminders(widget.store);
+      final allowed = await notificationsAllowed();
       if (mounted) setState(() {
         _dues = dues;
+        _allowed = allowed;
         _loading = false;
       });
     } catch (error) {
@@ -114,6 +119,17 @@ class _DuesScreenState extends State<DuesScreen> {
     }
   }
 
+  Future<void> _turnOn() async {
+    final ok = await allowNotifications();
+    if (!mounted) return;
+    setState(() => _allowed = ok);
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Allow notifications for My Finance in the phone settings.'),
+      ));
+    }
+  }
+
   String _when(Due d) {
     final days = d.daysLeft(DateTime.now());
     if (days < 0) return 'OVERDUE or unconfirmed, was due ${formatDate(d.date)}';
@@ -124,7 +140,27 @@ class _DuesScreenState extends State<DuesScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Bills & due dates')),
+      appBar: AppBar(
+        title: const Text('Bills & due dates'),
+        actions: [
+          IconButton(
+            tooltip: 'Test reminder',
+            icon: const Icon(Icons.notifications_active_outlined),
+            onPressed: () async {
+              if (!_allowed) await _turnOn();
+              if (_allowed) await testReminder();
+            },
+          ),
+        ],
+      ),
+      bottomNavigationBar: _allowed
+          ? null
+          : SafeArea(
+              child: ListTile(
+                title: const Text('Bill reminders are off'),
+                trailing: TextButton(onPressed: _turnOn, child: const Text('Turn on')),
+              ),
+            ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _loading ? null : () => _edit(),
         icon: const Icon(Icons.add),

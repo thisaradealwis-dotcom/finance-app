@@ -49,3 +49,20 @@ class Due {
         updatedAt: m['updated_at'] as int,
       );
 }
+
+/// Phone reminders for unpaid bills: 3 days before, 1 day before and on the
+/// day, at 9 am. Times already past are included, so that a reminder the phone
+/// is late with is not cancelled. The phone side schedules only future ones.
+List<Map<String, Object>> reminderPlan(List<Due> dues) => [
+      for (final due in dues)
+        if (!due.paid && !due.deleted)
+          for (final (days, label) in const [(3, 'in 3 days'), (1, 'tomorrow'), (0, 'today')])
+            {
+              // A changed date or amount gives a new key, replacing the old one.
+              'key': '${due.id}|$days|${formatDate(due.date)}|${due.amountCents}',
+              'title': 'Payment due $label',
+              'body': '${due.title}: LKR ${formatCents(due.amountCents)}',
+              'millis': DateTime(due.date.year, due.date.month, due.date.day - days, 9)
+                  .millisecondsSinceEpoch,
+            },
+    ];

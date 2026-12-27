@@ -123,6 +123,21 @@ def backup_file():
     see('MONTH OVERVIEW', 'back on Home after restoring')
 
 
+def reminder():
+    """A scheduled reminder must really reach the notification bar."""
+    adb('shell', 'pm', 'grant', PKG, 'android.permission.POST_NOTIFICATIONS')
+    tap('Home', 'Home tab for bills')
+    tap('Bills and due dates', 'bills screen')
+    tap('Test reminder', 'test reminder')
+    for _ in range(12):
+        time.sleep(5)
+        if 'Test reminder' in adb('shell', 'dumpsys', 'notification', '--noredact'):
+            print('ok: reminder shown')
+            adb('shell', 'input', 'keyevent', '4')
+            return
+    fail('the test reminder never appeared')
+
+
 def app_lock():
     """Turns the lock on, restarts, and unlocks with the phone's PIN."""
     adb('shell', 'locksettings', 'set-pin', '1234')
@@ -172,6 +187,7 @@ def main():
     adb('shell', 'input', 'keyevent', '4')
     import_statement()
     backup_file()
+    reminder()
     tap('Messages', 'Messages tab')
     tap('Open SMS import', 'SMS import')
     tap('Read SMS', 'reading SMS')

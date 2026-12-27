@@ -6,6 +6,7 @@ import '../entry.dart';
 import '../lock.dart';
 import '../export.dart';
 import '../files.dart';
+import '../reminders.dart';
 import '../store.dart';
 import 'dues_screen.dart';
 import 'entry_form.dart';
@@ -46,6 +47,8 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       final entries = await widget.store.month(key);
       final lastBackup = await lastBackupMillis();
+      // Bills may have come from SMS or a restore since the last look.
+      await syncReminders(widget.store);
       if (mounted && key == _monthKey) {
         setState(() { _entries = entries; _lastBackup = lastBackup; _loading = false; });
       }

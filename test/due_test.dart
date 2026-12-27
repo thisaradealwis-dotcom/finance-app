@@ -15,6 +15,18 @@ Entry entry(String id, {String note = '', String date = '2030-01-05'}) => Entry(
     );
 
 void main() {
+  test('plans reminders 3 days, 1 day and 0 days before, only for unpaid bills', () {
+    final bill = Due(id: 'r1', title: 'Card', amountCents: 500, date: DateTime(2027, 1, 2), updatedAt: 1);
+    final paid = Due(id: 'r2', title: 'Old', amountCents: 500, date: DateTime(2027, 1, 2), paid: true, updatedAt: 1);
+    final plan = reminderPlan([bill, paid]);
+    expect([for (final r in plan) r['millis']], [
+      DateTime(2026, 12, 30, 9).millisecondsSinceEpoch,
+      DateTime(2027, 1, 1, 9).millisecondsSinceEpoch,
+      DateTime(2027, 1, 2, 9).millisecondsSinceEpoch,
+    ]);
+    expect(plan.first['key'], 'r1|3|2027-01-02|500');
+  });
+
   test('counts days to a due date and survives saving', () {
     final due = Due(id: 'd', title: 't', amountCents: 5, date: DateTime(2030, 1, 10), updatedAt: 1);
     expect(due.daysLeft(DateTime(2030, 1, 8, 23)), 2);
