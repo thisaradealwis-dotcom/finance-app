@@ -54,7 +54,14 @@ class MainActivity : FlutterActivity() {
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/sms")
             .setMethodCallHandler { call, result ->
-                if (call.method == "runBackgroundNow") {
+                if (call.method == "setDatabaseKey") {
+                    try {
+                        DeviceDbKeyStore.save(applicationContext, call.argument<String>("key") ?: "")
+                        result.success(null)
+                    } catch (e: Exception) {
+                        result.error("key_store_failed", "Could not protect the database key", null)
+                    }
+                } else if (call.method == "runBackgroundNow") {
                     val immediateWork = OneTimeWorkRequestBuilder<WeeklySmsWorker>().build()
                     WorkManager.getInstance(applicationContext).enqueueUniqueWork(
                         "finance-weekly-sms-manual-test",
