@@ -19,7 +19,7 @@ void main() {
     expect(find.text('Private personal workspace'), findsOneWidget);
     expect(find.text('Google Drive backup'), findsOneWidget);
     await scrollToBottom(tester);
-    expect(find.text('IMPLEMENTED'), findsNWidgets(2));
+    expect(find.text('IMPLEMENTED'), findsNWidgets(3));
     expect(find.text('IN PROGRESS'), findsOneWidget);
   });
 
@@ -37,7 +37,7 @@ void main() {
     await tester.tap(find.text('Invitation flow locked'));
     await tester.pumpAndSettle();
     expect(find.text(
-      'The local personal-workspace schema is in place. Family access is locked because repository isolation, device key exchange and encrypted synchronisation are not complete. No data will be shared or uploaded.',
+      'The local Store now scopes records, account permissions and bill-photo encryption to the personal workspace. Family access remains locked until all export/restore paths, device key exchange, revocation and encrypted synchronisation are validated. No data will be shared or uploaded.',
     ), findsOneWidget);
   });
 
