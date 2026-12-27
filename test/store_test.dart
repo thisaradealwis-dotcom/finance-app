@@ -426,6 +426,35 @@ void main() {
     expect((await store.all()), isEmpty);
   });
 
+  test('consistent backup includes account balances, payment history and recurring rules', () async {
+    await store.saveFinancialAccount({
+      'id': 'loan-backup', 'account_type': 'loan', 'name': 'Vehicle loan',
+      'provider': 'Test Finance', 'original_amount_cents': 500000,
+      'outstanding_cents': 300000, 'credit_limit_cents': null,
+      'monthly_payment_cents': 25000, 'interest_rate_bps': 1800,
+      'statement_day': null, 'due_day': null, 'start_date': '2026-01-01',
+      'end_date': null, 'active': 1, 'updated_at': 100,
+    });
+    await store.recordAccountPayment({
+      'id': 'loan-pay-1', 'account_id': 'loan-backup',
+      'amount_cents': 25000, 'payment_date': '2026-12-27',
+      'reference': '', 'note': '', 'updated_at': 200,
+    });
+    await store.saveRecurringBill({
+      'id': 'internet', 'title': 'Internet', 'amount_cents': 500000,
+      'due_day': 15, 'minimum_cents': null, 'next_due_date': '2027-01-15',
+      'active': 1, 'updated_at': 300,
+    });
+    final snapshot = await store.backup();
+    expect(snapshot.financialAccounts.single['outstanding_cents'], 275000);
+    expect(snapshot.accountPayments, hasLength(1));
+    expect(snapshot.recurringBills, hasLength(1));
+    final restored = Backup.decode(snapshot.encode());
+    expect(restored.financialAccounts.single['outstanding_cents'], 275000);
+    expect(restored.accountPayments.single['id'], 'loan-pay-1');
+    expect(restored.recurringBills.single['id'], 'internet');
+  });
+
   test('backup snapshot includes deleted records for safe future sync', () async {
     await store.save(entry());
     await store.delete('entry-1');
