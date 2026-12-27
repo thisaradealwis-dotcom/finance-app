@@ -29,6 +29,7 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Due> _upcomingDues = [];
   List<Map<String, Object?>> _accounts = [];
   bool _loading = true;
+  int _loadGeneration = 0;
   String? _error;
 
   String get _monthKey => formatDate(_month).substring(0, 7);
@@ -41,6 +42,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _load() async {
+    final generation = ++_loadGeneration;
     final key = _monthKey;
     if (mounted) setState(() { _loading = true; _error = null; });
     try {
@@ -53,17 +55,18 @@ class _HomeScreenState extends State<HomeScreen> {
       final entries = results[0] as List<Entry>;
       final dues = results[1] as List<Due>;
       final accounts = results[2] as List<Map<String, Object?>>;
-      await _scheduleDueReminders(dues);
-      if (mounted && key == _monthKey) {
+      if (!mounted || generation != _loadGeneration || key != _monthKey) return;
+      if (mounted) {
         setState(() {
           _entries = entries;
           _upcomingDues = dues;
           _accounts = accounts;
           _loading = false;
         });
+        _scheduleDueReminders(dues);
       }
     } catch (error) {
-      if (mounted && key == _monthKey) {
+      if (mounted && generation == _loadGeneration && key == _monthKey) {
         setState(() { _error = 'Could not load records: $error'; _loading = false; });
       }
     }
