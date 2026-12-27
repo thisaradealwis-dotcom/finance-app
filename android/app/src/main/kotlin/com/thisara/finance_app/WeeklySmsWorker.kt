@@ -25,11 +25,15 @@ class WeeklySmsWorker(context: Context, params: WorkerParameters) : Worker(conte
         val databaseFile = applicationContext.getDatabasePath("finance.db")
         if (!databaseFile.exists()) return Result.retry()
         val db = try {
-            SQLiteDatabase.openDatabase(
-                databaseFile.absolutePath,
+            // sqlcipher-android 4.x uses the five-argument openOrCreateDatabase
+            // API. The file-existence check above prevents accidental creation
+            // when the app's encrypted database has not been initialized.
+            SQLiteDatabase.openOrCreateDatabase(
+                databaseFile,
                 databaseKey,
                 null,
-                SQLiteDatabase.OPEN_READWRITE,
+                null,
+                null,
             )
         } catch (_: Exception) {
             return Result.retry()
