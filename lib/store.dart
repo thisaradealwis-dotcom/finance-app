@@ -620,20 +620,17 @@ class Store {
   }
 
   void _validateEntry(Entry entry) {
-    if (entry.id.trim().isEmpty || entry.id.length > 100 ||
-        entry.id.contains(RegExp(r'[\\x00-\\x1F]'))) {
-      throw ArgumentError('Record ID is invalid');
+    if (entry.id.trim().isEmpty || entry.id.length > 100) {
+      throw ArgumentError('Record ID must contain 1 to 100 characters');
     }
     if (entry.amountCents <= 0 || entry.amountCents > 1000000000000) {
       throw ArgumentError('Amount must be greater than zero and within the supported limit');
     }
-    if (entry.category.trim().isEmpty || entry.category.trim().length > 80 ||
-        entry.category.contains(RegExp(r'[\\x00-\\x1F]'))) {
-      throw ArgumentError('Category must contain 1 to 80 valid characters');
+    if (entry.category.trim().isEmpty || entry.category.trim().length > 80) {
+      throw ArgumentError('Category must contain 1 to 80 characters');
     }
-    if (entry.note.length > 500 ||
-        entry.note.contains(RegExp(r'[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F]'))) {
-      throw ArgumentError('Note must be 500 characters or fewer and contain valid text');
+    if (entry.note.length > 500) {
+      throw ArgumentError('Note must be 500 characters or fewer');
     }
     if (!isValidEntryDate(entry.date)) {
       throw ArgumentError.value(entry.date, 'date', 'Expected a valid YYYY-MM-DD date');
@@ -647,7 +644,11 @@ class Store {
       throw ArgumentError('Record update timestamp cannot be negative');
     }
     if (entry.billFile.isNotEmpty &&
-        (!RegExp(r'^[A-Za-z0-9._-]{1,128}
+        (!RegExp(r'^[A-Za-z0-9._-]{1,128}$').hasMatch(entry.billFile) ||
+            entry.billFile.contains('..'))) {
+      throw ArgumentError('Invalid bill attachment name');
+    }
+  }
 
   void _validateDue(Due due) {
     if (due.id.trim().isEmpty || due.title.trim().isEmpty) {
