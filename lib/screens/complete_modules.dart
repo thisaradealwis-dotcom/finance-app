@@ -7,6 +7,7 @@ import '../security/android_secure_value_store.dart';
 import '../security/device_key_vault.dart';
 import 'dues_screen.dart';
 import 'financial_accounts_screen.dart';
+import 'recurring_bills_screen.dart';
 import 'entry_form.dart';
 import 'feature_screens.dart';
 import 'sms_screen.dart';
@@ -303,6 +304,8 @@ class MoreScreen extends StatelessWidget {
           onTap: () => _open(context, FinancialAccountsScreen(store: store))),
         _MoreTile(icon: Icons.event_note_rounded, title: 'Bills & due dates', detail: 'Upcoming bills, card payments and reminders',
           onTap: () => _open(context, DuesScreen(store: store))),
+        _MoreTile(icon: Icons.event_repeat_rounded, title: 'Recurring bills', detail: 'Set monthly bills and generate upcoming due dates',
+          onTap: () => _open(context, RecurringBillsScreen(store: store))),
         _MoreTile(icon: Icons.flag_rounded, title: 'Financial freedom', detail: 'Savings rate and long-term milestones',
           onTap: () => _open(context, FreedomScreen(store: store))),
         _MoreTile(icon: Icons.local_offer_outlined, title: 'Offers & promotions', detail: 'Review saved promotional messages separately from transactions',
