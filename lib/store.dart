@@ -434,7 +434,7 @@ class Store {
 
   /// Pending, masked messages captured by the Android weekly worker.
   Future<List<Map<String, Object?>>> pendingSmsMessages({int limit = 500}) async {
-    final rows = await _db.query(
+    final rows = await _query(
       'sms_pending',
       where: 'processed = 0',
       orderBy: 'received_at DESC',
@@ -448,7 +448,7 @@ class Store {
     if (values.isEmpty) return;
     await _db.transaction((txn) async {
       for (final id in values) {
-        await txn.update('sms_pending', {'processed': 1}, where: 'id = ?', whereArgs: [id]);
+        await _updateOn(txn, 'sms_pending', {'processed': 1}, where: 'id = ?', whereArgs: [id]);
       }
     });
   }
@@ -474,7 +474,7 @@ class Store {
     if (senderKey.isEmpty || fingerprint.trim().isEmpty) {
       throw ArgumentError('Sender and fingerprint are required');
     }
-    await _db.insert('sms_templates', {
+    await _insert('sms_templates', {
       'sender_key': senderKey,
       'fingerprint': fingerprint,
       'message_kind': kind,
@@ -485,7 +485,7 @@ class Store {
   }
 
   Future<String?> approvedSmsTemplateKind(String sender, String fingerprint) async {
-    final rows = await _db.query('sms_templates',
+    final rows = await _query('sms_templates',
       columns: ['message_kind', 'approved'],
       where: 'sender_key = ? AND fingerprint = ?',
       whereArgs: [_senderKey(sender), fingerprint],
@@ -496,7 +496,7 @@ class Store {
 
   Future<List<Map<String, Object?>>> smsAuditHistory({int limit = 100}) async {
     final safeLimit = limit.clamp(1, 500).toInt();
-    final rows = await _db.query('sms_audit',
+    final rows = await _query('sms_audit',
       orderBy: 'occurred_at DESC', limit: safeLimit);
     return rows.map((row) => Map<String, Object?>.from(row)).toList();
   }
@@ -512,7 +512,7 @@ class Store {
     final senderKey = _senderKey(sender);
     if (senderKey.isEmpty || fingerprint.isEmpty || occurredAt < 0) return;
     final id = 'audit-${_stableHash('$senderKey|$fingerprint|$occurredAt|$decision')}';
-    await _db.insert('sms_audit', {
+    await _insert('sms_audit', {
       'id': id,
       'sender_key': senderKey,
       'fingerprint': fingerprint,
@@ -532,7 +532,7 @@ class Store {
     final senderKey = _senderKey(sender);
     if (senderKey.isEmpty || fingerprint.isEmpty || receivedAt < 0) return;
     final id = 'offer-${_stableHash('$senderKey|$fingerprint|$receivedAt')}';
-    await _db.insert('sms_offers', {
+    await _insert('sms_offers', {
       'id': id,
       'sender_key': senderKey,
       'fingerprint': fingerprint,
@@ -543,7 +543,7 @@ class Store {
   }
 
   Future<List<Map<String, Object?>>> smsOffers({bool includeDismissed = false, int limit = 200}) async {
-    final rows = await _db.query('sms_offers',
+    final rows = await _query('sms_offers',
       where: includeDismissed ? null : 'dismissed = 0',
       orderBy: 'received_at DESC', limit: limit.clamp(1, 1000).toInt());
     return rows.map((row) => Map<String, Object?>.from(row)).toList();
@@ -551,7 +551,7 @@ class Store {
 
   Future<void> dismissSmsOffer(String id) async {
     if (id.trim().isEmpty) return;
-    await _db.update('sms_offers', {'dismissed': 1},
+    await _update('sms_offers', {'dismissed': 1},
       where: 'id = ?', whereArgs: [id]);
   }
 
@@ -573,7 +573,7 @@ class Store {
   }
 
   Future<Map<String, String>> smsSourceRules(String sender) async {
-    final rows = await _db.query(
+    final rows = await _query(
       'sms_source_rules',
       columns: ['message_kind', 'action'],
       where: 'sender_key = ?',
@@ -600,7 +600,7 @@ class Store {
     }
     final key = _senderKey(sender);
     if (key.isEmpty) throw ArgumentError('Sender is required');
-    await _db.insert('sms_source_rules', {
+    await _insert('sms_source_rules', {
       'sender_key': key,
       'message_kind': kind,
       'action': action,
@@ -617,7 +617,7 @@ class Store {
 
   /// Sender policies are local to this phone until encrypted sync is implemented.
   Future<List<Map<String, Object?>>> smsSources() async {
-    final rows = await _db.query('sms_sources', orderBy: 'status, display_name');
+    final rows = await _query('sms_sources', orderBy: 'status, display_name');
     return rows.map((row) => Map<String, Object?>.from(row)).toList();
   }
 
@@ -626,7 +626,7 @@ class Store {
       for (final sender in senders) {
         final display = sender.trim();
         if (display.isEmpty) continue;
-        await txn.insert('sms_sources', {
+        await _insertOn(txn, 'sms_sources', {
           'sender_key': _senderKey(display),
           'display_name': display,
           'status': 'pending',
@@ -641,7 +641,7 @@ class Store {
     if (!allowed.contains(status)) throw ArgumentError('Invalid SMS source status');
     final display = sender.trim();
     if (display.isEmpty) throw ArgumentError('Sender is required');
-    await _db.insert('sms_sources', {
+    await _insert('sms_sources', {
       'sender_key': _senderKey(display),
       'display_name': display,
       'status': status,
@@ -651,11 +651,11 @@ class Store {
 
   /// Removes only the sender policy. Existing financial entries are untouched.
   Future<void> removeSmsSource(String sender) async {
-    await _db.delete('sms_sources', where: 'sender_key = ?', whereArgs: [_senderKey(sender)]);
+    await _delete('sms_sources', where: 'sender_key = ?', whereArgs: [_senderKey(sender)]);
   }
 
   Future<String> smsSourceStatus(String sender) async {
-    final rows = await _db.query('sms_sources',
+    final rows = await _query('sms_sources',
       columns: ['status'], where: 'sender_key = ?', whereArgs: [_senderKey(sender)], limit: 1);
     return rows.isEmpty ? 'pending' : rows.first['status'] as String;
   }
@@ -712,7 +712,7 @@ class Store {
     if (!RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(month)) {
       throw ArgumentError.value(month, 'month', 'Expected YYYY-MM');
     }
-    final rows = await _db.query('monthly_budgets',
+    final rows = await _query('monthly_budgets',
       columns: ['category', 'amount_cents'],
       where: 'month = ?', whereArgs: [month]);
     return {for (final row in rows)
@@ -730,7 +730,7 @@ class Store {
         amountCents <= 0 || amountCents > 1000000000000) {
       throw ArgumentError('Invalid monthly budget');
     }
-    await _db.insert('monthly_budgets', {
+    await _insert('monthly_budgets', {
       'month': month, 'category': category.trim(),
       'amount_cents': amountCents,
       'updated_at': DateTime.now().millisecondsSinceEpoch,
@@ -745,7 +745,7 @@ class Store {
         amountCents <= 0 || amountCents > 1000000000000) {
       throw ArgumentError('Invalid monthly income target');
     }
-    await _db.insert('monthly_budgets', {
+    await _insert('monthly_budgets', {
       'month': month, 'category': '__income_target__',
       'amount_cents': amountCents,
       'updated_at': DateTime.now().millisecondsSinceEpoch,
@@ -755,7 +755,7 @@ class Store {
   Future<void> deleteMonthlyBudget(String month, String category) async {
     if (!RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(month) ||
         category.trim().isEmpty) return;
-    await _db.delete('monthly_budgets',
+    await _delete('monthly_budgets',
       where: 'month = ? AND category = ?', whereArgs: [month, category]);
   }
 
@@ -764,7 +764,7 @@ class Store {
     final args = <Object?>[];
     if (!includeInactive) clauses.add('active = 1');
     if (type != null) { clauses.add('account_type = ?'); args.add(type); }
-    final rows = await _db.query('financial_accounts',
+    final rows = await _query('financial_accounts',
       where: clauses.isEmpty ? null : clauses.join(' AND '),
       whereArgs: args.isEmpty ? null : args,
       orderBy: 'account_type, name');
@@ -816,12 +816,12 @@ class Store {
         (end != null && (end is! String || !isValidEntryDate(end) || end.compareTo(start) < 0))) {
       throw ArgumentError('Account dates are invalid');
     }
-    await _db.insert('financial_accounts', account, conflictAlgorithm: ConflictAlgorithm.replace);
+    await _insert('financial_accounts', account, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<void> archiveFinancialAccount(String id) async {
     if (id.trim().isEmpty) return;
-    await _db.update('financial_accounts', {
+    await _update('financial_accounts', {
       'active': 0, 'updated_at': DateTime.now().millisecondsSinceEpoch,
     }, where: 'id = ?', whereArgs: [id]);
   }
@@ -846,7 +846,7 @@ class Store {
       throw ArgumentError('Invalid payment details');
     }
     return _db.transaction((txn) async {
-      final duplicate = await txn.query('account_payments',
+      final duplicate = await _queryOn(txn, 'account_payments',
         where: 'id = ?', whereArgs: [id], limit: 1);
       if (duplicate.isNotEmpty) {
         final existing = duplicate.first;
@@ -858,7 +858,7 @@ class Store {
         if (!same) throw StateError('Payment ID already exists with different details.');
         return false;
       }
-      final accounts = await txn.query('financial_accounts',
+      final accounts = await _queryOn(txn, 'financial_accounts',
         columns: ['outstanding_cents', 'active', 'updated_at'],
         where: 'id = ?', whereArgs: [accountId], limit: 1);
       if (accounts.isEmpty || accounts.first['active'] != 1) {
@@ -870,12 +870,12 @@ class Store {
       }
       final previousUpdated = accounts.first['updated_at'] as int;
       final accountUpdated = updatedAt > previousUpdated ? updatedAt : previousUpdated + 1;
-      await txn.insert('account_payments', {
+      await _insertOn(txn, 'account_payments', {
         'id': id, 'account_id': accountId, 'amount_cents': amount,
         'payment_date': date, 'reference': reference.trim(),
         'note': note.trim(), 'updated_at': updatedAt,
       });
-      await txn.update('financial_accounts', {
+      await _updateOn(txn, 'financial_accounts', {
         'outstanding_cents': outstanding - amount,
         'updated_at': accountUpdated,
       }, where: 'id = ?', whereArgs: [accountId]);
@@ -885,14 +885,14 @@ class Store {
 
   Future<List<Map<String, Object?>>> accountPayments(String accountId) async {
     if (accountId.trim().isEmpty) return [];
-    final rows = await _db.query('account_payments',
+    final rows = await _query('account_payments',
       where: 'account_id = ?', whereArgs: [accountId],
       orderBy: 'payment_date DESC, updated_at DESC');
     return rows.map((row) => Map<String, Object?>.from(row)).toList();
   }
 
   Future<List<Map<String, Object?>>> recurringBills({bool includeInactive = false}) async {
-    final rows = await _db.query('recurring_bills',
+    final rows = await _query('recurring_bills',
       where: includeInactive ? null : 'active = 1',
       orderBy: 'next_due_date');
     return rows.map((row) => Map<String, Object?>.from(row)).toList();
@@ -917,7 +917,7 @@ class Store {
         updatedAt is! int || updatedAt < 0) {
       throw ArgumentError('Invalid recurring bill details');
     }
-    await _db.insert('recurring_bills', {
+    await _insert('recurring_bills', {
       'id': id, 'title': title.trim(), 'amount_cents': amount,
       'due_day': dueDay, 'minimum_cents': minimum,
       'next_due_date': nextDate, 'active': active, 'updated_at': updatedAt,
@@ -926,7 +926,7 @@ class Store {
 
   Future<void> archiveRecurringBill(String id) async {
     if (id.trim().isEmpty) return;
-    await _db.update('recurring_bills', {
+    await _update('recurring_bills', {
       'active': 0, 'updated_at': DateTime.now().millisecondsSinceEpoch,
     }, where: 'id = ?', whereArgs: [id]);
   }
@@ -942,7 +942,7 @@ class Store {
   Future<int> generateRecurringDues({DateTime? through}) async {
     final cutoff = through ?? DateTime.now().add(const Duration(days: 90));
     return _db.transaction((txn) async {
-      final templates = await txn.query('recurring_bills',
+      final templates = await _queryOn(txn, 'recurring_bills',
         where: 'active = 1', orderBy: 'next_due_date');
       var created = 0;
       for (final template in templates) {
@@ -954,7 +954,7 @@ class Store {
         var next = DateTime.parse(template['next_due_date'] as String);
         while (!next.isAfter(DateTime(cutoff.year, cutoff.month, cutoff.day))) {
           final dueId = 'rec-$id-${formatDate(next)}';
-          final inserted = await txn.insert('dues', {
+          final inserted = await _insertOn(txn, 'dues', {
             'id': dueId, 'title': title, 'amount_cents': amount,
             'date': formatDate(next), 'minimum_cents': minimum,
             'paid': 0, 'deleted': 0,
@@ -963,7 +963,7 @@ class Store {
           if (inserted > 0) created++;
           next = _nextMonthlyDue(next, day);
         }
-        await txn.update('recurring_bills', {
+        await _updateOn(txn, 'recurring_bills', {
           'next_due_date': formatDate(next),
           'updated_at': DateTime.now().millisecondsSinceEpoch,
         }, where: 'id = ?', whereArgs: [id]);
@@ -974,7 +974,7 @@ class Store {
 
   /// Unpaid bills, earliest first.
   Future<List<Due>> unpaidDues() async {
-    final rows = await _db.query(
+    final rows = await _query(
       'dues',
       where: 'paid = 0 AND deleted = 0',
       orderBy: 'date',
@@ -985,7 +985,7 @@ class Store {
   Future<void> saveDue(Due due) async {
     _validateDue(due);
     await _db.transaction((txn) async {
-      final rows = await txn.query(
+      final rows = await _queryOn(txn, 
         'dues',
         columns: ['updated_at'],
         where: 'id = ?',
@@ -999,7 +999,7 @@ class Store {
           row['updated_at'] = previous + 1;
         }
       }
-      await txn.insert('dues', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      await _insertOn(txn, 'dues', row, conflictAlgorithm: ConflictAlgorithm.replace);
     });
   }
 
@@ -1007,19 +1007,19 @@ class Store {
   Future<void> refreshDueFromSms(Due due) async {
     _validateDue(due);
     await _db.transaction((txn) async {
-      final rows = await txn.query(
+      final rows = await _queryOn(txn, 
         'dues',
         where: 'id = ?',
         whereArgs: [due.id],
         limit: 1,
       );
       if (rows.isEmpty) {
-        await txn.insert('dues', due.toMap());
+        await _insertOn(txn, 'dues', due.toMap());
         return;
       }
       final old = Due.fromMap(Map<String, Object?>.from(rows.first));
       if (old.paid || old.deleted || due.updatedAt <= old.updatedAt) return;
-      await txn.update(
+      await _updateOn(txn, 
         'dues',
         Due(
           id: due.id,
@@ -1039,12 +1039,12 @@ class Store {
 
   /// Reads every financial table in one transaction for a consistent snapshot.
   Future<Backup> backup() => _db.transaction((txn) async {
-        final entries = await txn.query('entries');
-        final dues = await txn.query('dues');
-        final accounts = await txn.query('financial_accounts');
-        final payments = await txn.query('account_payments');
-        final recurring = await txn.query('recurring_bills');
-        final budgets = await txn.query('monthly_budgets');
+        final entries = await _queryOn(txn, 'entries');
+        final dues = await _queryOn(txn, 'dues');
+        final accounts = await _queryOn(txn, 'financial_accounts');
+        final payments = await _queryOn(txn, 'account_payments');
+        final recurring = await _queryOn(txn, 'recurring_bills');
+        final budgets = await _queryOn(txn, 'monthly_budgets');
         return Backup(
           entries.map((row) => Entry.fromMap(Map<String, Object?>.from(row))).toList(),
           dues.map((row) => Due.fromMap(Map<String, Object?>.from(row))).toList(),
@@ -1148,7 +1148,7 @@ class Store {
       var changed = 0;
 
       Future<void> merge(String table, Map<String, Object?> row) async {
-        final old = await txn.query(
+        final old = await _queryOn(txn, 
           table,
           where: 'id = ?',
           whereArgs: [row['id']],
@@ -1169,7 +1169,7 @@ class Store {
             return;
           }
         }
-        await txn.insert(table, row, conflictAlgorithm: ConflictAlgorithm.replace);
+        await _insertOn(txn, table, row, conflictAlgorithm: ConflictAlgorithm.replace);
         changed++;
       }
 
@@ -1189,7 +1189,7 @@ class Store {
         await merge('recurring_bills', bill);
       }
       for (final budget in backup.monthlyBudgets) {
-        final old = await txn.query('monthly_budgets',
+        final old = await _queryOn(txn, 'monthly_budgets',
           where: 'month = ? AND category = ?',
           whereArgs: [budget['month'], budget['category']], limit: 1);
         if (old.isNotEmpty) {
@@ -1202,7 +1202,7 @@ class Store {
           }
           if (oldTime == newTime) continue;
         }
-        await txn.insert('monthly_budgets', budget, conflictAlgorithm: ConflictAlgorithm.replace);
+        await _insertOn(txn, 'monthly_budgets', budget, conflictAlgorithm: ConflictAlgorithm.replace);
         changed++;
       }
       return changed;
@@ -1214,7 +1214,7 @@ class Store {
     if (!RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(month)) {
       throw ArgumentError.value(month, 'month', 'Expected a valid YYYY-MM month');
     }
-    final rows = await _db.query(
+    final rows = await _query(
       'entries',
       where: 'deleted = 0 AND date LIKE ?',
       whereArgs: ['$month-%'],
@@ -1224,7 +1224,7 @@ class Store {
   }
 
   Future<List<Entry>> all() async {
-    final rows = await _db.query(
+    final rows = await _query(
       'entries',
       where: 'deleted = 0',
       orderBy: 'date DESC, updated_at DESC',
@@ -1258,7 +1258,7 @@ class Store {
       filters.add('(category LIKE ? OR note LIKE ? OR date LIKE ?)');
       args.addAll([pattern, pattern, pattern]);
     }
-    final rows = await _db.query(
+    final rows = await _query(
       'entries',
       where: filters.join(' AND '),
       whereArgs: args,
@@ -1271,14 +1271,14 @@ class Store {
 
   /// Includes deleted IDs so an imported SMS cannot resurrect a deleted item.
   Future<Set<String>> allIds() async {
-    final rows = await _db.query('entries', columns: ['id']);
+    final rows = await _query('entries', columns: ['id']);
     return rows.map((row) => row['id'] as String).toSet();
   }
 
   Future<void> save(Entry entry) async {
     _validateEntry(entry);
     await _db.transaction((txn) async {
-      final rows = await txn.query(
+      final rows = await _queryOn(txn, 
         'entries',
         columns: ['updated_at'],
         where: 'id = ?',
@@ -1292,7 +1292,7 @@ class Store {
           row['updated_at'] = previous + 1;
         }
       }
-      await txn.insert('entries', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      await _insertOn(txn, 'entries', row, conflictAlgorithm: ConflictAlgorithm.replace);
     });
   }
 
@@ -1309,7 +1309,7 @@ class Store {
     return _db.transaction((txn) async {
       var inserted = 0;
       for (final entry in entries) {
-        final rowId = await txn.insert(
+        final rowId = await _insertOn(txn, 
           'entries',
           entry.toMap(),
           conflictAlgorithm: ConflictAlgorithm.ignore,
@@ -1323,7 +1323,7 @@ class Store {
   Future<void> delete(String id) async {
     if (id.trim().isEmpty) throw ArgumentError('Record ID is required');
     await _db.transaction((txn) async {
-      final rows = await txn.query(
+      final rows = await _queryOn(txn, 
         'entries',
         columns: ['updated_at', 'deleted'],
         where: 'id = ?',
@@ -1333,7 +1333,7 @@ class Store {
       if (rows.isEmpty || rows.first['deleted'] == 1) return;
       final previous = rows.first['updated_at'] as int;
       final now = DateTime.now().millisecondsSinceEpoch;
-      await txn.update(
+      await _updateOn(txn, 
         'entries',
         {'deleted': 1, 'updated_at': now > previous ? now : previous + 1},
         where: 'id = ?',
@@ -1396,7 +1396,7 @@ class Store {
       final tables = <String, List<Map<String, Object?>>>{};
       for (final item in tableRows) {
         final name = item['name'] as String;
-        final rows = await txn.query(name);
+        final rows = await _queryOn(txn, name);
         tables[name] = rows.map((row) => Map<String, Object?>.from(row)).toList();
       }
       return tables;
@@ -1531,7 +1531,7 @@ class Store {
     await staged.create(recursive: true);
 
     final previousAttachmentNames = <String>{};
-    final previousRows = await _db.query('entries', columns: ['bill_file']);
+    final previousRows = await _query('entries', columns: ['bill_file']);
     for (final row in previousRows) {
       final name = row['bill_file'];
       if (name is String && name.isNotEmpty) previousAttachmentNames.add(name);
@@ -1583,7 +1583,7 @@ class Store {
           'workspace_account_visibility',
           'workspace_migration_state',
         };
-        final activePersonal = await _db.query(
+        final activePersonal = await _query(
           'workspaces',
           columns: ['workspace_id'],
           where: "workspace_type='personal' AND status='active'",
@@ -1609,14 +1609,14 @@ class Store {
           // authorization metadata intact throughout the replacement.
           for (final table in currentTables.reversed) {
             if (localWorkspaceTables.contains(table)) continue;
-            await txn.delete(table);
+            await _deleteOn(txn, table);
           }
           // The workspace registry remains present, so personal-only triggers
           // can validate every inserted record during restore.
           for (final table in currentTables) {
             if (localWorkspaceTables.contains(table)) continue;
             for (final row in tables[table]!) {
-              await txn.insert(table, row);
+              await _insertOn(txn, table, row);
             }
           }
         });
@@ -1644,6 +1644,125 @@ class Store {
       }
     }
     return tables.values.fold<int>(0, (count, rows) => count + rows.length);
+  }
+
+
+  bool _isWorkspaceScoped(String table) =>
+      WorkspaceSchema.scopedTables.contains(table);
+
+  ({String? where, List<Object?>? whereArgs}) _scopePredicate(
+    String table,
+    String? where,
+    List<Object?>? whereArgs,
+  ) {
+    if (!_isWorkspaceScoped(table)) {
+      return (where: where, whereArgs: whereArgs);
+    }
+    return (
+      where: where == null ? 'workspace_id = ?' : '($where) AND workspace_id = ?',
+      whereArgs: [...?whereArgs, workspace.workspaceId],
+    );
+  }
+
+  Map<String, Object?> _scopeValues(
+    String table,
+    Map<String, Object?> values,
+  ) {
+    if (!_isWorkspaceScoped(table)) return values;
+    final suppliedWorkspace = values['workspace_id'];
+    if (suppliedWorkspace != null && suppliedWorkspace != workspace.workspaceId) {
+      throw StateError('Write rejected: record belongs to a different workspace.');
+    }
+    return {...values, 'workspace_id': workspace.workspaceId};
+  }
+
+  Future<List<Map<String, Object?>>> _query(
+    String table, {
+    bool? distinct,
+    List<String>? columns,
+    String? where,
+    List<Object?>? whereArgs,
+    String? groupBy,
+    String? having,
+    String? orderBy,
+    int? limit,
+    int? offset,
+  }) => _queryOn(_db, table,
+    distinct: distinct, columns: columns, where: where, whereArgs: whereArgs,
+    groupBy: groupBy, having: having, orderBy: orderBy,
+    limit: limit, offset: offset);
+
+  Future<List<Map<String, Object?>>> _queryOn(
+    DatabaseExecutor executor,
+    String table, {
+    bool? distinct,
+    List<String>? columns,
+    String? where,
+    List<Object?>? whereArgs,
+    String? groupBy,
+    String? having,
+    String? orderBy,
+    int? limit,
+    int? offset,
+  }) {
+    final scoped = _scopePredicate(table, where, whereArgs);
+    return executor.query(table, distinct: distinct, columns: columns,
+      where: scoped.where, whereArgs: scoped.whereArgs,
+      groupBy: groupBy, having: having, orderBy: orderBy,
+      limit: limit, offset: offset);
+  }
+
+  Future<int> _insert(
+    String table,
+    Map<String, Object?> values, {
+    ConflictAlgorithm? conflictAlgorithm,
+  }) => _insertOn(_db, table, values, conflictAlgorithm: conflictAlgorithm);
+
+  Future<int> _insertOn(
+    DatabaseExecutor executor,
+    String table,
+    Map<String, Object?> values, {
+    ConflictAlgorithm? conflictAlgorithm,
+  }) => executor.insert(table, _scopeValues(table, values),
+    conflictAlgorithm: conflictAlgorithm);
+
+  Future<int> _update(
+    String table,
+    Map<String, Object?> values, {
+    String? where,
+    List<Object?>? whereArgs,
+    ConflictAlgorithm? conflictAlgorithm,
+  }) => _updateOn(_db, table, values, where: where, whereArgs: whereArgs,
+    conflictAlgorithm: conflictAlgorithm);
+
+  Future<int> _updateOn(
+    DatabaseExecutor executor,
+    String table,
+    Map<String, Object?> values, {
+    String? where,
+    List<Object?>? whereArgs,
+    ConflictAlgorithm? conflictAlgorithm,
+  }) {
+    final scoped = _scopePredicate(table, where, whereArgs);
+    return executor.update(table, _scopeValues(table, values),
+      where: scoped.where, whereArgs: scoped.whereArgs,
+      conflictAlgorithm: conflictAlgorithm);
+  }
+
+  Future<int> _delete(
+    String table, {
+    String? where,
+    List<Object?>? whereArgs,
+  }) => _deleteOn(_db, table, where: where, whereArgs: whereArgs);
+
+  Future<int> _deleteOn(
+    DatabaseExecutor executor,
+    String table, {
+    String? where,
+    List<Object?>? whereArgs,
+  }) {
+    final scoped = _scopePredicate(table, where, whereArgs);
+    return executor.delete(table, where: scoped.where, whereArgs: scoped.whereArgs);
   }
 
   Future<void> close() => _db.close();
