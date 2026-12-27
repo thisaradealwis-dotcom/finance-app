@@ -270,7 +270,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('MONTHLY BALANCE', style: TextStyle(
+                        const Text('MONTHLY NET CASH FLOW', style: TextStyle(
                           color: Color(0xFFD6E9ED), fontSize: 10,
                           fontWeight: FontWeight.w800, letterSpacing: 1.3,
                         )),
@@ -278,6 +278,9 @@ class _HomeScreenState extends State<HomeScreen> {
                         Text('LKR ${formatCents(balance)}', maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(color: Colors.white, fontSize: 27, fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 4),
+                        const Text('Income minus expenses for the selected month; not your bank balance.',
+                          style: TextStyle(color: Color(0xFFD6E9ED), fontSize: 10)),
                         const SizedBox(height: 18),
                         Row(children: [
                           Expanded(child: _metric('Income', income, Icons.south_west_rounded)),
