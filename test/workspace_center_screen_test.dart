@@ -10,7 +10,17 @@ void main() {
     expect(find.text('Family workspace'), findsOneWidget);
     expect(find.text('Private personal workspace'), findsOneWidget);
     expect(find.text('Google Drive backup'), findsOneWidget);
-    expect(find.text('IMPLEMENTED'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('IMPLEMENTED').first,
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('IMPLEMENTED'), findsNWidgets(2));
+    await tester.scrollUntilVisible(
+      find.text('IN PROGRESS'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('IN PROGRESS'), findsOneWidget);
   });
 
@@ -23,9 +33,10 @@ void main() {
     expect(find.text('MEMBER'), findsOneWidget);
     expect(find.text('READ_ONLY'), findsOneWidget);
     expect(find.text('Family invitations'), findsOneWidget);
-    await tester.dragUntilVisible(
-      find.text('Invitation flow locked'), find.byType(ListView),
-      const Offset(0, -300),
+    await tester.scrollUntilVisible(
+      find.text('Invitation flow locked'),
+      250,
+      scrollable: find.byType(Scrollable).first,
     );
     await tester.tap(find.text('Invitation flow locked'));
     await tester.pumpAndSettle();
