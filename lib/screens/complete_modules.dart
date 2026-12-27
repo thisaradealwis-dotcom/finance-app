@@ -348,6 +348,8 @@ class SettingsScreen extends StatelessWidget {
             detail: 'Your current records are stored on this phone. Cloud backup and multi-device sync are not connected.'),
           _SettingsItem(icon: Icons.lock_outline_rounded, title: 'Encryption status',
             detail: 'The app now requires a recovery passphrase at startup. SQLCipher database encryption and AES-GCM bill-photo encryption are wired into the feature branch, but the migration and device tests are still pending. Treat this as an unverified security build; do not enter real financial data yet.'),
+          _SettingsItem(icon: Icons.password_rounded, title: 'Local authentication',
+            detail: 'A recovery passphrase is required on every app launch. Repeated incorrect attempts trigger an increasing local lockout. Biometric unlock and automatic session timeout are not implemented yet.'),
           _SettingsItem(icon: Icons.backup_outlined, title: 'Backup and restore',
             detail: 'Manual clipboard backup is available. It is plain text and does not include bill photos. Treat it as sensitive information.'),
         ]),
