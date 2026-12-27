@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -63,7 +64,7 @@ class _HomeScreenState extends State<HomeScreen> {
           _accounts = accounts;
           _loading = false;
         });
-        _scheduleDueReminders(dues);
+        unawaited(_scheduleDueReminders(dues));
       }
     } catch (error) {
       if (mounted && generation == _loadGeneration && key == _monthKey) {
@@ -93,6 +94,8 @@ class _HomeScreenState extends State<HomeScreen> {
         // In-app due visibility remains available if background scheduling fails.
       } on MissingPluginException {
         return;
+      } catch (_) {
+        // Reminder scheduling is optional and must never block the dashboard.
       }
     }
   }
