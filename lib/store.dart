@@ -1398,8 +1398,15 @@ class Store {
       if (rawRows is! List || rawRows.length > 1000000) {
         throw const FormatException('Backup contains an invalid table.');
       }
+      final columnRows = await _db.rawQuery('PRAGMA table_info("$table")');
+      final allowedColumns = columnRows.map((column) => column['name'] as String).toSet();
       tables[table] = rawRows.map((row) {
-        if (row is! Map) throw const FormatException('Backup contains an invalid row.');
+        if (row is! Map ||
+            row.keys.any((key) => key is! String || !allowedColumns.contains(key)) ||
+            row.values.any((value) =>
+                value is Map || value is List || value is bool)) {
+          throw const FormatException('Backup contains an invalid database row.');
+        }
         return Map<String, Object?>.from(row);
       }).toList();
     }
