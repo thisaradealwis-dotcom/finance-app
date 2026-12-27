@@ -1,4 +1,7 @@
 import 'dart:io';
+import 'dart:convert';
+
+import 'package:cryptography/cryptography.dart';
 import 'dart:math';
 
 import 'package:finance_app/security/encrypted_attachment_store.dart';
@@ -114,4 +117,25 @@ void main() {
       workspaceId: 'workspace-a',
     ), equals(clear));
   });
+
+  test('reads legacy version 1 attachments during migration', () async {
+    const id = 'legacy-photo.jpg';
+    const magic = <int>[70, 65, 80, 72, 79, 84, 79, 1];
+    final nonce = List<int>.generate(12, (index) => index + 1);
+    final box = await AesGcm.with256bits().encrypt(
+      clear,
+      secretKey: SecretKey(key),
+      nonce: nonce,
+      aad: <int>[...magic, ...utf8.encode(id)],
+    );
+    final file = File('${directory.path}/legacy.bin');
+    await file.writeAsBytes([
+      ...magic, ...box.nonce, ...box.mac.bytes, ...box.cipherText,
+    ]);
+    expect(await store.read(
+      source: file, dataKey: key, attachmentId: id,
+      workspaceId: 'workspace-a',
+    ), equals(clear));
+  });
+
 }
