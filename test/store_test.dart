@@ -214,7 +214,7 @@ void main() {
     expect(await store.recordAccountPayment(payment), isFalse);
     expect((await store.financialAccounts()).single['outstanding_cents'], 250000);
     expect(await store.accountPayments('loan-1'), hasLength(1));
-    expect(() => store.recordAccountPayment({
+    await expectLater(store.recordAccountPayment({
       ...payment, 'id': 'payment-2', 'amount_cents': 300000,
     }), throwsArgumentError);
     expect((await store.financialAccounts()).single['outstanding_cents'], 250000);
