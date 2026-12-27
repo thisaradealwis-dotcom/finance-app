@@ -123,6 +123,45 @@ def backup_file():
     see('MONTH OVERVIEW', 'back on Home after restoring')
 
 
+def waiting_jobs():
+    out = adb('shell', 'dumpsys', 'jobscheduler')
+    return len({l.strip().split(':')[0] for l in out.splitlines() if 'JOB #' in l and PKG in l})
+
+
+def tap_field(index, text):
+    """Types into the text box number [index] of the open dialog."""
+    boxes = re.findall(r'<node [^>]*class="android.widget.EditText"[^>]*>', screen())
+    if len(boxes) <= index:
+        print(screen()[:4000])
+        fail('text box not found')
+    x1, y1, x2, y2 = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', boxes[index]).groups())
+    adb('shell', 'input', 'tap', str((x1 + x2) // 2), str((y1 + y2) // 2))
+    time.sleep(2)
+    adb('shell', 'input', 'text', text)
+    time.sleep(2)
+
+
+def bill_schedules_reminders():
+    """A bill due next month must leave three reminders waiting."""
+    before = waiting_jobs()
+    tap('Add bill', 'new bill')
+    tap_field(0, 'Testbill')
+    tap_field(1, '500')
+    adb('shell', 'input', 'keyevent', '111')  # close the keyboard
+    time.sleep(2)
+    tap('Due ', 'due date')
+    tap('Next month', 'next month')
+    tap('15', 'the 15th')
+    tap('OK', 'date chosen')
+    tap('Save', 'bill saved')
+    see('Testbill', 'bill in the list')
+    time.sleep(5)
+    after = waiting_jobs()
+    if after < before + 3:
+        fail(f'reminders were not scheduled: {before} jobs before, {after} after')
+    print(f'ok: reminders waiting ({before} -> {after})')
+
+
 def reminder():
     """A scheduled reminder must really reach the notification bar."""
     adb('shell', 'pm', 'grant', PKG, 'android.permission.POST_NOTIFICATIONS')
@@ -133,6 +172,7 @@ def reminder():
         time.sleep(5)
         if 'Test reminder' in adb('shell', 'dumpsys', 'notification', '--noredact'):
             print('ok: reminder shown')
+            bill_schedules_reminders()
             adb('shell', 'input', 'keyevent', '4')
             return
     fail('the test reminder never appeared')
