@@ -36,3 +36,16 @@ Do not enable family sharing or upload family financial data at this stage.
 4. Design and test a versioned, replay-resistant invitation and workspace-key wrapping protocol with QR fingerprint verification and explicit acceptance.
 5. Implement member revocation and key rotation, then test Google Drive Picker and `drive.file` permissions with two separate Google accounts before encrypted append-only delta sync.
 6. Enable family workspaces only after all isolation, key-revocation and cross-device acceptance tests pass.
+
+
+## Signed device-enrollment handshake foundation
+
+The development branch now includes `lib/workspace/device_enrollment_protocol.dart`:
+
+- A short-lived (1–30 minute) invitation offer binds workspace ID, one-time invitation ID, inviter device ID, X25519/Ed25519 public keys and a random 256-bit challenge.
+- The inviter signs the canonical offer fields with its Ed25519 device identity.
+- The accepting device returns a signed acceptance bound to the offer digest, workspace, invitation and accepting device public keys.
+- Verification rejects invalid signatures, expired offers, changed workspace/invitation fields and acceptance replay against a different offer.
+- Both devices can derive the same 20-character pairing fingerprint from the two public identities and the workspace/invitation context for comparison over a separate trusted channel.
+
+This is a protocol primitive, not a complete invitation workflow. It does **not** persist or consume one-time invitation IDs, authenticate a human owner, establish Drive folder permissions, add membership, wrap or distribute a workspace key, rotate keys, or protect against a compromised device clock. The application must compare the fingerprint out of band and require explicit owner approval before any workspace key is wrapped. Invitation IDs must be stored and atomically marked consumed by the future enrollment repository. Family workspaces remain disabled.
