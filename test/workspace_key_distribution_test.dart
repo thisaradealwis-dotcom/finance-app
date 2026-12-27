@@ -145,6 +145,7 @@ void main() {
       senderEncryptionPublicKey: envelope.senderEncryptionPublicKey,
       senderSigningPublicKey: envelope.senderSigningPublicKey,
       recipientEncryptionPublicKey: envelope.recipientEncryptionPublicKey,
+      recipientSigningPublicKey: envelope.recipientSigningPublicKey,
       workspaceKeyVersion: envelope.workspaceKeyVersion, nonce: envelope.nonce,
       ciphertext: envelope.ciphertext, mac: envelope.mac, signature: envelope.signature,
     );
