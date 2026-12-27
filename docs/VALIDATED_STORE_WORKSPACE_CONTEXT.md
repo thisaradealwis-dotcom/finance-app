@@ -65,3 +65,20 @@ A durable `workspace_enrollment_invitations` table and `EnrollmentInvitationRepo
 **Transaction requirement:** the repository must be given a SQLite transaction executor, and invitation consumption must be committed in the same transaction as membership and device registration. The current code provides this primitive and tests its transactional use; it is not yet wired to a user-facing invite flow.
 
 The table does not itself authenticate the owner, verify signatures, prove the out-of-band fingerprint, grant Drive access, or distribute workspace keys. Those checks must be performed by the orchestration layer before consume(), and family workspaces remain disabled.
+
+
+## X25519 workspace-key distribution primitive
+
+The branch now includes `WorkspaceKeyDistribution` and `WorkspaceKeyEnvelope`:
+
+- The sender derives a context-specific 256-bit wrapping key using the existing X25519/HKDF device identity primitive.
+- The wrapping context binds workspace ID, invitation ID and both device public identities.
+- The workspace's 32-byte key is encrypted with AES-256-GCM using fresh nonce and associated data.
+- The envelope is signed by the sender's Ed25519 device identity.
+- The envelope identifies the recipient device and binds both its X25519 and Ed25519 public keys.
+- Unwrap requires the original signed offer and acceptance, verifies them again, checks both public identities and owner fingerprint approval, verifies the envelope signature, then authenticates/decrypts the key.
+- The envelope serializes ciphertext and metadata only; the raw workspace key is not serialized.
+
+**Not yet implemented:** persisting the workspace key into a dedicated secure key store; a user-facing fingerprint confirmation screen; atomic enrollment orchestration joining invitation consumption, membership/device registration and key import; Drive permissions; member removal and key rotation. The approval boolean is an orchestration boundary, not a substitute for a real UI confirmation. This primitive must not be used by background jobs or automatic enrollment.
+
+The existing secure-storage adapter does not currently prove hardware-backed key protection. Family workspace activation and financial-data sharing remain disabled.
