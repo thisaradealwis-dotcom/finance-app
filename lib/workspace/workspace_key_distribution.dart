@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:cryptography/cryptography.dart';
 
 import 'device_identity_vault.dart';
+import 'device_enrollment_protocol.dart';
 
 /// Client-side encrypted copy of a workspace key, addressed to one device.
 ///
@@ -106,11 +107,25 @@ class WorkspaceKeyDistribution {
     required String invitationId,
     required int workspaceKeyVersion,
     required List<int> workspaceKey,
-    required bool verifiedAcceptance,
+    required DeviceEnrollmentOffer offer,
+    required DeviceEnrollmentAcceptance acceptance,
     required bool ownerApprovedFingerprint,
   }) async {
     _validateContext(workspaceId, invitationId, workspaceKeyVersion, workspaceKey);
-    if (!verifiedAcceptance || !ownerApprovedFingerprint) {
+    final acceptanceValid = await DeviceEnrollmentProtocol.verifyAcceptance(
+      offer: offer,
+      acceptance: acceptance,
+    );
+    if (!acceptanceValid ||
+        offer.workspaceId != workspaceId ||
+        offer.invitationId != invitationId ||
+        offer.inviterDeviceId != sender.deviceId ||
+        offer.inviterEncryptionPublicKey != sender.encryptionPublicKey ||
+        offer.inviterSigningPublicKey != sender.signingPublicKey ||
+        acceptance.acceptingDeviceId != recipient.deviceId ||
+        acceptance.acceptingEncryptionPublicKey != recipient.encryptionPublicKey ||
+        acceptance.acceptingSigningPublicKey != recipient.signingPublicKey ||
+        !ownerApprovedFingerprint) {
       throw StateError(
         'Verified device acceptance and explicit owner fingerprint approval are required.',
       );
@@ -179,11 +194,24 @@ class WorkspaceKeyDistribution {
     required DeviceIdentityVault recipientVault,
     required DeviceIdentity recipient,
     required WorkspaceKeyEnvelope envelope,
-    required bool verifiedAcceptance,
+    required DeviceEnrollmentOffer offer,
+    required DeviceEnrollmentAcceptance acceptance,
     required bool ownerApprovedFingerprint,
   }) async {
-    if (!verifiedAcceptance || !ownerApprovedFingerprint) {
-      throw StateError('Enrollment approval is required before key import.');
+    final acceptanceValid = await DeviceEnrollmentProtocol.verifyAcceptance(
+      offer: offer,
+      acceptance: acceptance,
+    );
+    if (!acceptanceValid ||
+        offer.workspaceId != envelope.workspaceId ||
+        offer.invitationId != envelope.invitationId ||
+        offer.inviterDeviceId != envelope.senderDeviceId ||
+        offer.inviterEncryptionPublicKey != envelope.senderEncryptionPublicKey ||
+        offer.inviterSigningPublicKey != envelope.senderSigningPublicKey ||
+        acceptance.acceptingDeviceId != envelope.recipientDeviceId ||
+        acceptance.acceptingEncryptionPublicKey != envelope.recipientEncryptionPublicKey ||
+        !ownerApprovedFingerprint) {
+      throw StateError('Verified enrollment approval is required before key import.');
     }
     _validateEnvelope(envelope);
     if (envelope.recipientDeviceId != recipient.deviceId ||
