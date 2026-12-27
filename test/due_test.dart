@@ -22,6 +22,22 @@ void main() {
     expect(Due.fromMap(due.toMap()).toMap(), due.toMap());
   });
 
+  test('schedules reminder at 9 am on the day before the due date', () {
+    final due = Due(
+      id: 'd1', title: 'Rent', amountCents: 100000,
+      date: DateTime(2027, 1, 1), updatedAt: 1,
+    );
+    expect(dueReminderTime(due), DateTime(2026, 12, 31, 9));
+  });
+
+  test('reminder date calculation handles month and year boundaries', () {
+    final due = Due(
+      id: 'd2', title: 'Loan', amountCents: 100000,
+      date: DateTime(2027, 3, 1), updatedAt: 1,
+    );
+    expect(dueReminderTime(due), DateTime(2027, 2, 28, 9));
+  });
+
   test('exports CSV oldest first with safe text', () {
     final csv = toCsv([
       entry('b', note: '=1+1', date: '2030-02-01'),
