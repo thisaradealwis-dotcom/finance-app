@@ -29,6 +29,16 @@ class EncryptedAttachmentStore {
     }
   }
 
+  static Future<bool> isWorkspaceBoundFile(File file) async {
+    if (!await file.exists() || await file.length() < _minimumLength) return false;
+    final handle = await file.open();
+    try {
+      return _matches(await handle.read(8), _magicV2);
+    } finally {
+      await handle.close();
+    }
+  }
+
   Future<void> write({
     required File destination,
     required List<int> clearBytes,
