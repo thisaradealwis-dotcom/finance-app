@@ -97,7 +97,7 @@ jobs:
           api-level: 34
           arch: x86_64
           profile: pixel_6
-          script: python3 tool/smoke.py "$(ls finance-app.apk build/app/outputs/flutter-apk/app-release.apk 2>/dev/null | head -1)" $(ls older-*.apk 2>/dev/null)
+          script: python3 tool/smoke.py "$(ls finance-app.apk 2>/dev/null || echo build/app/outputs/flutter-apk/app-release.apk)" $(ls older-*.apk 2>/dev/null)
 
       - name: Publish the APK
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
