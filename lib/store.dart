@@ -67,7 +67,8 @@ class Store {
     await _addSmsPending(db);
     await _addFinancialAccounts(db);
     await _addCommitmentTables(db);
-    await db.execute('PRAGMA user_version = 9');
+    await _addMonthlyBudgets(db);
+    await db.execute('PRAGMA user_version = 10');
   }
 
   static Future<void> _verifyEncryptedDatabase(Database db) async {
