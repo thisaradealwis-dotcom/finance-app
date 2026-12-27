@@ -3,7 +3,7 @@ package com.thisara.finance_app
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
-import android.database.sqlite.SQLiteDatabase
+import net.sqlcipher.database.SQLiteDatabase
 import android.provider.Telephony
 import androidx.core.content.ContextCompat
 import androidx.work.Worker
@@ -18,9 +18,16 @@ class WeeklySmsWorker(context: Context, params: WorkerParameters) : Worker(conte
             != PackageManager.PERMISSION_GRANTED) return Result.success()
         val now = System.currentTimeMillis()
         val since = now - TimeUnit.DAYS.toMillis(10)
+        val databaseKey = try { DeviceDbKeyStore.load(applicationContext) } catch (_: Exception) { null }
+            ?: return Result.retry()
+        SQLiteDatabase.loadLibs(applicationContext)
         val databaseFile = applicationContext.getDatabasePath("finance.db")
         databaseFile.parentFile?.mkdirs()
-        val db = SQLiteDatabase.openOrCreateDatabase(databaseFile.absolutePath, null)
+        val db = try {
+            SQLiteDatabase.openOrCreateDatabase(databaseFile, databaseKey, null)
+        } catch (_: Exception) {
+            return Result.retry()
+        }
         try {
             db.execSQL("""CREATE TABLE IF NOT EXISTS sms_pending (
                 id TEXT PRIMARY KEY, sender TEXT NOT NULL, body TEXT NOT NULL,
