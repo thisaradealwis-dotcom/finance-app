@@ -10,12 +10,20 @@
 - Legacy deleted flags are copied into is_deleted; future updates mirror them.
 - Migration is repeatable.
 
-## Not enabled
-This is a schema foundation, not complete workspace isolation. Existing
-repositories still have queries that do not filter by workspace_id. Family
-workspace creation, invitations, family writes and sync must remain disabled
-until every read, write, join, aggregate, worker and attachment operation is
-scoped and tested.
+## Fail-closed containment currently implemented
+SQLite BEFORE INSERT and BEFORE UPDATE triggers reject any scoped-table record
+whose workspace_id is not the single active personal workspace. Startup also
+verifies that exactly one active personal workspace exists and that every
+scoped-table row belongs to it. This prevents the current legacy Store from
+accidentally reading family rows in the same database.
+
+This is a containment barrier, not completed multi-workspace isolation. The
+legacy Store still has unscoped queries, joins, aggregates, attachment paths,
+workers, exports and backup/restore flows. Family workspace records therefore
+cannot be enabled in this database yet. The next implementation must introduce
+a validated workspace context at every repository boundary and scope all
+queries, writes, joins, reports, workers, attachments and backup operations
+before replacing the personal-only triggers with multi-workspace access.
 
 ## Design decisions
 - Existing primary keys are preserved; record_id is a separate UUID v4.

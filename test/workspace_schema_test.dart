@@ -49,6 +49,58 @@ void main() {
     expect(row['device_id'], isNotEmpty);
   });
 
+  test('rejects inserting a record into a family workspace', () async {
+    await WorkspaceSchema.ensure(db);
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await db.insert('workspaces', {
+      'workspace_id': 'family-test',
+      'workspace_type': 'family',
+      'name': 'Synthetic family',
+      'created_at': now,
+      'updated_at': now,
+      'key_version': 1,
+      'status': 'active',
+    });
+    await expectLater(
+      db.insert('entries', {
+        'id': 'family-entry',
+        'is_income': 0,
+        'amount_cents': 5000,
+        'category': 'Test',
+        'date': '2026-12-27',
+        'note': 'Synthetic cross-workspace attempt',
+        'updated_at': now,
+        'deleted': 0,
+        'workspace_id': 'family-test',
+      }),
+      throwsA(anything),
+    );
+    expect(await db.query('entries', where: 'id=?', whereArgs: ['family-entry']), isEmpty);
+  });
+
+  test('rejects moving a personal record into another workspace', () async {
+    await WorkspaceSchema.ensure(db);
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await db.insert('workspaces', {
+      'workspace_id': 'family-test',
+      'workspace_type': 'family',
+      'name': 'Synthetic family',
+      'created_at': now,
+      'updated_at': now,
+      'key_version': 1,
+      'status': 'active',
+    });
+    await expectLater(
+      db.update('entries', {'workspace_id': 'family-test'},
+        where: 'id=?', whereArgs: ['legacy-entry']),
+      throwsA(anything),
+    );
+    final row = (await db.query('entries', where: 'id=?', whereArgs: ['legacy-entry'])).single;
+    final personal = (await db.query('workspaces',
+      columns: ['workspace_id'], where: "workspace_type='personal' AND status='active'")).single;
+    expect(row['workspace_id'], personal['workspace_id']);
+  });
+
   test('migration is repeatable without duplicate workspace membership', () async {
     await WorkspaceSchema.ensure(db);
     await WorkspaceSchema.ensure(db);

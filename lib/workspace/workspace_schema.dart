@@ -74,7 +74,34 @@ class WorkspaceSchema {
           BEGIN UPDATE $table SET is_deleted=NEW.deleted WHERE rowid=NEW.rowid; END
         ''');
       }
+
+      // Legacy Store queries are not workspace-scoped yet. Enforce a
+      // personal-only boundary in SQLite until every repository accepts a
+      // validated workspace context.
+      await db.execute('''
+        CREATE TRIGGER IF NOT EXISTS trg_${table}_personal_insert
+        BEFORE INSERT ON $table
+        WHEN NEW.workspace_id != COALESCE((
+          SELECT workspace_id FROM workspaces
+          WHERE workspace_type='personal' AND status='active' LIMIT 1
+        ), '')
+        BEGIN
+          SELECT RAISE(ABORT, 'workspace isolation: non-personal insert rejected');
+        END
+      ''');
+      await db.execute('''
+        CREATE TRIGGER IF NOT EXISTS trg_${table}_personal_update
+        BEFORE UPDATE OF workspace_id ON $table
+        WHEN NEW.workspace_id != COALESCE((
+          SELECT workspace_id FROM workspaces
+          WHERE workspace_type='personal' AND status='active' LIMIT 1
+        ), '')
+        BEGIN
+          SELECT RAISE(ABORT, 'workspace isolation: workspace reassignment rejected');
+        END
+      ''');
     }
+    await _assertPersonalWorkspaceOnly(db, workspaceId);
     await db.execute('''
       CREATE TABLE IF NOT EXISTS workspace_account_visibility (
         workspace_id TEXT NOT NULL,account_id TEXT NOT NULL,member_id TEXT NOT NULL,
@@ -90,6 +117,41 @@ class WorkspaceSchema {
       'migration_key':'workspace_metadata_v1','completed_at':now,
       'details':'Legacy local records assigned to private personal workspace.',
     },conflictAlgorithm:ConflictAlgorithm.ignore);
+  }
+
+  /// Fails closed while legacy Store queries remain unscoped. Only one
+  /// active personal workspace is permitted in this database.
+  static Future<void> _assertPersonalWorkspaceOnly(
+    DatabaseExecutor db,
+    String personalWorkspaceId,
+  ) async {
+    final activePersonal = await db.query(
+      'workspaces',
+      columns: ['workspace_id'],
+      where: "workspace_type='personal' AND status='active'",
+    );
+    if (activePersonal.length != 1 ||
+        activePersonal.single['workspace_id'] != personalWorkspaceId) {
+      throw StateError(
+        'Workspace isolation check failed: expected exactly one active personal workspace.',
+      );
+    }
+    for (final table in scopedTables) {
+      final exists = await db.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
+        [table],
+      );
+      if (exists.isEmpty) continue;
+      final violations = await db.rawQuery(
+        'SELECT COUNT(*) AS count FROM $table WHERE workspace_id IS NULL OR workspace_id != ?',
+        [personalWorkspaceId],
+      );
+      if ((violations.single['count'] as int) != 0) {
+        throw StateError(
+          'Workspace isolation check failed: $table contains records outside the personal workspace.',
+        );
+      }
+    }
   }
 
   static Future<String> _personal(DatabaseExecutor db,int now) async {
