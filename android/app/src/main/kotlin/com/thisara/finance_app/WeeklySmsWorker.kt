@@ -52,7 +52,7 @@ class WeeklySmsWorker(context: Context, params: WorkerParameters) : Worker(conte
                     val id = stableId("$sender|$receivedAt|$masked")
                     db.execSQL(
                         "INSERT OR IGNORE INTO sms_pending(id,sender,body,received_at,processed) VALUES(?,?,?,?,0)",
-                        arrayOf(id, sender, masked, receivedAt),
+                        arrayOf<Any>(id, sender, masked, receivedAt),
                     )
                 }
             }
