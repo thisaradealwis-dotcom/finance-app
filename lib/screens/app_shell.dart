@@ -17,18 +17,24 @@ class FinanceShell extends StatefulWidget {
 class _FinanceShellState extends State<FinanceShell> {
   int _selected = 0;
 
+  late final List<Widget> _pages = [
+    HomeScreen(store: widget.store),
+    TransactionsScreen(store: widget.store),
+    MessageIntelligenceScreen(store: widget.store),
+    ReportsScreen(store: widget.store),
+    MoreScreen(store: widget.store),
+  ];
+
   @override
   Widget build(BuildContext context) {
-    final pages = [
-      HomeScreen(store: widget.store),
-      TransactionsScreen(store: widget.store),
-      MessageIntelligenceScreen(store: widget.store),
-      ReportsScreen(store: widget.store),
-      MoreScreen(store: widget.store),
-    ];
-
     return Scaffold(
-      body: pages[_selected],
+      body: IndexedStack(
+        index: _selected,
+        children: [
+          for (var index = 0; index < _pages.length; index++)
+            _LazyTab(active: _selected == index, child: _pages[index]),
+        ],
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selected,
         onDestinationSelected: (index) => setState(() => _selected = index),
@@ -60,6 +66,37 @@ class _FinanceShellState extends State<FinanceShell> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Builds a tab only when first selected, then keeps its state while hidden.
+/// This avoids loading every data-heavy screen at startup and preserves filters,
+/// scroll positions and in-progress screen state when switching tabs.
+class _LazyTab extends StatefulWidget {
+  const _LazyTab({required this.active, required this.child});
+
+  final bool active;
+  final Widget child;
+
+  @override
+  State<_LazyTab> createState() => _LazyTabState();
+}
+
+class _LazyTabState extends State<_LazyTab> {
+  late bool _built = widget.active;
+
+  @override
+  void didUpdateWidget(covariant _LazyTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active) _built = true;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Offstage(
+      offstage: !widget.active,
+      child: _built ? widget.child : const SizedBox.shrink(),
     );
   }
 }
