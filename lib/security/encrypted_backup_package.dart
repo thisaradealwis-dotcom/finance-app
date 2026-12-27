@@ -22,6 +22,8 @@ class EncryptedBackupPackage {
   static const int _fixedHeaderLength =
       4 + 1 + 4 + 4 + 1 + _saltLength + _nonceLength + 8;
   static const int maxPayloadBytes = 64 * 1024 * 1024;
+  static const int _maxPackageBytes =
+      _fixedHeaderLength + maxPayloadBytes + _tagLength;
   static const List<int> _magic = [70, 78, 66, 75]; // FNBK
 
   static final AesGcm _cipher = AesGcm.with256bits();
@@ -33,8 +35,9 @@ class EncryptedBackupPackage {
   }) async {
     _validatePassphrase(passphrase);
     if (payload.isEmpty || payload.length > maxPayloadBytes) {
-      throw ArgumentError('Backup payload must be between 1 byte and 512 MiB.');
+      throw ArgumentError('Backup payload must be between 1 byte and 64 MiB.');
     }
+    _validateByteValues(payload, 'Backup payload');
 
     final random = Random.secure();
     final salt = List<int>.generate(_saltLength, (_) => random.nextInt(256));
@@ -56,6 +59,11 @@ class EncryptedBackupPackage {
     if (packageBytes.length < _fixedHeaderLength + _tagLength) {
       throw const FormatException('Backup file is truncated.');
     }
+    if (packageBytes.length > _maxPackageBytes) {
+      throw const FormatException('Backup file exceeds the 64 MiB payload limit.');
+    }
+    _validateByteValues(packageBytes, 'Backup file');
+
     for (var i = 0; i < _magic.length; i++) {
       if (packageBytes[i] != _magic[i]) {
         throw const FormatException('This is not a finance-app backup.');
@@ -103,6 +111,14 @@ class EncryptedBackupPackage {
       secretKey: key,
       aad: headerBytes,
     );
+  }
+
+  static void _validateByteValues(List<int> bytes, String field) {
+    for (final value in bytes) {
+      if (value < 0 || value > 255) {
+        throw ArgumentError('$field contains a value outside the byte range.');
+      }
+    }
   }
 
   static List<int> _header({
