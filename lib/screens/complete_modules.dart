@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../entry.dart';
 import '../store.dart';
+import '../security/android_secure_value_store.dart';
+import '../security/device_key_vault.dart';
 import 'dues_screen.dart';
 import 'financial_accounts_screen.dart';
 import 'entry_form.dart';
@@ -337,12 +340,48 @@ class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, required this.store});
   final Store store;
 
+  Future<void> _copyRecoveryEnvelope(BuildContext context) async {
+    try {
+      final envelope = await DeviceKeyVault(AndroidSecureValueStore()).recoveryEnvelopeJson();
+      if (!context.mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Recovery envelope'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('This encrypted envelope is only key-recovery material. It is not a database backup. Keep it separate from your recovery passphrase.'),
+              const SizedBox(height: 12),
+              SelectableText(envelope, style: const TextStyle(fontSize: 11)),
+            ]),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: envelope));
+                if (dialogContext.mounted) Navigator.pop(dialogContext);
+              },
+              child: const Text('Copy and close'),
+            ),
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Close')),
+          ],
+        ),
+      );
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Recovery envelope is unavailable: $error')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Settings & security')),
     body: ListView(
       padding: const EdgeInsets.all(16),
-      children: const [
+      children: [
         _SettingsSection(title: 'Storage & privacy', items: [
           _SettingsItem(icon: Icons.phone_android_rounded, title: 'Local-first storage',
             detail: 'Your current records are stored on this phone. Cloud backup and multi-device sync are not connected.'),
@@ -363,6 +402,14 @@ class SettingsScreen extends StatelessWidget {
             detail: 'Current observations are calculated locally from saved records. No external AI service is connected.'),
         ]),
         SizedBox(height: 18),
+        const SizedBox(height: 18),
+        ListTile(
+          leading: const Icon(Icons.key_outlined),
+          title: const Text('Copy recovery envelope'),
+          subtitle: const Text('Export the encrypted key-recovery material. This is not a data backup.'),
+          onTap: () => _copyRecoveryEnvelope(context),
+        ),
+        const SizedBox(height: 18),
         Text('Testing build', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: _ink)),
         SizedBox(height: 6),
         Text('This is a development build. Use synthetic or non-sensitive test records until database migration, key recovery, encrypted attachments, backup recovery and sync are tested on the target device.',
