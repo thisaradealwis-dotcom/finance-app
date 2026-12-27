@@ -1401,6 +1401,8 @@ class Store {
         decoded['app'] != 'finance_app' ||
         decoded['format'] != 1 ||
         decoded['schema_version'] != await _db.getVersion() ||
+        decoded['exported_at'] is! int ||
+        (decoded['exported_at'] as int) < 0 ||
         decoded['tables'] is! Map ||
         decoded['attachments'] is! List) {
       throw const FormatException('Backup format or database schema is not supported by this app version.');
