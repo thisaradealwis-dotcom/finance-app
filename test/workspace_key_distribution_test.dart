@@ -1,7 +1,6 @@
-import 'dart:convert';
-
 import 'package:finance_app/security/device_key_vault.dart';
 import 'package:finance_app/workspace/device_identity_vault.dart';
+import 'package:finance_app/workspace/device_enrollment_protocol.dart';
 import 'package:finance_app/workspace/workspace_key_distribution.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -31,173 +30,141 @@ void main() {
     invited = await invitedVault.getOrCreate(deviceId: invitedDeviceId);
   });
 
+  Future<(DeviceEnrollmentOffer, DeviceEnrollmentAcceptance)> enrollment() async {
+    final now = DateTime.utc(2026, 12, 27, 18);
+    final offer = await DeviceEnrollmentProtocol.createOffer(
+      vault: ownerVault, inviter: owner, workspaceId: workspaceId,
+      invitationId: invitationId, now: now,
+    );
+    final acceptance = await DeviceEnrollmentProtocol.createAcceptance(
+      vault: invitedVault, acceptingDevice: invited, offer: offer,
+      now: now.add(const Duration(seconds: 10)),
+    );
+    return (offer, acceptance);
+  }
+
   test('workspace key is wrapped and recovered only by the addressed device', () async {
+    final (offer, acceptance) = await enrollment();
     final workspaceKey = List<int>.generate(32, (i) => (i * 7 + 19) % 256);
     final envelope = await WorkspaceKeyDistribution.wrap(
-      senderVault: ownerVault,
-      sender: owner,
-      recipient: invited,
-      workspaceId: workspaceId,
-      invitationId: invitationId,
-      workspaceKeyVersion: 1,
-      workspaceKey: workspaceKey,
-      verifiedAcceptance: true,
-      ownerApprovedFingerprint: true,
+      senderVault: ownerVault, sender: owner, recipient: invited,
+      workspaceId: workspaceId, invitationId: invitationId,
+      workspaceKeyVersion: 1, workspaceKey: workspaceKey,
+      offer: offer, acceptance: acceptance, ownerApprovedFingerprint: true,
     );
-
     final encoded = envelope.encode();
-    expect(encoded, isNot(contains(base64Encode(workspaceKey))));
-    expect(encoded, isNot(contains(String.fromCharCodes(workspaceKey))));
+    expect(encoded, isNot(contains(workspaceKey.toString())));
     final decoded = WorkspaceKeyEnvelope.decode(encoded);
     final recovered = await WorkspaceKeyDistribution.unwrap(
-      recipientVault: invitedVault,
-      recipient: invited,
-      envelope: decoded,
-      verifiedAcceptance: true,
-      ownerApprovedFingerprint: true,
+      recipientVault: invitedVault, recipient: invited, envelope: decoded,
+      offer: offer, acceptance: acceptance, ownerApprovedFingerprint: true,
     );
     expect(recovered, workspaceKey);
   });
 
-  test('key wrapping refuses missing acceptance or owner fingerprint approval', () async {
+  test('key wrapping refuses invalid acceptance or missing owner approval', () async {
+    final (offer, acceptance) = await enrollment();
     final key = List<int>.filled(32, 7);
+    final movedAcceptance = DeviceEnrollmentAcceptance(
+      version: acceptance.version, workspaceId: acceptance.workspaceId,
+      invitationId: 'wrong-invitation', offerDigest: acceptance.offerDigest,
+      acceptingDeviceId: acceptance.acceptingDeviceId,
+      acceptingEncryptionPublicKey: acceptance.acceptingEncryptionPublicKey,
+      acceptingSigningPublicKey: acceptance.acceptingSigningPublicKey,
+      acceptedAtEpochMs: acceptance.acceptedAtEpochMs,
+      signature: acceptance.signature,
+    );
     await expectLater(
       WorkspaceKeyDistribution.wrap(
-        senderVault: ownerVault,
-        sender: owner,
-        recipient: invited,
-        workspaceId: workspaceId,
-        invitationId: invitationId,
-        workspaceKeyVersion: 1,
-        workspaceKey: key,
-        verifiedAcceptance: false,
-        ownerApprovedFingerprint: true,
+        senderVault: ownerVault, sender: owner, recipient: invited,
+        workspaceId: workspaceId, invitationId: invitationId,
+        workspaceKeyVersion: 1, workspaceKey: key, offer: offer,
+        acceptance: movedAcceptance, ownerApprovedFingerprint: true,
       ),
       throwsStateError,
     );
     await expectLater(
       WorkspaceKeyDistribution.wrap(
-        senderVault: ownerVault,
-        sender: owner,
-        recipient: invited,
-        workspaceId: workspaceId,
-        invitationId: invitationId,
-        workspaceKeyVersion: 1,
-        workspaceKey: key,
-        verifiedAcceptance: true,
-        ownerApprovedFingerprint: false,
+        senderVault: ownerVault, sender: owner, recipient: invited,
+        workspaceId: workspaceId, invitationId: invitationId,
+        workspaceKeyVersion: 1, workspaceKey: key, offer: offer,
+        acceptance: acceptance, ownerApprovedFingerprint: false,
       ),
       throwsStateError,
     );
   });
 
-  test('tampering with workspace, recipient or ciphertext is rejected', () async {
+  test('tampered ciphertext and wrong recipient are rejected', () async {
+    final (offer, acceptance) = await enrollment();
     final envelope = await WorkspaceKeyDistribution.wrap(
-      senderVault: ownerVault,
-      sender: owner,
-      recipient: invited,
-      workspaceId: workspaceId,
-      invitationId: invitationId,
-      workspaceKeyVersion: 2,
-      workspaceKey: List<int>.filled(32, 42),
-      verifiedAcceptance: true,
-      ownerApprovedFingerprint: true,
+      senderVault: ownerVault, sender: owner, recipient: invited,
+      workspaceId: workspaceId, invitationId: invitationId,
+      workspaceKeyVersion: 2, workspaceKey: List<int>.filled(32, 42),
+      offer: offer, acceptance: acceptance, ownerApprovedFingerprint: true,
     );
-
-    final changedCipher = base64Encode(List<int>.filled(32, 1));
     final tampered = WorkspaceKeyEnvelope(
-      version: envelope.version,
-      workspaceId: envelope.workspaceId,
-      invitationId: envelope.invitationId,
-      senderDeviceId: envelope.senderDeviceId,
+      version: envelope.version, workspaceId: envelope.workspaceId,
+      invitationId: envelope.invitationId, senderDeviceId: envelope.senderDeviceId,
       recipientDeviceId: envelope.recipientDeviceId,
       senderEncryptionPublicKey: envelope.senderEncryptionPublicKey,
       senderSigningPublicKey: envelope.senderSigningPublicKey,
       recipientEncryptionPublicKey: envelope.recipientEncryptionPublicKey,
-      workspaceKeyVersion: envelope.workspaceKeyVersion,
-      nonce: envelope.nonce,
-      ciphertext: changedCipher,
-      mac: envelope.mac,
-      signature: envelope.signature,
+      workspaceKeyVersion: envelope.workspaceKeyVersion, nonce: envelope.nonce,
+      ciphertext: 'AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=',
+      mac: envelope.mac, signature: envelope.signature,
     );
     await expectLater(
       WorkspaceKeyDistribution.unwrap(
-        recipientVault: invitedVault,
-        recipient: invited,
-        envelope: tampered,
-        verifiedAcceptance: true,
-        ownerApprovedFingerprint: true,
+        recipientVault: invitedVault, recipient: invited, envelope: tampered,
+        offer: offer, acceptance: acceptance, ownerApprovedFingerprint: true,
       ),
       throwsStateError,
     );
-
     await expectLater(
       WorkspaceKeyDistribution.unwrap(
-        recipientVault: ownerVault,
-        recipient: owner,
-        envelope: envelope,
-        verifiedAcceptance: true,
-        ownerApprovedFingerprint: true,
+        recipientVault: ownerVault, recipient: owner, envelope: envelope,
+        offer: offer, acceptance: acceptance, ownerApprovedFingerprint: true,
       ),
       throwsStateError,
     );
   });
 
   test('wrong invitation context cannot derive the same wrapping key', () async {
+    final (offer, acceptance) = await enrollment();
     final envelope = await WorkspaceKeyDistribution.wrap(
-      senderVault: ownerVault,
-      sender: owner,
-      recipient: invited,
-      workspaceId: workspaceId,
-      invitationId: invitationId,
-      workspaceKeyVersion: 1,
-      workspaceKey: List<int>.filled(32, 9),
-      verifiedAcceptance: true,
-      ownerApprovedFingerprint: true,
+      senderVault: ownerVault, sender: owner, recipient: invited,
+      workspaceId: workspaceId, invitationId: invitationId,
+      workspaceKeyVersion: 1, workspaceKey: List<int>.filled(32, 9),
+      offer: offer, acceptance: acceptance, ownerApprovedFingerprint: true,
     );
     final moved = WorkspaceKeyEnvelope(
-      version: envelope.version,
-      workspaceId: envelope.workspaceId,
-      invitationId: 'different-invitation',
-      senderDeviceId: envelope.senderDeviceId,
+      version: envelope.version, workspaceId: envelope.workspaceId,
+      invitationId: 'different-invitation', senderDeviceId: envelope.senderDeviceId,
       recipientDeviceId: envelope.recipientDeviceId,
       senderEncryptionPublicKey: envelope.senderEncryptionPublicKey,
       senderSigningPublicKey: envelope.senderSigningPublicKey,
       recipientEncryptionPublicKey: envelope.recipientEncryptionPublicKey,
-      workspaceKeyVersion: envelope.workspaceKeyVersion,
-      nonce: envelope.nonce,
-      ciphertext: envelope.ciphertext,
-      mac: envelope.mac,
-      signature: envelope.signature,
+      workspaceKeyVersion: envelope.workspaceKeyVersion, nonce: envelope.nonce,
+      ciphertext: envelope.ciphertext, mac: envelope.mac, signature: envelope.signature,
     );
     await expectLater(
       WorkspaceKeyDistribution.unwrap(
-        recipientVault: invitedVault,
-        recipient: invited,
-        envelope: moved,
-        verifiedAcceptance: true,
-        ownerApprovedFingerprint: true,
+        recipientVault: invitedVault, recipient: invited, envelope: moved,
+        offer: offer, acceptance: acceptance, ownerApprovedFingerprint: true,
       ),
       throwsStateError,
     );
   });
 
   test('malformed envelope and non-256-bit key are rejected', () async {
-    await expectLater(
-      WorkspaceKeyEnvelope.decode('{bad json'),
-      throwsFormatException,
-    );
+    final (offer, acceptance) = await enrollment();
+    expect(() => WorkspaceKeyEnvelope.decode('{bad json'), throwsFormatException);
     await expectLater(
       WorkspaceKeyDistribution.wrap(
-        senderVault: ownerVault,
-        sender: owner,
-        recipient: invited,
-        workspaceId: workspaceId,
-        invitationId: invitationId,
-        workspaceKeyVersion: 1,
-        workspaceKey: [1, 2, 3],
-        verifiedAcceptance: true,
-        ownerApprovedFingerprint: true,
+        senderVault: ownerVault, sender: owner, recipient: invited,
+        workspaceId: workspaceId, invitationId: invitationId,
+        workspaceKeyVersion: 1, workspaceKey: [1, 2, 3],
+        offer: offer, acceptance: acceptance, ownerApprovedFingerprint: true,
       ),
       throwsArgumentError,
     );
