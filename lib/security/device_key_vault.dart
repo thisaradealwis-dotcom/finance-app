@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:cryptography/cryptography.dart';
+
 import 'key_envelope.dart';
 
 /// Minimal abstraction keeps key lifecycle tests independent of Android APIs.
@@ -12,16 +14,47 @@ abstract interface class SecureValueStore {
 ///
 /// The recovery envelope is kept separately from the raw key. A recovery
 /// passphrase can recreate the same DEK if the device copy is unavailable.
+class InvalidRecoveryPassphrase implements Exception {
+  const InvalidRecoveryPassphrase();
+}
+
 class DeviceKeyVault {
   DeviceKeyVault(this._storage);
 
   static const String _dataKeyName = 'finance.data_key.v1';
   static const String _envelopeName = 'finance.recovery_envelope.v1';
+  static const String _failedAttemptsName = 'finance.unlock.failed_attempts.v1';
+  static const String _lockedUntilName = 'finance.unlock.locked_until.v1';
 
   final SecureValueStore _storage;
 
   Future<bool> hasRecoveryEnvelope() async =>
       (await _storage.read(_envelopeName)) != null;
+
+  Future<Duration?> unlockLockRemaining({DateTime? now}) async {
+    final lockedUntil = int.tryParse(await _storage.read(_lockedUntilName) ?? '') ?? 0;
+    final current = (now ?? DateTime.now()).millisecondsSinceEpoch;
+    if (lockedUntil <= current) {
+      await _storage.write(_lockedUntilName, '0');
+      return null;
+    }
+    return Duration(milliseconds: lockedUntil - current);
+  }
+
+  Future<void> recordFailedUnlock({DateTime? now}) async {
+    final attempts = (int.tryParse(await _storage.read(_failedAttemptsName) ?? '') ?? 0) + 1;
+    await _storage.write(_failedAttemptsName, attempts.toString());
+    if (attempts < 5) return;
+    final exponent = (attempts - 5).clamp(0, 5);
+    final delaySeconds = (30 * (1 << exponent)).clamp(30, 900);
+    final current = (now ?? DateTime.now()).millisecondsSinceEpoch;
+    await _storage.write(_lockedUntilName, (current + delaySeconds * 1000).toString());
+  }
+
+  Future<void> clearUnlockFailures() async {
+    await _storage.write(_failedAttemptsName, '0');
+    await _storage.write(_lockedUntilName, '0');
+  }
 
   /// Creates the first key, or verifies and repairs an existing key pair.
   /// It never silently replaces an existing key or envelope.
@@ -48,7 +81,12 @@ class DeviceKeyVault {
     final envelope = KeyEnvelope.fromJson(
       Map<String, Object?>.from(jsonDecode(storedEnvelope) as Map),
     );
-    final recoveredKey = await envelope.unwrap(passphrase);
+    late final List<int> recoveredKey;
+    try {
+      recoveredKey = await envelope.unwrap(passphrase);
+    } on SecretBoxAuthenticationError {
+      throw const InvalidRecoveryPassphrase();
+    }
 
     if (storedKey == null) {
       await _storage.write(_dataKeyName, base64Encode(recoveredKey));
