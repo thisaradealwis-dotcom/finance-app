@@ -38,7 +38,10 @@ class Store {
       final docs = await getApplicationDocumentsDirectory();
       final billDir = Directory(p.join(docs.path, 'bills'));
       await billDir.create(recursive: true);
+      final staleStage = Directory(billDir.path + '.restore-tmp');
+      if (await staleStage.exists()) await staleStage.delete(recursive: true);
       await _encryptLegacyAttachments(db, billDir, dataKey);
+      await _removeOrphanedAttachments(db, billDir);
       return Store._(db, billDir, dataKey);
     } catch (_) {
       await db.close();
@@ -232,6 +235,27 @@ class Store {
           await backup.rename(file.path);
         }
         rethrow;
+      }
+    }
+  }
+
+  /// Removes unreferenced attachment files left by interrupted saves/restores.
+  /// The database is authoritative: an attachment is retained only while an
+  /// entry row references its filename.
+  static Future<void> _removeOrphanedAttachments(
+    Database db, Directory directory,
+  ) async {
+    final rows = await db.query('entries', columns: ['bill_file']);
+    final referenced = rows
+        .map((row) => row['bill_file'] as String)
+        .where((name) => name.isNotEmpty)
+        .toSet();
+    await for (final entity in directory.list(followLinks: false)) {
+      if (entity is! File) continue;
+      final name = p.basename(entity.path);
+      if (name.endsWith('.plaintext-backup')) continue;
+      if (name.endsWith('.tmp') || !referenced.contains(name)) {
+        await entity.delete();
       }
     }
   }
