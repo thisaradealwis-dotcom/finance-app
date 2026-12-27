@@ -52,7 +52,8 @@ jobs:
 
       - run: flutter build apk --release --build-number=${{ github.run_number }}
 
-      - name: Sign and publish the APK
+      - name: Sign the APK
+        id: sign
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -72,6 +73,38 @@ jobs:
             rm -f "$RUNNER_TEMP/key.jks"
             TITLE="Signed build ${{ github.run_number }}"
           fi
+          echo "$TITLE" > "$RUNNER_TEMP/title"
+
+      - name: Get an older build to test updating over
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for t in build-68 build-129; do
+            gh release download "$t" -p finance-app.apk -O "older-$t.apk"
+          done
+
+      - name: Let the emulator use hardware speed
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # A build that crashes on a phone must never be published.
+      - name: Start the app on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          script: python3 tool/smoke.py "$(ls finance-app.apk build/app/outputs/flutter-apk/app-release.apk 2>/dev/null | head -1)" $(ls older-*.apk 2>/dev/null)
+
+      - name: Publish the APK
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TITLE="$(cat "$RUNNER_TEMP/title")"
           gh release create "build-${{ github.run_number }}" finance-app.apk \
             --title "$TITLE" \
             --notes "Built from ${{ github.sha }}" \
