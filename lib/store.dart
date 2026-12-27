@@ -894,41 +894,47 @@ class Store {
         (end != null && (end is! String || !isValidEntryDate(end) || end.compareTo(start) < 0))) {
       throw ArgumentError('Account dates are invalid');
     }
-    final existing = await _query('financial_accounts',
-      columns: ['id'], where: 'id = ?', whereArgs: [id], limit: 1);
-    if (existing.isEmpty) {
-      final permission = await _access.authorize(
-        workspaceId: workspace.workspaceId,
-        memberId: workspace.memberId,
-        action: WorkspaceAction.manageMembers,
-      );
-      if (!permission.allowed) {
-        throw StateError('Only workspace owners or admins can create financial accounts.');
+    await _db.transaction((txn) async {
+      final existing = await _queryOn(txn, 'financial_accounts',
+        columns: ['id'], where: 'id = ?', whereArgs: [id], limit: 1);
+      final access = WorkspaceAccessRepository(txn);
+      if (existing.isEmpty) {
+        final permission = await access.authorize(
+          workspaceId: workspace.workspaceId,
+          memberId: workspace.memberId,
+          action: WorkspaceAction.manageMembers,
+        );
+        if (!permission.allowed) {
+          throw StateError('Only workspace owners or admins can create financial accounts.');
+        }
+      } else {
+        final permission = await access.authorize(
+          workspaceId: workspace.workspaceId,
+          memberId: workspace.memberId,
+          action: WorkspaceAction.writeRecord,
+          accountId: id,
+        );
+        if (!permission.allowed) throw StateError('You cannot edit this financial account.');
       }
-    } else {
-      final permission = await _access.authorize(
+      await _insertOn(txn, 'financial_accounts', account,
+        conflictAlgorithm: ConflictAlgorithm.replace);
+    });
+  }
+
+  Future<void> archiveFinancialAccount(String id) async {
+    if (id.trim().isEmpty) return;
+    await _db.transaction((txn) async {
+      final permission = await WorkspaceAccessRepository(txn).authorize(
         workspaceId: workspace.workspaceId,
         memberId: workspace.memberId,
         action: WorkspaceAction.writeRecord,
         accountId: id,
       );
-      if (!permission.allowed) throw StateError('You cannot edit this financial account.');
-    }
-    await _insert('financial_accounts', account, conflictAlgorithm: ConflictAlgorithm.replace);
-  }
-
-  Future<void> archiveFinancialAccount(String id) async {
-    if (id.trim().isEmpty) return;
-    final permission = await _access.authorize(
-      workspaceId: workspace.workspaceId,
-      memberId: workspace.memberId,
-      action: WorkspaceAction.writeRecord,
-      accountId: id,
-    );
-    if (!permission.allowed) throw StateError('You cannot archive this financial account.');
-    await _update('financial_accounts', {
-      'active': 0, 'updated_at': DateTime.now().millisecondsSinceEpoch,
-    }, where: 'id = ?', whereArgs: [id]);
+      if (!permission.allowed) throw StateError('You cannot archive this financial account.');
+      await _updateOn(txn, 'financial_accounts', {
+        'active': 0, 'updated_at': DateTime.now().millisecondsSinceEpoch,
+      }, where: 'id = ?', whereArgs: [id]);
+    });
   }
 
   /// Applies a payment and updates the outstanding balance in one transaction.
@@ -997,17 +1003,19 @@ class Store {
 
   Future<List<Map<String, Object?>>> accountPayments(String accountId) async {
     if (accountId.trim().isEmpty) return [];
-    final permission = await _access.authorize(
-      workspaceId: workspace.workspaceId,
-      memberId: workspace.memberId,
-      action: WorkspaceAction.readRecord,
-      accountId: accountId,
-    );
-    if (!permission.allowed) throw StateError('You cannot view payments for this account.');
-    final rows = await _query('account_payments',
-      where: 'account_id = ?', whereArgs: [accountId],
-      orderBy: 'payment_date DESC, updated_at DESC');
-    return rows.map((row) => Map<String, Object?>.from(row)).toList();
+    return _db.transaction((txn) async {
+      final permission = await WorkspaceAccessRepository(txn).authorize(
+        workspaceId: workspace.workspaceId,
+        memberId: workspace.memberId,
+        action: WorkspaceAction.readRecord,
+        accountId: accountId,
+      );
+      if (!permission.allowed) throw StateError('You cannot view payments for this account.');
+      final rows = await _queryOn(txn, 'account_payments',
+        where: 'account_id = ?', whereArgs: [accountId],
+        orderBy: 'payment_date DESC, updated_at DESC');
+      return rows.map((row) => Map<String, Object?>.from(row)).toList();
+    });
   }
 
   Future<List<Map<String, Object?>>> recurringBills({bool includeInactive = false}) async {
@@ -1156,8 +1164,11 @@ class Store {
     });
   }
 
-  Future<void> _requireWorkspaceOwner(String operation) async {
-    final permission = await _access.authorize(
+  Future<void> _requireWorkspaceOwner(
+    String operation, {
+    DatabaseExecutor? executor,
+  }) async {
+    final permission = await WorkspaceAccessRepository(executor ?? _db).authorize(
       workspaceId: workspace.workspaceId,
       memberId: workspace.memberId,
       action: WorkspaceAction.manageWorkspace,
@@ -1169,8 +1180,10 @@ class Store {
 
   /// Reads every financial table in one transaction for a consistent snapshot.
   Future<Backup> backup() async {
-    await _requireWorkspaceOwner('create a complete financial backup');
     return _db.transaction((txn) async {
+        await _requireWorkspaceOwner(
+          'create a complete financial backup', executor: txn,
+        );
         final entries = await _queryOn(txn, 'entries');
         final dues = await _queryOn(txn, 'dues');
         final accounts = await _queryOn(txn, 'financial_accounts');
@@ -1279,6 +1292,7 @@ class Store {
     }
 
     return _db.transaction((txn) async {
+      await _requireWorkspaceOwner('restore a financial backup', executor: txn);
       var changed = 0;
 
       Future<void> merge(String table, Map<String, Object?> row) async {
@@ -1527,6 +1541,9 @@ class Store {
   Future<Uint8List> createRecoveryPayload() async {
     await _requireWorkspaceOwner('create a full-device recovery backup');
     final snapshot = await _db.transaction((txn) async {
+      await _requireWorkspaceOwner(
+        'create a full-device recovery backup', executor: txn,
+      );
       final tableRows = await txn.rawQuery(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
       );
@@ -1744,6 +1761,9 @@ class Store {
         }
 
         await _db.transaction((txn) async {
+          await _requireWorkspaceOwner(
+            'replace workspace data from a recovery backup', executor: txn,
+          );
           // Delete only application data. Keep local workspace identity and
           // authorization metadata intact throughout the replacement.
           for (final table in currentTables.reversed) {
