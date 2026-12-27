@@ -23,6 +23,7 @@ void main() {
     expect(find.text('MEMBER'), findsOneWidget);
     expect(find.text('READ_ONLY'), findsOneWidget);
     expect(find.text('Family invitations'), findsOneWidget);
+    await tester.ensureVisible(find.text('Invitation flow locked'));
     await tester.tap(find.text('Invitation flow locked'));
     await tester.pumpAndSettle();
     expect(find.text(
