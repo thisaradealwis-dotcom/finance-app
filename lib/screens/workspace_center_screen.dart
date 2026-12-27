@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-/// Personal workspace metadata exists locally. Family operations stay locked
-/// until every repository enforces workspace and role boundaries.
+/// Local Store security boundaries are implemented. Family operations stay
+/// locked until all cross-path isolation and multi-device controls are validated.
 class WorkspaceCenterScreen extends StatefulWidget {
   const WorkspaceCenterScreen({super.key});
   @override
@@ -19,9 +19,10 @@ class _WorkspaceCenterScreenState extends State<WorkspaceCenterScreen> {
     showDialog<void>(context: context, builder: (context) => AlertDialog(
       title: Text(feature),
       content: const Text(
-        'The local personal-workspace schema is in place. Family access is '
-        'locked because repository isolation, device key exchange and encrypted '
-        'synchronisation are not complete. No data will be shared or uploaded.',
+        'The local Store now scopes records, account permissions and bill-photo '
+        'encryption to the personal workspace. Family access remains locked '
+        'until export/restore paths, device key exchange, revocation and encrypted '
+        'synchronisation are validated. No data will be shared or uploaded.',
       ),
       actions: [TextButton(onPressed: () => Navigator.pop(context),
         child: const Text('Understood'))],
