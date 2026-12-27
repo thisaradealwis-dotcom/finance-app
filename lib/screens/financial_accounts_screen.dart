@@ -50,8 +50,15 @@ class _FinancialAccountsScreenState extends State<FinancialAccountsScreen> {
           leading: Icon(a['account_type'] == 'creditCard' ? Icons.credit_card : Icons.account_balance),
           title: Text(a['name'] as String),
           subtitle: Text('${a['provider']} • Outstanding LKR ${formatCents(a['outstanding_cents'] as int)}'
-            '${a['monthly_payment_cents'] == null ? '' : '\nMonthly payment LKR ${formatCents(a['monthly_payment_cents'] as int)}'}'),
-          isThreeLine: a['monthly_payment_cents'] != null,
+            '${a['monthly_payment_cents'] == null ? '' : '\nMonthly payment LKR ${formatCents(a['monthly_payment_cents'] as int)}'}'
+            '\nTap to record a payment and view history'),
+          isThreeLine: true,
+          onTap: () async {
+            await Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => FinancialAccountDetailsScreen(store: widget.store, account: a),
+            ));
+            if (mounted) _load();
+          },
           trailing: PopupMenuButton<String>(onSelected: (v) { if (v == 'archive') _archive(a['id'] as String); },
             itemBuilder: (_) => const [PopupMenuItem(value: 'archive', child: Text('Archive account'))]),
         )),
@@ -147,4 +154,153 @@ class _AccountDialogState extends State<_AccountDialog> {
       ],
     );
   }
+}
+
+
+class FinancialAccountDetailsScreen extends StatefulWidget {
+  const FinancialAccountDetailsScreen({super.key, required this.store, required this.account});
+  final Store store;
+  final Map<String, Object?> account;
+
+  @override
+  State<FinancialAccountDetailsScreen> createState() => _FinancialAccountDetailsScreenState();
+}
+
+class _FinancialAccountDetailsScreenState extends State<FinancialAccountDetailsScreen> {
+  List<Map<String, Object?>> _payments = [];
+  bool _loading = true;
+
+  Future<void> _load() async {
+    final rows = await widget.store.accountPayments(widget.account['id'] as String);
+    if (mounted) setState(() { _payments = rows; _loading = false; });
+  }
+
+  @override
+  void initState() { super.initState(); _load(); }
+
+  Future<void> _recordPayment() async {
+    final result = await showDialog<Map<String, Object?>>(
+      context: context,
+      builder: (_) => _AccountPaymentDialog(
+        accountId: widget.account['id'] as String,
+        outstanding: widget.account['outstanding_cents'] as int,
+      ),
+    );
+    if (result == null) return;
+    try {
+      final inserted = await widget.store.recordAccountPayment(result);
+      if (!mounted) return;
+      if (!inserted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('This payment was already recorded.')));
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Payment recorded and outstanding balance updated.')));
+        Navigator.pop(context);
+        return;
+      }
+      await _load();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Payment was not recorded: $error')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final outstanding = widget.account['outstanding_cents'] as int;
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.account['name'] as String)),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: outstanding <= 0 ? null : _recordPayment,
+        icon: const Icon(Icons.payments_outlined),
+        label: const Text('Record payment'),
+      ),
+      body: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 100), children: [
+        Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Current outstanding', style: Theme.of(context).textTheme.titleSmall),
+            const SizedBox(height: 6),
+            Text('LKR ${formatCents(outstanding)}',
+              style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
+            Text('${widget.account['provider']} • ${widget.account['account_type']}'),
+          ],
+        ))),
+        const SizedBox(height: 16),
+        Text('Payment history', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 8),
+        if (_loading) const Center(child: CircularProgressIndicator())
+        else if (_payments.isEmpty) const Text('No payments recorded yet.')
+        else for (final payment in _payments)
+          Card(child: ListTile(
+            leading: const Icon(Icons.check_circle_outline),
+            title: Text('LKR ${formatCents(payment['amount_cents'] as int)}'),
+            subtitle: Text('${payment['payment_date']}'
+              '${(payment['reference'] as String).isEmpty ? '' : ' • ${payment['reference']}'}'
+              '${(payment['note'] as String).isEmpty ? '' : '\n${payment['note']}'}'),
+            isThreeLine: (payment['note'] as String).isNotEmpty,
+          )),
+        const SizedBox(height: 8),
+        const Text('Payments reduce this account balance only. They are not automatically added to your expense ledger, to avoid double-counting.'),
+      ]),
+    );
+  }
+}
+
+class _AccountPaymentDialog extends StatefulWidget {
+  const _AccountPaymentDialog({required this.accountId, required this.outstanding});
+  final String accountId;
+  final int outstanding;
+
+  @override
+  State<_AccountPaymentDialog> createState() => _AccountPaymentDialogState();
+}
+
+class _AccountPaymentDialogState extends State<_AccountPaymentDialog> {
+  final _amount = TextEditingController();
+  final _reference = TextEditingController();
+  final _note = TextEditingController();
+  DateTime _date = DateTime.now();
+  String? _error;
+
+  @override
+  void dispose() { _amount.dispose(); _reference.dispose(); _note.dispose(); super.dispose(); }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(context: context, initialDate: _date,
+      firstDate: DateTime(2000), lastDate: DateTime(2100));
+    if (picked != null && mounted) setState(() => _date = picked);
+  }
+
+  void _save() {
+    final amount = parseCents(_amount.text);
+    if (amount == null || amount <= 0 || amount > widget.outstanding ||
+        _reference.text.length > 120 || _note.text.length > 500) {
+      setState(() => _error = 'Enter a valid payment not exceeding the outstanding balance.');
+      return;
+    }
+    Navigator.pop(context, {
+      'id': newId(), 'account_id': widget.accountId, 'amount_cents': amount,
+      'payment_date': formatDate(_date), 'reference': _reference.text.trim(),
+      'note': _note.text.trim(), 'updated_at': DateTime.now().millisecondsSinceEpoch,
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Record payment'),
+    content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Text('Outstanding: LKR ${formatCents(widget.outstanding)}'),
+      TextField(controller: _amount, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: const InputDecoration(labelText: 'Payment amount (LKR)')),
+      TextField(controller: _reference, decoration: const InputDecoration(labelText: 'Reference (optional)')),
+      TextField(controller: _note, decoration: const InputDecoration(labelText: 'Note (optional)')),
+      ListTile(contentPadding: EdgeInsets.zero, title: Text('Payment date: ${formatDate(_date)}'),
+        trailing: const Icon(Icons.calendar_month), onTap: _pickDate),
+      if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+    ])),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+      FilledButton(onPressed: _save, child: const Text('Save payment')),
+    ],
+  );
 }
