@@ -30,15 +30,18 @@ class _BudgetPlannerScreenState extends State<BudgetPlannerScreen> {
   }
 
   Future<void> _load() async {
+    final requestedMonth = _monthKey;
     setState(() { _loading = true; _error = null; });
     try {
       final results = await Future.wait([
-        widget.store.monthlyBudgets(_monthKey),
-        widget.store.month(_monthKey),
+        widget.store.monthlyBudgets(requestedMonth),
+        widget.store.month(requestedMonth),
         widget.store.financialAccounts(),
         widget.store.recurringBills(),
       ]);
-      if (!mounted) return;
+      // A slower response for the previous month must not overwrite the
+      // month the user has since selected.
+      if (!mounted || requestedMonth != _monthKey) return;
       setState(() {
         _plan = results[0] as Map<String, int>;
         _entries = results[1] as List<Entry>;
@@ -47,7 +50,9 @@ class _BudgetPlannerScreenState extends State<BudgetPlannerScreen> {
         _loading = false;
       });
     } catch (e) {
-      if (mounted) setState(() { _error = '$e'; _loading = false; });
+      if (mounted && requestedMonth == _monthKey) {
+        setState(() { _error = '$e'; _loading = false; });
+      }
     }
   }
 
