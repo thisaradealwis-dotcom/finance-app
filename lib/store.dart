@@ -1400,7 +1400,8 @@ class Store {
     final key = _dataKey;
     if (key == null) throw StateError('Encrypted attachment key is unavailable.');
     final bytes = await _attachments.read(
-      source: billFile(name), dataKey: key, attachmentId: name,\n      workspaceId: workspace.workspaceId,
+      source: billFile(name), dataKey: key, attachmentId: name,
+      workspaceId: workspace.workspaceId,
     );
     return Uint8List.fromList(bytes);
   }
@@ -1575,6 +1576,7 @@ class Store {
           clearBytes: entry.value,
           dataKey: key,
           attachmentId: replacementId,
+          workspaceId: workspace.workspaceId,
         );
       }
 
