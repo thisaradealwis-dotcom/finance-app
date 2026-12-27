@@ -254,20 +254,22 @@ class ReportsScreen extends StatefulWidget {
 }
 
 class _ReportsScreenState extends State<ReportsScreen> {
-  late final Future<List<Entry>> _entriesFuture;
+  late Future<List<Entry>> _entriesFuture;
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
   double _monthDragDelta = 0;
 
   @override
   void initState() {
     super.initState();
-    // Load the ledger once. Month navigation filters the in-memory result,
-    // avoiding a database read every time the user changes the report month.
-    _entriesFuture = widget.store.all();
+    // Fetch only the selected month instead of loading the entire ledger.
+    _entriesFuture = widget.store.month(_monthKey);
   }
 
   void _moveMonth(int step) {
-    setState(() => _month = DateTime(_month.year, _month.month + step));
+    setState(() {
+      _month = DateTime(_month.year, _month.month + step);
+      _entriesFuture = widget.store.month(_monthKey);
+    });
   }
 
   String get _monthKey =>
@@ -288,8 +290,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         if (snapshot.hasError) {
           return Center(child: Text('Could not load reports: ${snapshot.error}'));
         }
-        final entries = (snapshot.data ?? []).where((e) => !e.deleted).toList();
-        final monthRows = entries.where((e) => e.date.startsWith(_monthKey)).toList();
+        final monthRows = snapshot.data ?? const <Entry>[];
         var income = 0;
         var expenses = 0;
         final categories = <String, int>{};
