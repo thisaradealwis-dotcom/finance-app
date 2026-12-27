@@ -4,8 +4,8 @@ import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:sqflite/sqflite.dart' show Database, DatabaseExecutor, ConflictAlgorithm;
-import 'package:sqflite/sqflite.dart' as plain;
+import 'package:sqflite_sqlcipher/sqflite.dart'
+    show Database, DatabaseExecutor, ConflictAlgorithm;
 import 'package:sqflite_sqlcipher/sqflite.dart' as cipher;
 
 import 'security/encrypted_attachment_store.dart';
@@ -30,7 +30,7 @@ class Store {
 
   static Future<Store> open({required List<int> dataKey}) async {
     if (dataKey.length != 32) throw ArgumentError('Database key must be 256 bits.');
-    final databasePath = p.join(await plain.getDatabasesPath(), 'finance.db');
+    final databasePath = p.join(await cipher.getDatabasesPath(), 'finance.db');
     final password = base64Encode(dataKey);
     final db = await _openEncryptedDatabase(databasePath, password);
     try {
@@ -114,7 +114,7 @@ class Store {
   ) async {
     final temp = File(target.path + '.encrypted.tmp');
     if (await temp.exists()) await temp.delete();
-    final legacy = await plain.openDatabase(
+    final legacy = await cipher.openDatabase(
       source.path, singleInstance: false,
     );
     final sourceVersion = await legacy.getVersion();
