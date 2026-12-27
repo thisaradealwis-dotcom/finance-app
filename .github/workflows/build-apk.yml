@@ -49,19 +49,31 @@ jobs:
 
           gradle = Path("android/app/build.gradle.kts")
           content = gradle.read_text()
-          dependency = '    implementation("androidx.work:work-runtime-ktx:2.10.0")'
-          if "androidx.work:work-runtime-ktx" not in content:
-              match = re.search(r"(?m)^dependencies\s*\{", content)
-              if match:
-                  insert_at = match.end()
-                  content = content[:insert_at] + "\n" + dependency + content[insert_at:]
-              else:
-                  content = content.rstrip() + "\n\ndependencies {\n" + dependency + "\n}\n"
-              gradle.write_text(content)
-          if "androidx.work:work-runtime-ktx:2.10.0" not in gradle.read_text():
-              raise SystemExit("WorkManager dependency injection failed")
+          dependencies = [
+              '    implementation("androidx.work:work-runtime-ktx:2.10.0")',
+              '    implementation("net.zetetic:sqlcipher-android:4.10.0@aar")',
+              '    implementation("androidx.sqlite:sqlite:2.5.2")',
+          ]
+          match = re.search(r"(?m)^dependencies\s*\{", content)
+          if not match:
+              content = content.rstrip() + "\n\ndependencies {\n" + "\n".join(dependencies) + "\n}\n"
+          else:
+              insert_at = match.end()
+              missing = [dep for dep in dependencies if dep.split('(')[1].split(':')[0] not in content]
+              if missing:
+                  content = content[:insert_at] + "\n" + "\n".join(missing) + content[insert_at:]
+          gradle.write_text(content)
+          for coordinate in [
+              "androidx.work:work-runtime-ktx:2.10.0",
+              "net.zetetic:sqlcipher-android:4.10.0",
+              "androidx.sqlite:sqlite:2.5.2",
+          ]:
+              if coordinate not in gradle.read_text():
+                  raise SystemExit(f"Android dependency injection failed: {coordinate}")
           PY
           grep -q 'androidx.work:work-runtime-ktx:2.10.0' "$GRADLE"
+          grep -q 'net.zetetic:sqlcipher-android:4.10.0@aar' "$GRADLE"
+          grep -q 'androidx.sqlite:sqlite:2.5.2' "$GRADLE"
 
       - name: Add the SMS permission
         run: |
