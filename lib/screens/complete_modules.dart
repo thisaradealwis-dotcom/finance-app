@@ -7,6 +7,7 @@ import '../security/android_secure_value_store.dart';
 import '../security/device_key_vault.dart';
 import 'dues_screen.dart';
 import 'financial_accounts_screen.dart';
+import 'budget_planner_screen.dart';
 import 'recurring_bills_screen.dart';
 import 'entry_form.dart';
 import 'feature_screens.dart';
@@ -300,6 +301,8 @@ class MoreScreen extends StatelessWidget {
         const SizedBox(height: 6),
         const Text('Bills, long-term planning, statement matching and app controls.', style: TextStyle(color: _muted)),
         const SizedBox(height: 16),
+        _MoreTile(icon: Icons.account_balance_wallet_outlined, title: 'Monthly budget & plan', detail: 'Income target, category limits and month-end forecast',
+          onTap: () => _open(context, BudgetPlannerScreen(store: store))),
         _MoreTile(icon: Icons.credit_card_rounded, title: 'Credit cards, loans & leases', detail: 'Outstanding balances and monthly commitments',
           onTap: () => _open(context, FinancialAccountsScreen(store: store))),
         _MoreTile(icon: Icons.event_note_rounded, title: 'Bills & due dates', detail: 'Upcoming bills, card payments and reminders',
