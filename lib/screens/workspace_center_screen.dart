@@ -434,7 +434,53 @@ class _PermissionPreview extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text('Planned family permissions', style: TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF172B4D))),
-        const SizedBox(height: 10),
+        const SizedBox(height: 6),
+        const Text(
+          'Workspace-level roles',
+          style: TextStyle(fontSize: 11, color: Color(0xFF758398)),
+        ),
+        const SizedBox(height: 8),
+        for (final role in const [
+          ('OWNER', 'Full control, including workspace ownership and member access.'),
+          ('ADMIN', 'Manage members and settings; cannot transfer ownership.'),
+          ('MEMBER', 'Read and write records allowed by account visibility.'),
+          ('READ_ONLY', 'View permitted shared records without changing them.'),
+        ])
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 82,
+                  child: Text(
+                    role.$1,
+                    style: const TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w900,
+                      color: Color(0xFF087F8C),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    role.$2,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      height: 1.35,
+                      color: Color(0xFF526579),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        const Divider(height: 20),
+        const Text(
+          'Planned permission controls',
+          style: TextStyle(fontSize: 11, color: Color(0xFF758398)),
+        ),
+        const SizedBox(height: 8),
         for (final item in const [
           ('View shared records', Icons.visibility_outlined),
           ('Add transactions', Icons.add_circle_outline),
