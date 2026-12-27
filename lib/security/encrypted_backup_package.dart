@@ -21,7 +21,7 @@ class EncryptedBackupPackage {
   static const int _keyLength = 32;
   static const int _fixedHeaderLength =
       4 + 1 + 4 + 4 + 1 + _saltLength + _nonceLength + 8;
-  static const int maxPayloadBytes = 512 * 1024 * 1024;
+  static const int maxPayloadBytes = 64 * 1024 * 1024;
   static const List<int> _magic = [70, 78, 66, 75]; // FNBK
 
   static final AesGcm _cipher = AesGcm.with256bits();
