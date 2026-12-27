@@ -1,8 +1,14 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:sqflite/sqflite.dart';
+import 'package:sqflite/sqflite.dart' show Database, DatabaseExecutor, ConflictAlgorithm;
+import 'package:sqflite/sqflite.dart' as plain;
+import 'package:sqflite_sqlcipher/sqflite.dart' as cipher;
+
+import 'security/encrypted_attachment_store.dart';
 
 import 'backup.dart';
 import 'due.dart';
@@ -11,60 +17,203 @@ import 'entry.dart';
 /// Local-first SQLite store. Every write that affects multiple records is
 /// committed in a single SQLite transaction.
 class Store {
-  Store._(this._db, this.billDir);
+  Store._(this._db, this.billDir, this._dataKey);
 
   /// Creates a store around an already-open database for integration tests.
   Store.testing(Database database, Directory billDirectory)
-      : this._(database, billDirectory);
+      : this._(database, billDirectory, null);
 
   final Database _db;
   final Directory billDir;
+  final List<int>? _dataKey;
+  final EncryptedAttachmentStore _attachments = EncryptedAttachmentStore();
 
-  static Future<Store> open() async {
-    final db = await openDatabase(
-      p.join(await getDatabasesPath(), 'finance.db'),
-      version: 8,
-      onCreate: (db, _) async {
-        await db.execute('''
-          CREATE TABLE entries (
-            id TEXT PRIMARY KEY,
-            is_income INTEGER NOT NULL CHECK (is_income IN (0, 1)),
-            amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
-            category TEXT NOT NULL,
-            date TEXT NOT NULL,
-            note TEXT NOT NULL,
-            tax_cents INTEGER NOT NULL DEFAULT 0 CHECK (tax_cents >= 0),
-            bill_file TEXT NOT NULL DEFAULT '',
-            updated_at INTEGER NOT NULL,
-            deleted INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1))
-          )
-        ''');
-        await _addDuesAndIndex(db);
-        await _addSmsSources(db);
-        await _addSmsSourceRules(db);
-        await _addSmsIntelligence(db);
-        await _addSmsPending(db);
-        await _addFinancialAccounts(db);
-      },
-      // Version 2 existed in two builds, only one of which created dues.
-      // IF NOT EXISTS makes this migration safe for both layouts.
-      onUpgrade: (db, _, __) async {
-        await _addDuesAndIndex(db);
-        await _addSmsSources(db);
-        await _addSmsSourceRules(db);
-        await _addSmsIntelligence(db);
-        await _addSmsPending(db);
-        await _addFinancialAccounts(db);
-      },
-    );
+  static Future<Store> open({required List<int> dataKey}) async {
+    if (dataKey.length != 32) throw ArgumentError('Database key must be 256 bits.');
+    final databasePath = p.join(await plain.getDatabasesPath(), 'finance.db');
+    final password = base64Encode(dataKey);
+    final db = await _openEncryptedDatabase(databasePath, password, dataKey);
+    await _ensureSchema(db);
+    try {
     try {
       final docs = await getApplicationDocumentsDirectory();
       final billDir = Directory(p.join(docs.path, 'bills'));
       await billDir.create(recursive: true);
-      return Store._(db, billDir);
+      await _encryptLegacyAttachments(db, billDir, dataKey);
+      return Store._(db, billDir, dataKey);
     } catch (_) {
       await db.close();
       rethrow;
+    }
+  }
+
+  static Future<void> _ensureSchema(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS entries (
+        id TEXT PRIMARY KEY,
+        is_income INTEGER NOT NULL CHECK (is_income IN (0, 1)),
+        amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+        category TEXT NOT NULL,
+        date TEXT NOT NULL,
+        note TEXT NOT NULL,
+        tax_cents INTEGER NOT NULL DEFAULT 0 CHECK (tax_cents >= 0),
+        bill_file TEXT NOT NULL DEFAULT '',
+        updated_at INTEGER NOT NULL,
+        deleted INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1))
+      )
+    ''');
+    await _addDuesAndIndex(db);
+    await _addSmsSources(db);
+    await _addSmsSourceRules(db);
+    await _addSmsIntelligence(db);
+    await _addSmsPending(db);
+    await _addFinancialAccounts(db);
+    await db.execute('PRAGMA user_version = 8');
+  }
+
+  static Future<Database> _openEncryptedDatabase(
+    String path, String password, List<int> dataKey,
+  ) async {
+    final target = File(path);
+    final backup = File(path + '.plaintext-backup');
+    final source = await target.exists() ? target : backup;
+    if (await source.exists() && await _hasPlaintextHeader(source)) {
+      await _migratePlaintextDatabase(source, target, backup, password);
+    }
+    final db = await cipher.openDatabase(
+      path, password: password, version: 8,
+      onCreate: (database, _) => _ensureSchema(database),
+      onUpgrade: (database, _, __) => _ensureSchema(database),
+    );
+    try {
+      await db.rawQuery('SELECT count(*) FROM sqlite_master');
+      final integrity = await db.rawQuery('PRAGMA integrity_check');
+      if (integrity.isEmpty || integrity.first.values.first != 'ok') {
+        throw StateError('Encrypted database integrity check failed.');
+      }
+      if (await backup.exists()) await backup.delete();
+      await _deleteSidecars(backup.path);
+      return db;
+    } catch (_) {
+      await db.close();
+      rethrow;
+    }
+  }
+
+  static Future<bool> _hasPlaintextHeader(File file) async {
+    final handle = await file.open();
+    try {
+      final bytes = await handle.read(16);
+      return String.fromCharCodes(bytes) == 'SQLite format 3\u0000';
+    } finally {
+      await handle.close();
+    }
+  }
+
+  static Future<void> _migratePlaintextDatabase(
+    File source, File target, File backup, String password,
+  ) async {
+    final temp = File(target.path + '.encrypted.tmp');
+    if (await temp.exists()) await temp.delete();
+    final legacy = await plain.openDatabase(
+      source.path, singleInstance: false,
+    );
+    final sourceVersion = await legacy.getVersion();
+    await legacy.rawQuery('PRAGMA wal_checkpoint(FULL)');
+    await legacy.execute('PRAGMA journal_mode=DELETE');
+    await legacy.close();
+
+    final encrypted = await cipher.openDatabase(
+      temp.path, password: password, singleInstance: false,
+    );
+    try {
+      await encrypted.execute(
+        "ATTACH DATABASE ? AS legacy KEY ''", [source.path],
+      );
+      await encrypted.rawQuery("SELECT sqlcipher_export('main', 'legacy')");
+      await encrypted.execute('DETACH DATABASE legacy');
+      await encrypted.execute('PRAGMA user_version = $sourceVersion');
+      final integrity = await encrypted.rawQuery('PRAGMA integrity_check');
+      if (integrity.isEmpty || integrity.first.values.first != 'ok') {
+        throw StateError('Database encryption migration verification failed.');
+      }
+    } finally {
+      await encrypted.close();
+    }
+
+    if (source.path == target.path) {
+      if (await backup.exists()) {
+        throw StateError('A previous plaintext migration backup exists; refusing to overwrite it.');
+      }
+      await source.rename(backup.path);
+    }
+    try {
+      await temp.rename(target.path);
+      final verified = await cipher.openDatabase(
+        target.path, password: password, singleInstance: false,
+      );
+      try {
+        await verified.rawQuery('SELECT count(*) FROM sqlite_master');
+        final check = await verified.rawQuery('PRAGMA integrity_check');
+        if (check.isEmpty || check.first.values.first != 'ok') {
+          throw StateError('Encrypted database failed post-migration verification.');
+        }
+      } finally {
+        await verified.close();
+      }
+    } catch (_) {
+      if (await target.exists()) await target.delete();
+      if (await backup.exists()) await backup.rename(target.path);
+      rethrow;
+    }
+  }
+
+  static Future<void> _deleteSidecars(String path) async {
+    for (final suffix in ['-wal', '-shm', '-journal']) {
+      final sidecar = File(path + suffix);
+      if (await sidecar.exists()) await sidecar.delete();
+    }
+  }
+
+  static Future<void> _encryptLegacyAttachments(
+    Database db, Directory directory, List<int> dataKey,
+  ) async {
+    await directory.create(recursive: true);
+    final entries = await db.query('entries', columns: ['bill_file']);
+    final referenced = entries.map((row) => row['bill_file'] as String)
+        .where((name) => name.isNotEmpty).toSet();
+    for (final name in referenced) {
+      final file = File(p.join(directory.path, name));
+      final backup = File(file.path + '.plaintext-backup');
+      if (!await file.exists() && await backup.exists()) {
+        await backup.rename(file.path);
+      }
+      if (!await file.exists()) continue;
+      if (await EncryptedAttachmentStore.isEncryptedFile(file)) {
+        if (await backup.exists()) await backup.delete();
+        continue;
+      }
+      final clearBytes = await file.readAsBytes();
+      final temporary = File(file.path + '.encrypted.tmp');
+      if (await temporary.exists()) await temporary.delete();
+      await EncryptedAttachmentStore().write(
+        destination: temporary, clearBytes: clearBytes,
+        dataKey: dataKey, attachmentId: name,
+      );
+      if (await backup.exists()) {
+        await temporary.delete();
+        throw StateError('A legacy bill-photo backup already exists.');
+      }
+      await file.rename(backup.path);
+      try {
+        await temporary.rename(file.path);
+        await backup.delete();
+      } catch (_) {
+        if (!await file.exists() && await backup.exists()) {
+          await backup.rename(file.path);
+        }
+        rethrow;
+      }
     }
   }
 
@@ -749,17 +898,29 @@ class Store {
   }
 
   Future<String> keepBill(String sourcePath) async {
+    final key = _dataKey;
+    if (key == null) throw StateError('Encrypted attachment key is unavailable.');
     final source = File(sourcePath);
     if (!await source.exists()) {
       throw FileSystemException('Selected bill photo no longer exists', sourcePath);
     }
-    final extension = p.extension(sourcePath).toLowerCase();
-    final safeExtension = RegExp(r'^\.[a-z0-9]{1,8}$').hasMatch(extension)
-        ? extension
-        : '.img';
-    final name = '${newId()}$safeExtension';
-    await source.copy(billFile(name).path);
+    final name = newId() + '.enc';
+    await _attachments.write(
+      destination: billFile(name),
+      clearBytes: await source.readAsBytes(),
+      dataKey: key,
+      attachmentId: name,
+    );
     return name;
+  }
+
+  Future<Uint8List> readBill(String name) async {
+    final key = _dataKey;
+    if (key == null) throw StateError('Encrypted attachment key is unavailable.');
+    final bytes = await _attachments.read(
+      source: billFile(name), dataKey: key, attachmentId: name,
+    );
+    return Uint8List.fromList(bytes);
   }
 
   Future<void> removeBill(String name) async {
