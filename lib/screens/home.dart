@@ -32,6 +32,7 @@ class _HomeScreenState extends State<HomeScreen> {
   String _transactionSearch = '';
   bool _loading = true;
   int _loadGeneration = 0;
+  double _monthDragDelta = 0;
   String? _error;
 
   String get _monthKey => formatDate(_month).substring(0, 7);
@@ -273,10 +274,17 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             GestureDetector(
               behavior: HitTestBehavior.opaque,
+              onHorizontalDragStart: (_) => _monthDragDelta = 0,
+              onHorizontalDragUpdate: (details) {
+                _monthDragDelta += details.delta.dx;
+              },
               onHorizontalDragEnd: (details) {
+                final distance = _monthDragDelta;
+                _monthDragDelta = 0;
                 final velocity = details.primaryVelocity ?? 0;
-                if (velocity.abs() > 180) {
-                  _moveMonth(velocity < 0 ? 1 : -1);
+                if (distance.abs() >= 45 || velocity.abs() >= 350) {
+                  final direction = distance.abs() >= 45 ? distance : velocity;
+                  _moveMonth(direction < 0 ? 1 : -1);
                 }
               },
               child: Padding(
