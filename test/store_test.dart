@@ -677,4 +677,55 @@ void main() {
     expect(saved.single['workspace_id'], personalWorkspaceId);
   });
 
+
+  test('Store enforces live account visibility and owner-only backup permissions', () async {
+    const accountId = 'member-account';
+    final workspaceId = store.workspace.workspaceId;
+    await store.saveFinancialAccount({
+      'id': accountId, 'account_type': 'loan', 'name': 'Test loan',
+      'provider': 'Synthetic provider', 'original_amount_cents': 100000,
+      'outstanding_cents': 80000, 'credit_limit_cents': null,
+      'monthly_payment_cents': 5000, 'interest_rate_bps': 1200,
+      'statement_day': null, 'due_day': null, 'start_date': '2026-01-01',
+      'end_date': null, 'active': 1, 'updated_at': 1,
+    });
+
+    await database.update('workspace_members', {'role': 'MEMBER'},
+      where: 'workspace_id = ? AND member_id = ?',
+      whereArgs: [workspaceId, WorkspaceSchema.ownerMemberId]);
+
+    expect(await store.financialAccounts(), isEmpty);
+    await database.insert('workspace_account_visibility', {
+      'workspace_id': workspaceId, 'account_id': accountId,
+      'member_id': WorkspaceSchema.ownerMemberId, 'can_view': 1,
+      'can_edit': 0, 'updated_at': 2,
+    });
+    expect((await store.financialAccounts()).map((row) => row['id']), [accountId]);
+    expect(await store.accountPayments(accountId), isEmpty);
+
+    await expectLater(
+      store.saveFinancialAccount({
+        'id': accountId, 'account_type': 'loan', 'name': 'Changed loan',
+        'provider': 'Synthetic provider', 'original_amount_cents': 100000,
+        'outstanding_cents': 80000, 'credit_limit_cents': null,
+        'monthly_payment_cents': 5000, 'interest_rate_bps': 1200,
+        'statement_day': null, 'due_day': null, 'start_date': '2026-01-01',
+        'end_date': null, 'active': 1, 'updated_at': 3,
+      }),
+      throwsA(isA<StateError>()),
+    );
+    await expectLater(store.backup(), throwsA(isA<StateError>()));
+
+    await database.update('workspace_account_visibility', {'can_edit': 1},
+      where: 'workspace_id = ? AND account_id = ? AND member_id = ?',
+      whereArgs: [workspaceId, accountId, WorkspaceSchema.ownerMemberId]);
+    final inserted = await store.recordAccountPayment({
+      'id': 'member-payment', 'account_id': accountId,
+      'amount_cents': 1000, 'payment_date': '2026-12-27',
+      'reference': '', 'note': '', 'updated_at': 4,
+    });
+    expect(inserted, isTrue);
+    expect((await store.accountPayments(accountId)), hasLength(1));
+  });
+
 }
