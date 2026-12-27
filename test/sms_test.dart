@@ -80,6 +80,27 @@ void main() {
     expect(readPayment(sms('MOBILE', 'Your account balance is Rs.0.00.')), isNull);
   });
 
+  test('security wording is excluded before financial parsing', () {
+    for (final body in [
+      'Your authentication code is 123456. Do not disclose it.',
+      'Use the code 987654 to approve this transaction.',
+      'Never share your transaction password with anyone.',
+      'Your login code is 246810.',
+    ]) {
+      final message = sms('BANK', 'LKR 1,250.00 $body');
+      expect(classifySms(message), SmsKind.security, reason: body);
+      expect(readPayment(message), isNull);
+      expect(isMoneyMessage('BANK', message.body), isFalse);
+    }
+  });
+
+  test('masking preserves amounts but removes long numeric identifiers', () {
+    expect(
+      mask('Purchase LKR 1,250.00 card 123456789012 A/C 1234567890'),
+      'Purchase LKR 1,250.00 card XXXX A/C XXXX',
+    );
+  });
+
   test('hides numbers and links but keeps amounts', () {
     expect(
       mask('LKR 1,000.00 card XXXX0000 A/C 11/22/333 https://example.com/?key=abc Rs25,000'),
