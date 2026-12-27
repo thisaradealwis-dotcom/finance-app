@@ -255,6 +255,7 @@ class ReportsScreen extends StatefulWidget {
 
 class _ReportsScreenState extends State<ReportsScreen> {
   late Future<List<Entry>> _entriesFuture;
+  late Future<List<Entry>> _previousEntriesFuture;
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
   double _monthDragDelta = 0;
 
@@ -263,12 +264,14 @@ class _ReportsScreenState extends State<ReportsScreen> {
     super.initState();
     // Fetch only the selected month instead of loading the entire ledger.
     _entriesFuture = widget.store.month(_monthKey);
+    _previousEntriesFuture = widget.store.month(_previousMonthKey);
   }
 
   void _moveMonth(int step) {
     setState(() {
       _month = DateTime(_month.year, _month.month + step);
       _entriesFuture = widget.store.month(_monthKey);
+      _previousEntriesFuture = widget.store.month(_previousMonthKey);
     });
   }
 
@@ -277,6 +280,16 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   String get _monthLabel =>
       '${_month.year} · ${_month.month.toString().padLeft(2, '0')}';
+
+  String get _previousMonthKey {
+    final previous = DateTime(_month.year, _month.month - 1);
+    return '${previous.year}-${previous.month.toString().padLeft(2, '0')}';
+  }
+
+  String get _previousMonthLabel {
+    final previous = DateTime(_month.year, _month.month - 1);
+    return '${previous.year} · ${previous.month.toString().padLeft(2, '0')}';
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -383,6 +396,86 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     ]),
                   ],
                 ),
+              ),
+              const SizedBox(height: 12),
+              FutureBuilder<List<Entry>>(
+                future: _previousEntriesFuture,
+                builder: (context, previousSnapshot) {
+                  if (previousSnapshot.connectionState == ConnectionState.waiting) {
+                    return const Card(
+                      child: Padding(
+                        padding: EdgeInsets.all(16),
+                        child: Text('Loading previous-month comparison...'),
+                      ),
+                    );
+                  }
+                  if (previousSnapshot.hasError) {
+                    return const Card(
+                      child: Padding(
+                        padding: EdgeInsets.all(16),
+                        child: Text('Previous-month comparison is unavailable.'),
+                      ),
+                    );
+                  }
+                  var previousIncome = 0;
+                  var previousExpenses = 0;
+                  for (final entry in previousSnapshot.data ?? const <Entry>[]) {
+                    if (entry.isIncome) {
+                      previousIncome += entry.amountCents;
+                    } else {
+                      previousExpenses += entry.amountCents;
+                    }
+                  }
+                  final incomeChange = income - previousIncome;
+                  final expenseChange = expenses - previousExpenses;
+                  String signedMoney(int cents) =>
+                      '${cents > 0 ? '+' : cents < 0 ? '−' : ''}${_money(cents.abs())}';
+                  return Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Compared with $_previousMonthLabel',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: _ink,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text('Income change', style: TextStyle(color: _muted, fontSize: 11)),
+                                    Text(signedMoney(incomeChange), style: const TextStyle(fontWeight: FontWeight.w800)),
+                                  ],
+                                ),
+                              ),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text('Expense change', style: TextStyle(color: _muted, fontSize: 11)),
+                                    Text(signedMoney(expenseChange), style: const TextStyle(fontWeight: FontWeight.w800)),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          const Text(
+                            'Positive expense change means spending increased. This compares recorded transactions only.',
+                            style: TextStyle(color: _muted, fontSize: 11, height: 1.35),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
               ),
               const SizedBox(height: 18),
               const Text('Expense breakdown',
