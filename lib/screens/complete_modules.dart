@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -29,42 +30,102 @@ class TransactionsScreen extends StatefulWidget {
 }
 
 class _TransactionsScreenState extends State<TransactionsScreen> {
+  static const int _pageSize = 50;
+  final ScrollController _scrollController = ScrollController();
+  Timer? _searchDebounce;
   List<Entry> _entries = [];
   bool _loading = true;
+  bool _loadingMore = false;
+  bool _hasMore = true;
+  int _loadGeneration = 0;
   String _filter = 'All';
   String _query = '';
 
   @override
   void initState() {
     super.initState();
-    _load();
+    _scrollController.addListener(_onScroll);
+    _load(reset: true);
   }
 
-  Future<void> _load() async {
-    setState(() => _loading = true);
-    try {
-      final rows = await widget.store.all();
-      if (!mounted) return;
-      setState(() {
-        _entries = rows.where((e) => !e.deleted).toList()
-          ..sort((a, b) => b.date.compareTo(a.date));
-        _loading = false;
-      });
-    } catch (e) {
-      if (mounted) {
-        setState(() => _loading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not load transactions: $e')),
-        );
-      }
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients || _loading || _loadingMore || !_hasMore) return;
+    if (_scrollController.position.extentAfter < 320) {
+      _load();
     }
+  }
+
+  Future<void> _load({bool reset = false}) async {
+    if (!reset && (_loading || _loadingMore || !_hasMore)) return;
+    final generation = ++_loadGeneration;
+    final offset = reset ? 0 : _entries.length;
+    if (mounted) {
+      setState(() {
+        if (reset) {
+          _loading = true;
+          _loadingMore = false;
+          _hasMore = true;
+          _entries = [];
+        } else {
+          _loadingMore = true;
+        }
+      });
+    }
+    try {
+      final page = await widget.store.entriesPage(
+        limit: _pageSize,
+        offset: offset,
+        query: _query,
+        type: _filter,
+      );
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        if (reset) {
+          _entries = page;
+          _loading = false;
+        } else {
+          _entries.addAll(page);
+          _loadingMore = false;
+        }
+        _hasMore = page.length == _pageSize;
+      });
+    } catch (error) {
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _loading = false;
+        _loadingMore = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not load transactions: $error')),
+      );
+    }
+  }
+
+  void _changeSearch(String value) {
+    setState(() => _query = value.trim());
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 250), () {
+      if (mounted) _load(reset: true);
+    });
+  }
+
+  void _changeFilter(String value) {
+    setState(() => _filter = value);
+    _load(reset: true);
   }
 
   Future<void> _edit(Entry entry) async {
     await Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => EntryForm(store: widget.store, entry: entry),
     ));
-    if (mounted) _load();
+    if (mounted) _load(reset: true);
   }
 
   Future<void> _delete(Entry entry) async {
@@ -81,19 +142,11 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     );
     if (yes != true) return;
     await widget.store.delete(entry.id);
-    if (mounted) _load();
+    if (mounted) _load(reset: true);
   }
 
   @override
   Widget build(BuildContext context) {
-    final rows = _entries.where((e) {
-      final typeOk = _filter == 'All' || (_filter == 'Income' ? e.isIncome : !e.isIncome);
-      final q = _query.toLowerCase();
-      final queryOk = q.isEmpty || e.category.toLowerCase().contains(q) ||
-          e.note.toLowerCase().contains(q) || e.date.contains(q);
-      return typeOk && queryOk;
-    }).toList();
-
     return Scaffold(
       appBar: AppBar(title: const Text('Transactions')),
       floatingActionButton: FloatingActionButton.extended(
@@ -101,7 +154,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
           await Navigator.of(context).push(MaterialPageRoute(
             builder: (_) => EntryForm(store: widget.store),
           ));
-          if (mounted) _load();
+          if (mounted) _load(reset: true);
         },
         icon: const Icon(Icons.add_rounded),
         label: const Text('Add record'),
@@ -110,7 +163,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
           child: TextField(
-            onChanged: (v) => setState(() => _query = v.trim()),
+            onChanged: _changeSearch,
             decoration: const InputDecoration(
               prefixIcon: Icon(Icons.search_rounded),
               hintText: 'Search category, note or date',
@@ -126,47 +179,62 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
               ButtonSegment(value: 'Expense', label: Text('Expenses')),
             ],
             selected: {_filter},
-            onSelectionChanged: (v) => setState(() => _filter = v.first),
+            onSelectionChanged: (values) => _changeFilter(values.first),
           ),
         ),
         Expanded(
           child: _loading
               ? const Center(child: CircularProgressIndicator())
               : RefreshIndicator(
-                  onRefresh: _load,
-                  child: rows.isEmpty
-                      ? ListView(physics: const AlwaysScrollableScrollPhysics(), children: const [
-                          SizedBox(height: 100),
-                          Icon(Icons.receipt_long_outlined, size: 42, color: _muted),
-                          SizedBox(height: 12),
-                          Center(child: Text('No matching transactions')),
-                        ])
+                  onRefresh: () => _load(reset: true),
+                  child: _entries.isEmpty
+                      ? ListView(
+                          controller: _scrollController,
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          children: const [
+                            SizedBox(height: 100),
+                            Icon(Icons.receipt_long_outlined, size: 42, color: _muted),
+                            SizedBox(height: 12),
+                            Center(child: Text('No matching transactions')),
+                          ],
+                        )
                       : ListView.separated(
+                          controller: _scrollController,
                           padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-                          itemCount: rows.length,
+                          itemCount: _entries.length + (_loadingMore ? 1 : 0),
                           separatorBuilder: (_, __) => const SizedBox(height: 8),
-                          itemBuilder: (context, i) {
-                            final e = rows[i];
+                          itemBuilder: (context, index) {
+                            if (index >= _entries.length) {
+                              return const Padding(
+                                padding: EdgeInsets.all(16),
+                                child: Center(child: CircularProgressIndicator()),
+                              );
+                            }
+                            final entry = _entries[index];
                             return Card(child: ListTile(
                               leading: CircleAvatar(
-                                backgroundColor: e.isIncome ? const Color(0xFFE6F4ED) : const Color(0xFFFFEEEE),
-                                child: Icon(e.isIncome ? Icons.south_west_rounded : Icons.north_east_rounded,
-                                  color: e.isIncome ? const Color(0xFF16845B) : const Color(0xFFC45151)),
+                                backgroundColor: entry.isIncome ? const Color(0xFFE6F4ED) : const Color(0xFFFFEEEE),
+                                child: Icon(
+                                  entry.isIncome ? Icons.south_west_rounded : Icons.north_east_rounded,
+                                  color: entry.isIncome ? const Color(0xFF16845B) : const Color(0xFFC45151),
+                                ),
                               ),
-                              title: Text(e.category, style: const TextStyle(fontWeight: FontWeight.w700)),
-                              subtitle: Text('${e.date}${e.note.isEmpty ? '' : ' · ${e.note}'}',
-                                maxLines: 2, overflow: TextOverflow.ellipsis),
+                              title: Text(entry.category, style: const TextStyle(fontWeight: FontWeight.w700)),
+                              subtitle: Text(
+                                '${entry.date}${entry.note.isEmpty ? '' : ' · ${entry.note}'}',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                               trailing: PopupMenuButton<String>(
-                                onSelected: (v) => v == 'edit' ? _edit(e) : _delete(e),
+                                onSelected: (value) => value == 'edit' ? _edit(entry) : _delete(entry),
                                 itemBuilder: (_) => const [
                                   PopupMenuItem(value: 'edit', child: Text('Edit')),
                                   PopupMenuItem(value: 'delete', child: Text('Delete')),
                                 ],
                               ),
-                              isThreeLine: e.note.isNotEmpty,
+                              isThreeLine: entry.note.isNotEmpty,
                               titleAlignment: ListTileTitleAlignment.center,
-                              dense: false,
-                              onTap: () => _edit(e),
+                              onTap: () => _edit(entry),
                             ));
                           },
                         ),
