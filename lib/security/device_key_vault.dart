@@ -45,8 +45,8 @@ class DeviceKeyVault {
     final attempts = (int.tryParse(await _storage.read(_failedAttemptsName) ?? '') ?? 0) + 1;
     await _storage.write(_failedAttemptsName, attempts.toString());
     if (attempts < 5) return;
-    final exponent = (attempts - 5).clamp(0, 5);
-    final delaySeconds = (30 * (1 << exponent)).clamp(30, 900);
+    final exponent = (attempts - 5).clamp(0, 5).toInt();
+    final delaySeconds = (30 * (1 << exponent)).clamp(30, 900).toInt();
     final current = (now ?? DateTime.now()).millisecondsSinceEpoch;
     await _storage.write(_lockedUntilName, (current + delaySeconds * 1000).toString());
   }
