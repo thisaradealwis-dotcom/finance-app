@@ -599,4 +599,42 @@ void main() {
     final backup = await store.backup();
     expect(backup.entries.single.deleted, isTrue);
   });
+
+  test('transaction pages filter, search and exclude deleted records', () async {
+    await store.save(entry(id: 'expense-1', amount: 12500));
+    await store.save(Entry(
+      id: 'income-1',
+      isIncome: true,
+      amountCents: 250000,
+      category: 'Salary',
+      date: '2026-12-27',
+      note: 'Monthly pay',
+      updatedAt: 2,
+    ));
+    await store.save(entry(id: 'deleted-1', deleted: true));
+
+    final firstPage = await store.entriesPage(limit: 1);
+    expect(firstPage, hasLength(1));
+    expect(firstPage.single.id, 'income-1');
+
+    final secondPage = await store.entriesPage(limit: 1, offset: 1);
+    expect(secondPage, hasLength(1));
+    expect(secondPage.single.id, 'expense-1');
+
+    final income = await store.entriesPage(type: 'Income');
+    expect(income.map((row) => row.id), ['income-1']);
+
+    final searched = await store.entriesPage(query: 'Salary');
+    expect(searched.map((row) => row.id), ['income-1']);
+
+    expect(
+      () => store.entriesPage(type: 'Unknown'),
+      throwsArgumentError,
+    );
+    expect(
+      () => store.entriesPage(offset: -1),
+      throwsArgumentError,
+    );
+  });
+
 }
