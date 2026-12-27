@@ -5,6 +5,7 @@ import '../backup.dart';
 import '../entry.dart';
 import '../lock.dart';
 import '../export.dart';
+import '../files.dart';
 import '../store.dart';
 import 'dues_screen.dart';
 import 'entry_form.dart';
@@ -28,6 +29,7 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Entry> _entries = [];
   bool _loading = true;
   String? _error;
+  int _lastBackup = 0;
 
   String get _monthKey => formatDate(_month).substring(0, 7);
   String get _monthLabel => '${_month.year} · ${_month.month.toString().padLeft(2, '0')}';
@@ -43,8 +45,9 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) setState(() { _loading = true; _error = null; });
     try {
       final entries = await widget.store.month(key);
+      final lastBackup = await lastBackupMillis();
       if (mounted && key == _monthKey) {
-        setState(() { _entries = entries; _loading = false; });
+        setState(() { _entries = entries; _lastBackup = lastBackup; _loading = false; });
       }
     } catch (error) {
       if (mounted && key == _monthKey) {
@@ -112,10 +115,36 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<void> _restore() async {
+  Future<void> _saveBackup() async {
     try {
-      final data = await Clipboard.getData(Clipboard.kTextPlain);
-      final backup = Backup.decode(data?.text ?? '');
+      final backup = await widget.store.backup();
+      final name = 'finance-backup-${formatDate(DateTime.now())}.json';
+      if (!await saveTextFile(name, backup.encode())) return;
+      if (!mounted) return;
+      _say('Backup saved. Anyone who opens the file can read it.');
+      await _load();
+    } catch (error) {
+      if (mounted) _say('Could not save the backup: $error');
+    }
+  }
+
+  Future<void> _restoreFile() async {
+    try {
+      final text = await openTextFile();
+      if (text != null) await _restoreText(text);
+    } catch (error) {
+      if (mounted) _say('Could not open the file: $error');
+    }
+  }
+
+  Future<void> _restore() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    await _restoreText(data?.text ?? '');
+  }
+
+  Future<void> _restoreText(String text) async {
+    try {
+      final backup = Backup.decode(text);
       if (!mounted) return;
       final yes = await showDialog<bool>(
         context: context,
@@ -135,7 +164,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _say('Restored $changed rows.');
       await _load();
     } on FormatException {
-      if (mounted) _say('Copy the whole backup text first, then try again.');
+      if (mounted) _say('This is not a complete backup. Nothing was changed.');
     } catch (error) {
       if (mounted) _say('Could not restore: $error');
     }
@@ -171,12 +200,16 @@ class _HomeScreenState extends State<HomeScreen> {
             icon: const Icon(Icons.more_vert),
             onSelected: (choice) {
               if (choice == 'csv') _export();
+              if (choice == 'save') _saveBackup();
+              if (choice == 'open') _restoreFile();
               if (choice == 'backup') _copyBackup();
               if (choice == 'restore') _restore();
             },
             itemBuilder: (_) => const [
+              PopupMenuItem(value: 'save', child: Text('Save backup to a file')),
+              PopupMenuItem(value: 'open', child: Text('Restore from a file')),
               PopupMenuItem(value: 'backup', child: Text('Copy backup')),
-              PopupMenuItem(value: 'restore', child: Text('Restore backup')),
+              PopupMenuItem(value: 'restore', child: Text('Restore copied backup')),
               PopupMenuItem(value: 'csv', child: Text('Copy spreadsheet (CSV)')),
             ],
           ),
@@ -191,6 +224,13 @@ class _HomeScreenState extends State<HomeScreen> {
       body: SafeArea(
         child: Column(
           children: [
+            if (!_loading && _entries.isNotEmpty && backupIsOld(_lastBackup, DateTime.now()))
+              ListTile(
+                dense: true,
+                leading: const Icon(Icons.warning_amber_rounded, color: Color(0xFFB26A00)),
+                title: Text(_lastBackup == 0 ? 'No backup file yet' : 'Backup is over a week old'),
+                trailing: TextButton(onPressed: _saveBackup, child: const Text('Back up')),
+              ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
               child: Column(

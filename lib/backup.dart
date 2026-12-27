@@ -4,6 +4,11 @@ import 'due.dart';
 import 'entry.dart';
 import 'matching.dart';
 
+/// True when no backup file was saved in the last seven days.
+bool backupIsOld(int lastMillis, DateTime now) =>
+    lastMillis <= 0 ||
+    now.millisecondsSinceEpoch - lastMillis > const Duration(days: 7).inMilliseconds;
+
 /// All records and bills as text, to move them to a new install or phone.
 /// Bill photos are not included.
 class Backup {

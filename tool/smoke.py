@@ -93,6 +93,29 @@ def import_statement():
     adb('shell', 'input', 'keyevent', '4')
 
 
+def backup_file():
+    """Saves a backup through the system file chooser and reads it back."""
+    tap('Home', 'Home tab')
+    tap('Backup and export', 'backup menu')
+    tap('Save backup to a file', 'save backup')
+    if find('SAVE'):
+        tap('SAVE', 'choosing where to save')
+    else:
+        tap('Save', 'choosing where to save')
+    saved = adb('shell', 'ls', '/sdcard/Download')
+    if 'finance-backup-' not in saved:
+        fail('backup file was not written: ' + saved)
+    print('ok: backup file written')
+    tap('Backup and export', 'backup menu again')
+    tap('Restore from a file', 'restore')
+    if not find('finance-backup-'):
+        tap('Show roots', 'file places')
+        tap('Downloads', 'Downloads folder')
+    tap('finance-backup-', 'picking the backup')
+    see('Restore this backup?', 'backup is readable')
+    tap('Restore', 'restoring')
+
+
 def app_lock():
     """Turns the lock on, restarts, and unlocks with the phone's PIN."""
     adb('shell', 'locksettings', 'set-pin', '1234')
@@ -141,6 +164,7 @@ def main():
     see('No financial accounts', 'accounts screen')
     adb('shell', 'input', 'keyevent', '4')
     import_statement()
+    backup_file()
     tap('Messages', 'Messages tab')
     tap('Open SMS import', 'SMS import')
     tap('Read SMS', 'reading SMS')

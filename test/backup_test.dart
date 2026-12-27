@@ -4,6 +4,14 @@ import 'package:finance_app/entry.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('a backup is old after seven days or when there is none', () {
+    final now = DateTime(2026, 12, 27);
+    int ago(int days) => now.subtract(Duration(days: days)).millisecondsSinceEpoch;
+    expect(backupIsOld(0, now), isTrue);
+    expect(backupIsOld(ago(6), now), isFalse);
+    expect(backupIsOld(ago(8), now), isTrue);
+  });
+
   // Made-up data.
   final entry = Entry(
     id: 'a',

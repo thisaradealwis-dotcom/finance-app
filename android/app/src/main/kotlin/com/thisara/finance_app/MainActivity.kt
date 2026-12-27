@@ -38,6 +38,11 @@ class MainActivity : FlutterActivity() {
     private var picking: MethodChannel.Result? = null
     private val unlockCode = 4103
     private var unlocking: MethodChannel.Result? = null
+    private val saveCode = 4104
+    private val openCode = 4105
+    private var saving: MethodChannel.Result? = null
+    private var savingText = ""
+    private var opening: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -63,6 +68,19 @@ class MainActivity : FlutterActivity() {
                 }
             }
         hideInRecents()
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/files")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "save" -> saveFile(
+                        call.argument<String>("name") ?: "finance-backup.json",
+                        call.argument<String>("text") ?: "",
+                        result,
+                    )
+                    "open" -> openFile(result)
+                    "lastSaved" -> result.success(settings().getLong("lastBackup", 0L))
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/pdf")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -208,7 +226,100 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    /** The chooser includes Google Drive, so the app itself needs no internet. */
+    private fun saveFile(name: String, text: String, result: MethodChannel.Result) {
+        if (saving != null) {
+            result.error("busy", "Already saving", null)
+            return
+        }
+        saving = result
+        savingText = text
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("application/json")
+            .putExtra(Intent.EXTRA_TITLE, name)
+        try {
+            startActivityForResult(intent, saveCode)
+        } catch (e: ActivityNotFoundException) {
+            saving = null
+            result.error("failed", "No file chooser on this phone", null)
+        }
+    }
+
+    private fun openFile(result: MethodChannel.Result) {
+        if (opening != null) {
+            result.error("busy", "Already choosing a file", null)
+            return
+        }
+        opening = result
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("*/*")
+        try {
+            startActivityForResult(intent, openCode)
+        } catch (e: ActivityNotFoundException) {
+            opening = null
+            result.error("failed", "No file chooser on this phone", null)
+        }
+    }
+
+    private fun writeBackup(uri: Uri?) {
+        val result = saving ?: return
+        val text = savingText
+        saving = null
+        savingText = ""
+        if (uri == null) {
+            result.success(false)
+            return
+        }
+        Thread {
+            try {
+                val stream = contentResolver.openOutputStream(uri, "wt")
+                    ?: throw IllegalStateException("The file could not be written")
+                stream.use { it.write(text.toByteArray()) }
+                settings().edit().putLong("lastBackup", System.currentTimeMillis()).apply()
+                runOnUiThread { result.success(true) }
+            } catch (e: Exception) {
+                runOnUiThread { result.error("failed", e.message, null) }
+            }
+        }.start()
+    }
+
+    private fun readBackup(uri: Uri?) {
+        val result = opening ?: return
+        opening = null
+        if (uri == null) {
+            result.success(null)
+            return
+        }
+        Thread {
+            try {
+                val source = contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("The file could not be opened")
+                val bytes = java.io.ByteArrayOutputStream()
+                source.use { input ->
+                    val buffer = ByteArray(65536)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        check(bytes.size() + count <= 20 * 1024 * 1024) { "The file is too large" }
+                        bytes.write(buffer, 0, count)
+                    }
+                }
+                val text = bytes.toString("UTF-8")
+                runOnUiThread { result.success(text) }
+            } catch (e: Exception) {
+                runOnUiThread { result.error("failed", e.message, null) }
+            }
+        }.start()
+    }
+
     override fun onActivityResult(code: Int, resultCode: Int, data: Intent?) {
+        if (code == saveCode || code == openCode) {
+            val uri = if (resultCode == RESULT_OK) data?.data else null
+            if (code == saveCode) writeBackup(uri) else readBackup(uri)
+            return
+        }
         if (code == unlockCode) {
             unlocking?.success(resultCode == RESULT_OK)
             unlocking = null

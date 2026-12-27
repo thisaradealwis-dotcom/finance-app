@@ -57,6 +57,9 @@ jobs:
         run: dart pub outdated
         continue-on-error: true
 
+      - name: Print the exact package versions used
+        run: cat pubspec.lock
+
       - name: Keep the exact package versions used
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
