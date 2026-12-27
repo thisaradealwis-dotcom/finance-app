@@ -1,12 +1,14 @@
 package com.thisara.finance_app
 
 import android.Manifest
+import android.os.Build
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.CalendarContract
 import android.provider.Telephony
 import androidx.work.Constraints
+import androidx.work.Data
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -20,6 +22,8 @@ import io.flutter.plugin.common.MethodChannel
 /** Reads the SMS inbox when the Dart side asks for it. */
 class MainActivity : FlutterActivity() {
     private val requestCode = 4101
+    private val reminderRequestCode = 4102
+    private var reminderPermissionResult: MethodChannel.Result? = null
     private var waiting: MethodChannel.Result? = null
     private var sinceMillis = 0L
     private var untilExclusiveMillis = Long.MAX_VALUE
@@ -50,6 +54,67 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 } catch (e: ActivityNotFoundException) {
                     result.error("no_calendar", e.message, null)
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/reminders")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "requestPermission" -> {
+                        if (Build.VERSION.SDK_INT < 33 ||
+                            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+                            PackageManager.PERMISSION_GRANTED
+                        ) {
+                            result.success(true)
+                        } else if (reminderPermissionResult != null) {
+                            result.error("busy", "A notification permission request is already active", null)
+                        } else {
+                            reminderPermissionResult = result
+                            requestPermissions(
+                                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                                reminderRequestCode,
+                            )
+                        }
+                    }
+                    "schedule" -> {
+                        val dueId = call.argument<String>("id")
+                        val title = call.argument<String>("title")
+                        val body = call.argument<String>("body")
+                        val millis = call.argument<Number>("millis")?.toLong()
+                        if (dueId.isNullOrBlank() || title.isNullOrBlank() ||
+                            body.isNullOrBlank() || millis == null
+                        ) {
+                            result.error("invalid", "Invalid due reminder details", null)
+                        } else {
+                            val delay = (millis - System.currentTimeMillis()).coerceAtLeast(0L)
+                            val request = OneTimeWorkRequestBuilder<DueReminderWorker>()
+                                .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+                                .setInputData(
+                                    Data.Builder()
+                                        .putString("title", title.take(100))
+                                        .putString("body", body.take(180))
+                                        .build(),
+                                )
+                                .addTag("finance-due-reminder")
+                                .build()
+                            WorkManager.getInstance(applicationContext).enqueueUniqueWork(
+                                "finance-due-$dueId",
+                                ExistingWorkPolicy.REPLACE,
+                                request,
+                            )
+                            result.success(null)
+                        }
+                    }
+                    "cancel" -> {
+                        val dueId = call.argument<String>("id")
+                        if (dueId.isNullOrBlank()) {
+                            result.error("invalid", "Missing due reminder ID", null)
+                        } else {
+                            WorkManager.getInstance(applicationContext)
+                                .cancelUniqueWork("finance-due-$dueId")
+                            result.success(null)
+                        }
+                    }
+                    else -> result.notImplemented()
                 }
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/sms")
@@ -94,6 +159,12 @@ class MainActivity : FlutterActivity() {
         grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(code, permissions, grantResults)
+        if (code == reminderRequestCode) {
+            val result = reminderPermissionResult ?: return
+            reminderPermissionResult = null
+            result.success(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+            return
+        }
         if (code != requestCode) return
         val result = waiting ?: return
         waiting = null
