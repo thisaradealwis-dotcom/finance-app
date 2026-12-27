@@ -65,20 +65,29 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
     }
     setState(() { _busy = true; _error = null; });
     try {
+      final lockRemaining = await _vault.unlockLockRemaining();
+      if (lockRemaining != null) {
+        if (mounted) setState(() { _busy = false; _error = 'Too many incorrect attempts. Try again in ${lockRemaining.inSeconds + 1} seconds.'; });
+        return;
+      }
       final creatingEnvelope = !_hasEnvelope;
       final key = await _vault.initialise(passphrase);
       if (creatingEnvelope) await _showRecoveryEnvelope();
       await _smsChannel.invokeMethod<void>(
         'setDatabaseKey', {'key': base64Encode(key)},
       );
+      await _vault.clearUnlockFailures();
       final store = await Store.open(dataKey: key);
       if (!mounted) { await store.close(); return; }
       _passphrase.clear();
       _confirmation.clear();
       setState(() { _store = store; _busy = false; });
     } catch (error) {
+      if (error is InvalidRecoveryPassphrase) {
+        await _vault.recordFailedUnlock();
+      }
       if (!mounted) return;
-      setState(() { _error = error; _busy = false; });
+      setState(() { _error = error is InvalidRecoveryPassphrase ? 'Incorrect recovery passphrase.' : error; _busy = false; });
     }
   }
 
