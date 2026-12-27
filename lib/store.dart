@@ -1452,50 +1452,79 @@ class Store {
     final key = _dataKey;
     if (key == null) throw StateError('Encrypted attachment key is unavailable.');
     final staged = Directory(billDir.path + '.restore-tmp');
-    final previous = Directory(billDir.path + '.restore-old');
-    if (await previous.exists()) {
-      throw StateError('A previous restore rollback directory exists. Do not delete it manually.');
-    }
     if (await staged.exists()) await staged.delete(recursive: true);
     await staged.create(recursive: true);
+
+    final previousAttachmentNames = <String>{};
+    final previousRows = await _db.query('entries', columns: ['bill_file']);
+    for (final row in previousRows) {
+      final name = row['bill_file'];
+      if (name is String && name.isNotEmpty) previousAttachmentNames.add(name);
+    }
+
+    final replacementIds = <String, String>{};
+    final installedFiles = <File>[];
     try {
       for (final entry in attachmentRows.entries) {
+        final replacementId = newId() + '.enc';
+        replacementIds[entry.key] = replacementId;
         await _attachments.write(
-          destination: File(p.join(staged.path, entry.key)),
+          destination: File(p.join(staged.path, replacementId)),
           clearBytes: entry.value,
           dataKey: key,
-          attachmentId: entry.key,
+          attachmentId: replacementId,
         );
       }
 
-      if (await billDir.exists()) await billDir.rename(previous.path);
-      try {
-        await staged.rename(billDir.path);
-        try {
-          await _db.transaction((txn) async {
-            for (final table in currentTables) {
-              await txn.delete(table);
+      for (final entry in replacementIds.entries) {
+        final source = File(p.join(staged.path, entry.value));
+        final destination = billFile(entry.value);
+        await source.rename(destination.path);
+        installedFiles.add(destination);
+      }
+
+      final restoredEntries = tables['entries'];
+      if (restoredEntries != null) {
+        for (final row in restoredEntries) {
+          final oldName = row['bill_file'];
+          if (oldName is String && oldName.isNotEmpty) {
+            final replacementId = replacementIds[oldName];
+            if (replacementId == null) {
+              throw const FormatException('A transaction references a missing attachment.');
             }
-            for (final table in currentTables) {
-              for (final row in tables[table]!) {
-                await txn.insert(table, row);
-              }
-            }
-          });
-        } catch (_) {
-          if (await billDir.exists()) await billDir.delete(recursive: true);
-          if (await previous.exists()) await previous.rename(billDir.path);
-          rethrow;
+            row['bill_file'] = replacementId;
+          }
         }
+      }
+
+      try {
+        await _db.transaction((txn) async {
+          for (final table in currentTables) {
+            await txn.delete(table);
+          }
+          for (final table in currentTables) {
+            for (final row in tables[table]!) {
+              await txn.insert(table, row);
+            }
+          }
+        });
       } catch (_) {
-        if (!await billDir.exists() && await previous.exists()) {
-          await previous.rename(billDir.path);
+        for (final file in installedFiles) {
+          if (await file.exists()) await file.delete();
         }
         rethrow;
       }
-      if (await previous.exists()) {
-        try { await previous.delete(recursive: true); } catch (_) {}
+
+      for (final oldName in previousAttachmentNames) {
+        if (await billFile(oldName).exists()) {
+          await billFile(oldName).delete();
+        }
       }
+    } catch (_) {
+      for (final file in installedFiles) {
+        if (await file.exists()) await file.delete();
+      }
+      rethrow;
     } finally {
       if (await staged.exists()) await staged.delete(recursive: true);
     }
