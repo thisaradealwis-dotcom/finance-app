@@ -151,6 +151,7 @@ class WorkspaceKeyDistribution {
       senderEncryptionPublicKey: sender.encryptionPublicKey,
       senderSigningPublicKey: sender.signingPublicKey,
       recipientEncryptionPublicKey: recipient.encryptionPublicKey,
+      recipientSigningPublicKey: recipient.signingPublicKey,
       workspaceKeyVersion: workspaceKeyVersion,
     );
     final box = await _aead.encrypt(
