@@ -77,9 +77,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _scheduleDueReminders(List<Due> dues) async {
     final now = DateTime.now();
     for (final due in dues) {
-      final reminderAt = DateTime(
-        due.date.year, due.date.month, due.date.day - 1, 9,
-      );
+      final reminderAt = dueReminderTime(due);
       if (!reminderAt.isAfter(now)) continue;
       try {
         await _reminders.invokeMethod<void>('schedule', {
