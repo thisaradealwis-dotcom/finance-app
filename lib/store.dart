@@ -1242,8 +1242,8 @@ class Store {
     }
     final term = query.trim();
     if (term.isNotEmpty) {
-      final pattern = '%${term.replaceAll('%', r'\%').replaceAll('_', r'\_')}%';
-      filters.add("(category LIKE ? ESCAPE '\\\\' OR note LIKE ? ESCAPE '\\\\' OR date LIKE ? ESCAPE '\\\\')");
+      final pattern = '%$term%';
+      filters.add('(category LIKE ? OR note LIKE ? OR date LIKE ?)');
       args.addAll([pattern, pattern, pattern]);
     }
     final rows = await _db.query(
