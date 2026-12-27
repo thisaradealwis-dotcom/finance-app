@@ -36,6 +36,7 @@ void main() {
     await tester.tap(find.text('Devices'));
     await tester.pumpAndSettle();
     expect(find.text('This phone'), findsOneWidget);
+    expect(find.text('Add another device'), findsOneWidget);
     expect(find.text('Device key protection'), findsOneWidget);
     expect(find.text('NOT IMPLEMENTED'), findsOneWidget);
   });
