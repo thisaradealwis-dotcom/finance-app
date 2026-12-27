@@ -290,7 +290,7 @@ void main() {
         amountCents: 100,
         category: 'Food',
         date: '2026-12-26',
-        note: 'x' * 501,
+        note: List<String>.filled(501, 'x').join(),
         updatedAt: 1,
       )),
       throwsArgumentError,
