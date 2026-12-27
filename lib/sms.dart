@@ -142,7 +142,10 @@ class Payment {
 }
 
 final _otp = RegExp(
-  r'\b(otp|one[\s-]?time|verification code|passcode|security code|pin|do not share|to approve)\b',
+  r'\b(otp|one[\s-]?time(?: password| code)?|verification code|authentication code|'
+  r'passcode|security code|pin(?: code)?|transaction password|login code|'
+  r'do not share|never share|do not disclose|to approve|approve this transaction|'
+  r'use the code|enter the code)\b',
   caseSensitive: false,
 );
 final _money = RegExp(r'(\bLKR|\bRs(?![a-z])\.?)\s*[\d,]+(\.\d+)?', caseSensitive: false);
@@ -160,9 +163,27 @@ bool isMoneyMessage(String sender, String body) =>
     !_otp.hasMatch(body);
 
 /// Hides links and card, account and reference numbers, but keeps amounts.
-String mask(String body) => body
-    .replaceAll(_link, '[link]')
-    .replaceAllMapped(_amountOrNumber, (m) => m.group(1) ?? 'XXXX');
+String mask(String body) {
+  var safe = body.replaceAll(_link, '[link]');
+  // Preserve currency amounts while masking long identifiers and numeric codes.
+  final amounts = <String>[];
+  safe = safe.replaceAllMapped(_amountOrNumber, (match) {
+    final amount = match.group(1);
+    if (amount != null) {
+      amounts.add(amount);
+      return '§AMOUNT${amounts.length - 1}§';
+    }
+    return 'XXXX';
+  });
+  safe = safe.replaceAll(
+    RegExp(r'(?<![A-Za-z])\d{4,}(?![A-Za-z])'),
+    'XXXX',
+  );
+  for (var i = 0; i < amounts.length; i++) {
+    safe = safe.replaceAll('§AMOUNT$i§', amounts[i]);
+  }
+  return safe;
+}
 
 const _amount = r'(?:LKR|Rs\.?)\s*([\d,]+(?:\.\d{1,2})?)';
 final _sampathCard = RegExp('Auth Pmt $_amount\\s+at\\s+(.+?)\\s+Avl Bal', dotAll: true);
