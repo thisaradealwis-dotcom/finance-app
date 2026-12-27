@@ -20,8 +20,8 @@ class Store {
   Store._(this._db, this.billDir, this._dataKey);
 
   /// Creates a store around an already-open database for integration tests.
-  Store.testing(Database database, Directory billDirectory)
-      : this._(database, billDirectory, null);
+  Store.testing(Database database, Directory billDirectory, {List<int>? dataKey})
+      : this._(database, billDirectory, dataKey);
 
   final Database _db;
   final Directory billDir;
@@ -119,7 +119,7 @@ class Store {
     );
     final sourceVersion = await legacy.getVersion();
     await legacy.rawQuery('PRAGMA wal_checkpoint(FULL)');
-    await legacy.execute('PRAGMA journal_mode=DELETE');
+    await legacy.rawQuery('PRAGMA journal_mode=DELETE');
     await legacy.close();
 
     final encrypted = await cipher.openDatabase(
