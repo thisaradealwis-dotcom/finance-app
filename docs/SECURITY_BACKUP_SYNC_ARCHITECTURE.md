@@ -120,3 +120,12 @@ Do not describe the app as production-ready until these gates have passed, inclu
 - The foreground SMS screen merges queued messages with the live inbox by sender and timestamp, preferring the original inbox body so existing transaction IDs remain stable. Existing sender approval, message-type rules, template recognition, offer separation and user confirmation remain authoritative.
 - Pending financial messages remain queued until imported, ignored, or dismissed. Promotions are moved to the separate offers table. Repeated scans do not create duplicate queue rows.
 - This is a pre-production implementation. The current Store still uses standard SQLite; SQLCipher is a dependency only and has not replaced the active database engine. The queue and masked message content are therefore not encrypted at rest. Use synthetic/test messages only until SQLCipher migration and target-device testing are complete.
+
+
+## Security activation update — 2026-12-27
+
+The feature branch now wires the existing Argon2id/AES-GCM recovery envelope and Android secure storage into a passphrase-gated startup flow. The database opening path uses the SQLCipher plugin with the random 256-bit data key encoded for the SQLCipher password. Existing plaintext SQLite files are migrated through SQLCipher's `sqlcipher_export` into a temporary encrypted database, integrity-checked, then swapped into place with a rollback copy retained until the encrypted database is reopened successfully.
+
+Bill-photo writes and reads now use the existing AES-256-GCM attachment format. Startup migrates referenced legacy bill photos with a per-file backup/restore sequence. The native weekly SMS worker has been changed to open the same SQLCipher database; the SQLCipher key is wrapped by a non-exportable Android Keystore AES-GCM key for native worker access.
+
+These are source-code changes only until CI and on-device testing pass. The migration has not yet been device-tested. Do not enter real financial data or uninstall the app before testing recovery. Android Keystore invalidation, process-death during migration, database/worker contention, and restoration after app reinstall remain explicit test cases. A recovery passphrase is required on every app launch in this initial local authentication design; biometric convenience unlock is not yet implemented.
