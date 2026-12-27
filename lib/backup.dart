@@ -167,17 +167,7 @@ class Backup {
         final category = budget['category'];
         final amount = budget['amount_cents'];
         if (month is! String ||
-            !RegExp(r'^\d{4}-(0[1-9]|1[0-2])
-    } on TypeError {
-      throw bad;
-    } on FormatException {
-      rethrow;
-    } on ArgumentError {
-      throw bad;
-    }
-  }
-}
-).hasMatch(month) ||
+            !RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(month) ||
             category is! String || category.trim().isEmpty ||
             category.length > 80 || amount is! int || amount <= 0 ||
             !validInt(budget['updated_at']) || (budget['updated_at'] as int) < 0 ||
