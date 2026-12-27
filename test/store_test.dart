@@ -7,6 +7,7 @@ import 'package:finance_app/due.dart';
 import 'package:finance_app/entry.dart';
 import 'package:finance_app/store.dart';
 import 'package:finance_app/workspace/workspace_schema.dart';
+import 'package:finance_app/workspace/workspace_context.dart';
 import 'package:finance_app/security/encrypted_attachment_store.dart' as attachments;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -168,7 +169,9 @@ void main() {
     // personal-only database triggers, not a legacy schema without isolation.
     await WorkspaceSchema.ensure(database);
     billDirectory = await Directory.systemTemp.createTemp('finance-bills-');
-    store = Store.testing(database, billDirectory, dataKey: List<int>.filled(32, 7));
+    final workspace = await WorkspaceContext.loadPersonal(database);
+    store = Store.testing(database, billDirectory, workspace: workspace,
+      dataKey: List<int>.filled(32, 7));
   });
 
   tearDown(() async {
