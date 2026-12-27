@@ -167,7 +167,7 @@ class Backup {
         final category = budget['category'];
         final amount = budget['amount_cents'];
         if (month is! String ||
-            !RegExp(r'^\\d{4}-(0[1-9]|1[0-2])
+            !RegExp(r'^\d{4}-(0[1-9]|1[0-2])
     } on TypeError {
       throw bad;
     } on FormatException {
