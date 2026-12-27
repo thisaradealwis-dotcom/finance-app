@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../backup.dart';
 import '../entry.dart';
 import '../export.dart';
+import '../due.dart';
 import '../store.dart';
 import 'dues_screen.dart';
 import 'entry_form.dart';
@@ -24,6 +25,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
   List<Entry> _entries = [];
+  List<Due> _upcomingDues = [];
+  List<Map<String, Object?>> _accounts = [];
   bool _loading = true;
   String? _error;
 
@@ -40,9 +43,22 @@ class _HomeScreenState extends State<HomeScreen> {
     final key = _monthKey;
     if (mounted) setState(() { _loading = true; _error = null; });
     try {
-      final entries = await widget.store.month(key);
+      await widget.store.generateRecurringDues();
+      final results = await Future.wait([
+        widget.store.month(key),
+        widget.store.unpaidDues(),
+        widget.store.financialAccounts(),
+      ]);
+      final entries = results[0] as List<Entry>;
+      final dues = results[1] as List<Due>;
+      final accounts = results[2] as List<Map<String, Object?>>;
       if (mounted && key == _monthKey) {
-        setState(() { _entries = entries; _loading = false; });
+        setState(() {
+          _entries = entries;
+          _upcomingDues = dues;
+          _accounts = accounts;
+          _loading = false;
+        });
       }
     } catch (error) {
       if (mounted && key == _monthKey) {
@@ -252,35 +268,35 @@ class _HomeScreenState extends State<HomeScreen> {
                         ))
                       : RefreshIndicator(
                           onRefresh: _load,
-                          child: _entries.isEmpty
-                              ? ListView(
-                                  physics: const AlwaysScrollableScrollPhysics(),
-                                  padding: const EdgeInsets.fromLTRB(20, 32, 20, 120),
-                                  children: [_emptyState()],
-                                )
-                              : ListView(
-                                  physics: const AlwaysScrollableScrollPhysics(),
-                                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 112),
-                                  children: [
-                                    Row(children: [
-                                      const Text('Recent transactions', style: TextStyle(
-                                        fontSize: 17, fontWeight: FontWeight.w800, color: _navy,
-                                      )),
-                                      const Spacer(),
-                                      Text('${_entries.length} records', style: const TextStyle(
-                                        color: _muted, fontSize: 12, fontWeight: FontWeight.w600,
-                                      )),
-                                    ]),
-                                    const SizedBox(height: 10),
-                                    Card(child: Column(children: [
-                                      for (var i = 0; i < _entries.length; i++) ...[
-                                        _transactionTile(_entries[i]),
-                                        if (i != _entries.length - 1)
-                                          const Divider(height: 1, indent: 68, endIndent: 14),
-                                      ],
-                                    ])),
+                          child: ListView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 112),
+                            children: [
+                              _commitmentsOverview(),
+                              const SizedBox(height: 18),
+                              if (_entries.isEmpty)
+                                _emptyState()
+                              else ...[
+                                Row(children: [
+                                  const Text('Recent transactions', style: TextStyle(
+                                    fontSize: 17, fontWeight: FontWeight.w800, color: _navy,
+                                  )),
+                                  const Spacer(),
+                                  Text('${_entries.length} records', style: const TextStyle(
+                                    color: _muted, fontSize: 12, fontWeight: FontWeight.w600,
+                                  )),
+                                ]),
+                                const SizedBox(height: 10),
+                                Card(child: Column(children: [
+                                  for (var i = 0; i < _entries.length; i++) ...[
+                                    _transactionTile(_entries[i]),
+                                    if (i != _entries.length - 1)
+                                      const Divider(height: 1, indent: 68, endIndent: 14),
                                   ],
-                                ),
+                                ])),
+                              ],
+                            ],
+                          )
                         ),
             ),
           ],
@@ -288,6 +304,101 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
+
+  Widget _commitmentsOverview() {
+    final now = DateTime.now();
+    final day = DateTime(now.year, now.month, now.day);
+    final overdue = _upcomingDues.where((d) => d.date.isBefore(day)).toList();
+    final dueSoon = _upcomingDues.where((d) {
+      final days = d.date.difference(day).inDays;
+      return days >= 0 && days <= 7;
+    }).toList();
+    final debt = _accounts.fold<int>(0,
+      (sum, a) => sum + (a['outstanding_cents'] as int));
+    final monthly = _accounts.fold<int>(0,
+      (sum, a) => sum + ((a['monthly_payment_cents'] as int?) ?? 0));
+    final attention = [...overdue, ...dueSoon]
+      ..sort((a, b) => a.date.compareTo(b.date));
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        const Expanded(child: Text('FINANCIAL COMMITMENTS',
+          style: TextStyle(color: _muted, fontSize: 11,
+            fontWeight: FontWeight.w800, letterSpacing: 1.1))),
+        TextButton(onPressed: _openDues, child: const Text('View all')),
+      ]),
+      Row(children: [
+        _summaryTile('Overdue', overdue.length,
+          Icons.warning_amber_rounded, overdue.isNotEmpty ? const Color(0xFFC45151) : _muted),
+        const SizedBox(width: 8),
+        _summaryTile('Due in 7 days', dueSoon.length,
+          Icons.event_available_rounded, _teal),
+      ]),
+      const SizedBox(height: 8),
+      Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            const Icon(Icons.account_balance_wallet_outlined, color: _teal),
+            const SizedBox(width: 8),
+            const Expanded(child: Text('Outstanding debt',
+              style: TextStyle(fontWeight: FontWeight.w700, color: _navy))),
+            Text('LKR ${formatCents(debt)}',
+              style: const TextStyle(fontWeight: FontWeight.w800, color: _navy)),
+          ]),
+          const SizedBox(height: 8),
+          Row(children: [
+            const Icon(Icons.payments_outlined, color: _muted, size: 20),
+            const SizedBox(width: 8),
+            const Expanded(child: Text('Monthly commitments',
+              style: TextStyle(color: _muted, fontSize: 12))),
+            Text('LKR ${formatCents(monthly)}',
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+          ]),
+          if (attention.isNotEmpty) ...[
+            const Divider(height: 22),
+            const Text('Needs attention',
+              style: TextStyle(fontWeight: FontWeight.w800, color: _navy)),
+            const SizedBox(height: 6),
+            for (final due in attention.take(4))
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                leading: Icon(
+                  due.date.isBefore(day) ? Icons.error_outline_rounded : Icons.schedule_rounded,
+                  color: due.date.isBefore(day) ? const Color(0xFFC45151) : _teal,
+                ),
+                title: Text(due.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text(due.date.isBefore(day)
+                  ? 'Overdue • ${formatDate(due.date)}'
+                  : due.date.isAtSameMomentAs(day)
+                    ? 'Due today'
+                    : 'Due ${formatDate(due.date)}'),
+                trailing: Text('LKR ${formatCents(due.amountCents)}',
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                onTap: _openDues,
+              ),
+          ] else
+            const Padding(padding: EdgeInsets.only(top: 10),
+              child: Text('No unpaid bills due within the next 7 days.',
+                style: TextStyle(color: _muted, fontSize: 12))),
+        ],
+      ))),
+    ]);
+  }
+
+  Widget _summaryTile(String label, int count, IconData icon, Color color) =>
+    Expanded(child: Card(child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+      child: Row(children: [
+        Icon(icon, color: color, size: 20),
+        const SizedBox(width: 8),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('$count', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: color)),
+          Text(label, style: const TextStyle(fontSize: 11, color: _muted)),
+        ])),
+      ]),
+    )));
 
   Widget _metric(String label, int cents, IconData icon) => Row(children: [
     Container(
