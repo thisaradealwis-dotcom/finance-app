@@ -644,4 +644,37 @@ void main() {
     );
   });
 
+
+  test('ledger reads and writes are restricted to the validated workspace', () async {
+    final personalWorkspaceId = store.workspace.workspaceId;
+    await database.execute('DROP TRIGGER IF EXISTS trg_entries_personal_insert');
+    await database.insert('entries', {
+      'id': 'foreign-entry',
+      'is_income': 0,
+      'amount_cents': 99900,
+      'category': 'Private',
+      'date': '2026-12-27',
+      'note': 'Synthetic cross-workspace fixture',
+      'tax_cents': 0,
+      'bill_file': '',
+      'updated_at': 500,
+      'deleted': 0,
+      'workspace_id': 'family-fixture',
+      'record_id': 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      'device_id': 'fixture-device',
+      'lamport_clock': 1,
+      'is_deleted': 0,
+      'created_by': 'fixture-member',
+    });
+
+    expect(await store.allIds(), isNot(contains('foreign-entry')));
+    expect(await store.month('2026-12'), isEmpty);
+    expect(await store.entriesPage(query: 'cross-workspace'), isEmpty);
+
+    await store.save(entry(id: 'personal-entry'));
+    final saved = await database.query('entries',
+      columns: ['workspace_id'], where: 'id = ?', whereArgs: ['personal-entry']);
+    expect(saved.single['workspace_id'], personalWorkspaceId);
+  });
+
 }
