@@ -1392,6 +1392,7 @@ class Store {
       clearBytes: await source.readAsBytes(),
       dataKey: key,
       attachmentId: name,
+      workspaceId: workspace.workspaceId,
     );
     return name;
   }
