@@ -44,7 +44,7 @@ class WeeklySmsWorker(context: Context, params: WorkerParameters) : Worker(conte
             )
             val workspaceId = personal.use {
                 if (it.count != 1 || !it.moveToFirst()) return Result.failure()
-                it.getString(0)?.takeIf(String::isNotBlank) ?: return Result.failure()
+                it.getString(0)?.takeIf { value -> value.isNotBlank() } ?: return Result.failure()
             }
             val otherWorkspaces = db.rawQuery(
                 "SELECT COUNT(*) FROM workspaces WHERE workspace_type!='personal' OR status!='active'",
@@ -134,7 +134,7 @@ class WeeklySmsWorker(context: Context, params: WorkerParameters) : Worker(conte
         ).containsMatchIn(body)
 
     private fun maskSensitiveText(input: String): String {
-        var text = Regex("https?://\\\\S+", RegexOption.IGNORE_CASE).replace(input, "[link]")
+        var text = Regex("https?://\\S+", RegexOption.IGNORE_CASE).replace(input, "[link]")
         val amounts = Regex("\\b(?:LKR|Rs\\.?)\\s*[\\d,]+(?:\\.\\d{1,2})?",
             RegexOption.IGNORE_CASE)
         val saved = mutableListOf<String>()
