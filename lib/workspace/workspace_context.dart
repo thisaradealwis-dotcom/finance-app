@@ -7,11 +7,13 @@ class WorkspaceContext {
     required this.workspaceId,
     required this.memberId,
     required this.role,
+    required this.deviceId,
   });
 
   final String workspaceId;
   final String memberId;
   final String role;
+  final String deviceId;
 
   static Future<WorkspaceContext> loadPersonal(DatabaseExecutor db) async {
     final workspaces = await db.query(
@@ -51,6 +53,19 @@ class WorkspaceContext {
       throw StateError('Store access denied: active local owner membership is required.');
     }
 
+    final devices = await db.query(
+      'workspace_devices',
+      columns: ['device_id'],
+      where: 'workspace_id = ? AND member_id = ? AND revoked_at IS NULL',
+      whereArgs: [workspaceId, 'local-owner'],
+    );
+    if (devices.length != 1 ||
+        devices.single['device_id'] is! String ||
+        (devices.single['device_id'] as String).trim().isEmpty) {
+      throw StateError('Store access denied: exactly one active local device identity is required.');
+    }
+    final deviceId = devices.single['device_id'] as String;
+
     final tableRows = await db.rawQuery(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
     );
@@ -74,6 +89,7 @@ class WorkspaceContext {
       workspaceId: workspaceId,
       memberId: 'local-owner',
       role: 'OWNER',
+      deviceId: deviceId,
     );
   }
 }
