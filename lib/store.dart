@@ -897,7 +897,12 @@ class Store {
     final existing = await _query('financial_accounts',
       columns: ['id'], where: 'id = ?', whereArgs: [id], limit: 1);
     if (existing.isEmpty) {
-      if (workspace.role != 'OWNER' && workspace.role != 'ADMIN') {
+      final permission = await _access.authorize(
+        workspaceId: workspace.workspaceId,
+        memberId: workspace.memberId,
+        action: WorkspaceAction.manageMembers,
+      );
+      if (!permission.allowed) {
         throw StateError('Only workspace owners or admins can create financial accounts.');
       }
     } else {
@@ -1151,15 +1156,20 @@ class Store {
     });
   }
 
-  void _requireWorkspaceOwner(String operation) {
-    if (workspace.role != 'OWNER') {
-      throw StateError('Only the workspace owner can $operation.');
+  Future<void> _requireWorkspaceOwner(String operation) async {
+    final permission = await _access.authorize(
+      workspaceId: workspace.workspaceId,
+      memberId: workspace.memberId,
+      action: WorkspaceAction.manageWorkspace,
+    );
+    if (!permission.allowed) {
+      throw StateError('Only the active workspace owner can $operation.');
     }
   }
 
   /// Reads every financial table in one transaction for a consistent snapshot.
   Future<Backup> backup() async {
-    _requireWorkspaceOwner('create a complete financial backup');
+    await _requireWorkspaceOwner('create a complete financial backup');
     return _db.transaction((txn) async {
         final entries = await _queryOn(txn, 'entries');
         final dues = await _queryOn(txn, 'dues');
@@ -1179,8 +1189,8 @@ class Store {
   }
 
   /// Merges a validated backup atomically. Newer local rows always win.
-  Future<int> restore(Backup backup) {
-    _requireWorkspaceOwner('restore a financial backup');
+  Future<int> restore(Backup backup) async {
+    await _requireWorkspaceOwner('restore a financial backup');
     for (final entry in backup.entries) {
       _validateEntry(entry);
     }
@@ -1515,7 +1525,7 @@ class Store {
   /// table plus decrypted attachment bytes. The caller must encrypt the
   /// returned bytes before writing them outside private app storage.
   Future<Uint8List> createRecoveryPayload() async {
-    _requireWorkspaceOwner('create a full-device recovery backup');
+    await _requireWorkspaceOwner('create a full-device recovery backup');
     final snapshot = await _db.transaction((txn) async {
       final tableRows = await txn.rawQuery(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
@@ -1564,7 +1574,7 @@ class Store {
   /// Replaces all application records atomically after validating the complete
   /// payload. Attachments are re-encrypted with this installation's DEK.
   Future<int> restoreRecoveryPayload(Uint8List payloadBytes) async {
-    _requireWorkspaceOwner('replace workspace data from a recovery backup');
+    await _requireWorkspaceOwner('replace workspace data from a recovery backup');
     if (payloadBytes.isEmpty || payloadBytes.length > _maxRecoveryPayloadBytes) {
       throw const FormatException('Backup payload size is invalid.');
     }
