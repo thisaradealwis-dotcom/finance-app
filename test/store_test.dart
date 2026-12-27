@@ -866,4 +866,75 @@ void main() {
     }
   });
 
+
+  test('recovery export excludes foreign workspace rows and restore rejects them', () async {
+    final personalWorkspaceId = store.workspace.workspaceId;
+    final localDeviceId = store.workspace.deviceId;
+    await store.save(entry(id: 'personal-recovery-row'));
+
+    await database.execute('DROP TRIGGER IF EXISTS trg_entries_personal_insert');
+    await database.insert('entries', {
+      'id': 'foreign-recovery-row',
+      'is_income': 0,
+      'amount_cents': 99000,
+      'category': 'Foreign fixture',
+      'date': '2026-12-27',
+      'note': 'Must never enter this device backup',
+      'tax_cents': 0,
+      'bill_file': '',
+      'updated_at': 600,
+      'deleted': 0,
+      'workspace_id': 'family-fixture',
+      'record_id': 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      'device_id': 'foreign-device',
+      'lamport_clock': 1,
+      'is_deleted': 0,
+      'created_by': 'foreign-member',
+    });
+
+    final payload = await store.createRecoveryPayload();
+    final decoded = jsonDecode(utf8.decode(payload)) as Map<String, dynamic>;
+    final tables = decoded['tables'] as Map<String, dynamic>;
+    final exportedEntries = tables['entries'] as List<dynamic>;
+    expect(exportedEntries.map((row) => (row as Map)['id']),
+        contains('personal-recovery-row'));
+    expect(exportedEntries.map((row) => (row as Map)['id']),
+        isNot(contains('foreign-recovery-row')));
+    expect(exportedEntries.every((row) =>
+        (row as Map)['workspace_id'] == personalWorkspaceId), isTrue);
+
+    final tamperedRows = List<dynamic>.from(exportedEntries);
+    tamperedRows.add({
+      'id': 'injected-foreign-row',
+      'is_income': 0,
+      'amount_cents': 99000,
+      'category': 'Injected fixture',
+      'date': '2026-12-27',
+      'note': 'Rejected by workspace validation',
+      'tax_cents': 0,
+      'bill_file': '',
+      'updated_at': 700,
+      'deleted': 0,
+      'workspace_id': 'family-fixture',
+      'record_id': 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+      'device_id': 'foreign-device',
+      'lamport_clock': 2,
+      'is_deleted': 0,
+      'created_by': 'foreign-member',
+    });
+    tables['entries'] = tamperedRows;
+    final invalidPayload = Uint8List.fromList(utf8.encode(jsonEncode(decoded)));
+
+    await expectLater(
+      store.restoreRecoveryPayload(invalidPayload),
+      throwsA(isA<FormatException>()),
+    );
+    expect((await store.all()).map((row) => row.id),
+        contains('personal-recovery-row'));
+    expect((await store.all()).map((row) => row.id),
+        isNot(contains('injected-foreign-row')));
+    expect(store.workspace.workspaceId, personalWorkspaceId);
+    expect(store.workspace.deviceId, localDeviceId);
+  });
+
 }
