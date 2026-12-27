@@ -2036,10 +2036,19 @@ class Store {
   /// Binds the local cryptographic identity to the one active workspace-device
   /// row. Existing non-empty public keys are immutable; mismatches fail closed.
   Future<void> registerDeviceIdentity(DeviceIdentity identity) async {
+    bool validPublicKey(String encoded) {
+      try {
+        return base64Decode(encoded).length == 32;
+      } on FormatException {
+        return false;
+      }
+    }
     if (identity.deviceId != workspace.deviceId ||
         identity.keyVersion != DeviceIdentityVault.keyVersion ||
-        identity.encryptionPublicKey.isEmpty ||
-        identity.signingPublicKey.isEmpty) {
+        !validPublicKey(identity.encryptionPublicKey) ||
+        !validPublicKey(identity.signingPublicKey) ||
+        identity.keyProtection.trim().isEmpty ||
+        identity.keyProtection.length > 64) {
       throw StateError('Device identity does not match the validated local device.');
     }
     await _db.transaction((txn) async {
