@@ -21,7 +21,9 @@ void main() {
         () async {
       final storage = MemorySecureValueStore();
       final vault = DeviceKeyVault(storage);
+      expect(await vault.hasRecoveryEnvelope(), isFalse);
       final first = await vault.initialise('a-strong-recovery-passphrase');
+      expect(await vault.hasRecoveryEnvelope(), isTrue);
       final second = await vault.initialise('a-strong-recovery-passphrase');
 
       expect(first, hasLength(32));
