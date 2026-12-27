@@ -744,6 +744,16 @@ void main() {
     expect(after.single['created_by'], before.single['created_by']);
     expect(after.single['lamport_clock'],
       (before.single['lamport_clock'] as int) + 1);
+
+    await store.delete('stable-record');
+    final tombstone = await database.query('entries',
+      columns: ['record_id', 'lamport_clock', 'deleted', 'is_deleted'],
+      where: 'id = ?', whereArgs: ['stable-record']);
+    expect(tombstone.single['record_id'], after.single['record_id']);
+    expect(tombstone.single['lamport_clock'],
+      (after.single['lamport_clock'] as int) + 1);
+    expect(tombstone.single['deleted'], 1);
+    expect(tombstone.single['is_deleted'], 1);
   });
 
 }
