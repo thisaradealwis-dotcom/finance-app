@@ -32,10 +32,9 @@ class Store {
     if (dataKey.length != 32) throw ArgumentError('Database key must be 256 bits.');
     final databasePath = p.join(await plain.getDatabasesPath(), 'finance.db');
     final password = base64Encode(dataKey);
-    final db = await _openEncryptedDatabase(databasePath, password, dataKey);
-    await _ensureSchema(db);
+    final db = await _openEncryptedDatabase(databasePath, password);
     try {
-    try {
+      await _ensureSchema(db);
       final docs = await getApplicationDocumentsDirectory();
       final billDir = Directory(p.join(docs.path, 'bills'));
       await billDir.create(recursive: true);
@@ -72,7 +71,7 @@ class Store {
   }
 
   static Future<Database> _openEncryptedDatabase(
-    String path, String password, List<int> dataKey,
+    String path, String password,
   ) async {
     final target = File(path);
     final backup = File(path + '.plaintext-backup');
