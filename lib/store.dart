@@ -651,11 +651,12 @@ class Store {
   }
 
   void _validateDue(Due due) {
-    if (due.id.trim().isEmpty || due.title.trim().isEmpty) {
-      throw ArgumentError('Bill name and ID are required');
+    if (due.id.trim().isEmpty || due.id.length > 100 ||
+        due.title.trim().isEmpty || due.title.trim().length > 120) {
+      throw ArgumentError('Bill ID or title is invalid');
     }
-    if (due.amountCents <= 0) {
-      throw ArgumentError('Bill amount must be greater than zero');
+    if (due.amountCents <= 0 || due.amountCents > 1000000000000) {
+      throw ArgumentError('Bill amount is outside the supported range');
     }
     if (due.minimumCents != null &&
         (due.minimumCents! < 0 || due.minimumCents! > due.amountCents)) {
@@ -666,7 +667,7 @@ class Store {
     }
   }
 
-    Future<Map<String, int>> monthlyBudgets(String month) async {
+  Future<Map<String, int>> monthlyBudgets(String month) async {
     if (!RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(month)) {
       throw ArgumentError.value(month, 'month', 'Expected YYYY-MM');
     }
@@ -791,7 +792,7 @@ class Store {
     final updatedAt = payment['updated_at'];
     if (id is! String || !RegExp(r'^[A-Za-z0-9_-]{1,100}$').hasMatch(id) ||
         accountId is! String || !RegExp(r'^[A-Za-z0-9_-]{1,100}$').hasMatch(accountId) ||
-        amount is! int || amount <= 0 ||
+        amount is! int || amount <= 0 || amount > 1000000000000 ||
         date is! String || !isValidEntryDate(date) ||
         reference is! String || reference.length > 120 ||
         note is! String || note.length > 500 ||
@@ -862,7 +863,7 @@ class Store {
     final updatedAt = bill['updated_at'];
     if (id is! String || !RegExp(r'^[A-Za-z0-9_-]{1,80}$').hasMatch(id) ||
         title is! String || title.trim().isEmpty || title.length > 120 ||
-        amount is! int || amount <= 0 ||
+        amount is! int || amount <= 0 || amount > 1000000000000 ||
         dueDay is! int || dueDay < 1 || dueDay > 31 ||
         (minimum != null && (minimum is! int || minimum < 0 || minimum > amount)) ||
         nextDate is! String || !isValidEntryDate(nextDate) ||
