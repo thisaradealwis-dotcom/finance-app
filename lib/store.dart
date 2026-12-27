@@ -1220,6 +1220,43 @@ class Store {
     return rows.map((row) => Entry.fromMap(Map<String, Object?>.from(row))).toList();
   }
 
+  /// Loads a bounded page of transactions directly from SQLite.
+  /// Filtering and sorting happen in the database to avoid loading the full
+  /// ledger into memory on lower-spec Android devices.
+  Future<List<Entry>> entriesPage({
+    int limit = 50,
+    int offset = 0,
+    String query = '',
+    String type = 'All',
+  }) async {
+    if (!const {'All', 'Income', 'Expense'}.contains(type)) {
+      throw ArgumentError.value(type, 'type', 'Unsupported transaction type');
+    }
+    if (offset < 0) throw ArgumentError.value(offset, 'offset');
+    final safeLimit = limit.clamp(1, 100).toInt();
+    final filters = <String>['deleted = 0'];
+    final args = <Object?>[];
+    if (type == 'Income' || type == 'Expense') {
+      filters.add('is_income = ?');
+      args.add(type == 'Income' ? 1 : 0);
+    }
+    final term = query.trim();
+    if (term.isNotEmpty) {
+      final pattern = '%${term.replaceAll('%', r'\%').replaceAll('_', r'\_')}%';
+      filters.add("(category LIKE ? ESCAPE '\\\\' OR note LIKE ? ESCAPE '\\\\' OR date LIKE ? ESCAPE '\\\\')");
+      args.addAll([pattern, pattern, pattern]);
+    }
+    final rows = await _db.query(
+      'entries',
+      where: filters.join(' AND '),
+      whereArgs: args,
+      orderBy: 'date DESC, updated_at DESC, id DESC',
+      limit: safeLimit,
+      offset: offset,
+    );
+    return rows.map((row) => Entry.fromMap(Map<String, Object?>.from(row))).toList();
+  }
+
   /// Includes deleted IDs so an imported SMS cannot resurrect a deleted item.
   Future<Set<String>> allIds() async {
     final rows = await _db.query('entries', columns: ['id']);
