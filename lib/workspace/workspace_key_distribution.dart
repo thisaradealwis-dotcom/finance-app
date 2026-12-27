@@ -19,6 +19,7 @@ class WorkspaceKeyEnvelope {
     required this.senderEncryptionPublicKey,
     required this.senderSigningPublicKey,
     required this.recipientEncryptionPublicKey,
+    required this.recipientSigningPublicKey,
     required this.workspaceKeyVersion,
     required this.nonce,
     required this.ciphertext,
@@ -34,6 +35,7 @@ class WorkspaceKeyEnvelope {
   final String senderEncryptionPublicKey;
   final String senderSigningPublicKey;
   final String recipientEncryptionPublicKey;
+  final String recipientSigningPublicKey;
   final int workspaceKeyVersion;
   final String nonce;
   final String ciphertext;
@@ -49,6 +51,7 @@ class WorkspaceKeyEnvelope {
         'sender_encryption_public_key': senderEncryptionPublicKey,
         'sender_signing_public_key': senderSigningPublicKey,
         'recipient_encryption_public_key': recipientEncryptionPublicKey,
+        'recipient_signing_public_key': recipientSigningPublicKey,
         'workspace_key_version': workspaceKeyVersion,
         'nonce': nonce,
         'ciphertext': ciphertext,
@@ -72,6 +75,7 @@ class WorkspaceKeyEnvelope {
         senderEncryptionPublicKey: map['sender_encryption_public_key'] as String,
         senderSigningPublicKey: map['sender_signing_public_key'] as String,
         recipientEncryptionPublicKey: map['recipient_encryption_public_key'] as String,
+        recipientSigningPublicKey: map['recipient_signing_public_key'] as String,
         workspaceKeyVersion: map['workspace_key_version'] as int,
         nonce: map['nonce'] as String,
         ciphertext: map['ciphertext'] as String,
@@ -182,6 +186,7 @@ class WorkspaceKeyDistribution {
       senderEncryptionPublicKey: unsigned.senderEncryptionPublicKey,
       senderSigningPublicKey: unsigned.senderSigningPublicKey,
       recipientEncryptionPublicKey: unsigned.recipientEncryptionPublicKey,
+      recipientSigningPublicKey: unsigned.recipientSigningPublicKey,
       workspaceKeyVersion: unsigned.workspaceKeyVersion,
       nonce: unsigned.nonce,
       ciphertext: unsigned.ciphertext,
@@ -210,6 +215,7 @@ class WorkspaceKeyDistribution {
         offer.inviterSigningPublicKey != envelope.senderSigningPublicKey ||
         acceptance.acceptingDeviceId != envelope.recipientDeviceId ||
         acceptance.acceptingEncryptionPublicKey != envelope.recipientEncryptionPublicKey ||
+        acceptance.acceptingSigningPublicKey != envelope.recipientSigningPublicKey ||
         !ownerApprovedFingerprint) {
       throw StateError('Verified enrollment approval is required before key import.');
     }
@@ -240,6 +246,7 @@ class WorkspaceKeyDistribution {
       senderEncryptionPublicKey: envelope.senderEncryptionPublicKey,
       senderSigningPublicKey: envelope.senderSigningPublicKey,
       recipientEncryptionPublicKey: envelope.recipientEncryptionPublicKey,
+      recipientSigningPublicKey: envelope.recipientSigningPublicKey,
       workspaceKeyVersion: envelope.workspaceKeyVersion,
     );
     try {
@@ -271,6 +278,7 @@ class WorkspaceKeyDistribution {
           'sender_encryption_public_key': envelope.senderEncryptionPublicKey,
           'sender_signing_public_key': envelope.senderSigningPublicKey,
           'recipient_encryption_public_key': envelope.recipientEncryptionPublicKey,
+          'recipient_signing_public_key': envelope.recipientSigningPublicKey,
           'workspace_key_version': envelope.workspaceKeyVersion,
           'nonce': envelope.nonce,
           'ciphertext': envelope.ciphertext,
@@ -297,6 +305,7 @@ class WorkspaceKeyDistribution {
         'sender_encryption_public_key': senderEncryptionPublicKey,
         'sender_signing_public_key': senderSigningPublicKey,
         'recipient_encryption_public_key': recipientEncryptionPublicKey,
+        'recipient_signing_public_key': recipientSigningPublicKey,
         'workspace_key_version': workspaceKeyVersion,
       }));
 
@@ -325,6 +334,7 @@ class WorkspaceKeyDistribution {
     _decodeLength(envelope.senderEncryptionPublicKey, 32, 'Sender X25519 key');
     _decodeLength(envelope.senderSigningPublicKey, 32, 'Sender Ed25519 key');
     _decodeLength(envelope.recipientEncryptionPublicKey, 32, 'Recipient X25519 key');
+    _decodeLength(envelope.recipientSigningPublicKey, 32, 'Recipient Ed25519 key');
     _decodeLength(envelope.nonce, 12, 'AES-GCM nonce');
     _decodeLength(envelope.mac, 16, 'AES-GCM tag');
     _decodeLength(envelope.signature, 64, 'Ed25519 signature');
