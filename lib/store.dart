@@ -282,6 +282,10 @@ class Store {
       'CREATE INDEX IF NOT EXISTS idx_entries_month '
       'ON entries(deleted, date, updated_at)',
     );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_entries_history '
+      'ON entries(deleted, date DESC, updated_at DESC, id DESC)',
+    );
   }
 
   static Future<void> _addSmsSources(DatabaseExecutor db) async {
