@@ -109,7 +109,7 @@ class Backup {
         final type = a['account_type'];
         final original = a['original_amount_cents'];
         final outstanding = a['outstanding_cents'];
-        if (id is! String || !RegExp(r'^[A-Za-z0-9_-]{1,100}
+        if (id is! String || id.trim().isEmpty || id.length > 100 || !accountIds.add(id) ||
             !{'creditCard', 'loan', 'lease'}.contains(type) ||
             a['name'] is! String || (a['name'] as String).trim().isEmpty || (a['name'] as String).length > 120 ||
             a['provider'] is! String || (a['provider'] as String).length > 120 ||
