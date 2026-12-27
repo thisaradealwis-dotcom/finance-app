@@ -278,6 +278,26 @@ void main() {
     expect(await attachments.EncryptedAttachmentStore.isEncryptedFile(store.billFile(name)), isTrue);
   });
 
+  test('transaction validation rejects oversized and malformed text', () async {
+    expect(
+      () => store.save(entry(amount: 1000000000001)),
+      throwsArgumentError,
+    );
+    expect(
+      () => store.save(Entry(
+        id: 'entry-note-too-long',
+        isIncome: false,
+        amountCents: 100,
+        category: 'Food',
+        date: '2026-12-26',
+        note: 'x' * 501,
+        updatedAt: 1,
+      )),
+      throwsArgumentError,
+    );
+    expect(await store.all(), isEmpty);
+  });
+
   test('batch import is atomic and safe to retry', () async {
     final records = [entry(), entry(id: 'entry-2', amount: 20000)];
     expect(await store.saveNewEntries(records), 2);
