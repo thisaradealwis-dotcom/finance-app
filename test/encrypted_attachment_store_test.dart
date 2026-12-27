@@ -22,11 +22,8 @@ void main() {
   test('encrypts and decrypts attachment bytes', () async {
     final file = File('${directory.path}/receipt.bin');
     await store.write(
-      destination: file,
-      clearBytes: clear,
-      dataKey: key,
-      attachmentId: 'entry-123',
-      workspaceId: 'workspace-a',
+      destination: file, clearBytes: clear, dataKey: key,
+      attachmentId: 'entry-123', workspaceId: 'workspace-a',
     );
     final stored = await file.readAsBytes();
     expect(stored.sublist(20), isNot(equals(clear)));
@@ -44,11 +41,8 @@ void main() {
     expect(await EncryptedAttachmentStore.isEncryptedFile(file), isFalse);
     await file.delete();
     await store.write(
-      destination: file,
-      clearBytes: clear,
-      dataKey: key,
-      attachmentId: 'entry-123',
-      workspaceId: 'workspace-a',
+      destination: file, clearBytes: clear, dataKey: key,
+      attachmentId: 'entry-123', workspaceId: 'workspace-a',
     );
     expect(await EncryptedAttachmentStore.isEncryptedFile(file), isTrue);
   });
@@ -56,18 +50,17 @@ void main() {
   test('rejects a different attachment ID and wrong key', () async {
     final file = File('${directory.path}/receipt.bin');
     await store.write(
-      destination: file,
-      clearBytes: clear,
-      dataKey: key,
-      attachmentId: 'entry-123',
-      workspaceId: 'workspace-a',
+      destination: file, clearBytes: clear, dataKey: key,
+      attachmentId: 'entry-123', workspaceId: 'workspace-a',
     );
     await expectLater(
-      store.read(source: file, dataKey: key, attachmentId: 'entry-456', workspaceId: 'workspace-a'),
+      store.read(source: file, dataKey: key, attachmentId: 'entry-456',
+        workspaceId: 'workspace-a'),
       throwsA(anything),
     );
     await expectLater(
-      store.read(source: file, dataKey: List<int>.filled(32, 9), attachmentId: 'entry-123', workspaceId: 'workspace-a'),
+      store.read(source: file, dataKey: List<int>.filled(32, 9),
+        attachmentId: 'entry-123', workspaceId: 'workspace-a'),
       throwsA(anything),
     );
   });
@@ -75,17 +68,15 @@ void main() {
   test('rejects tampered ciphertext', () async {
     final file = File('${directory.path}/receipt.bin');
     await store.write(
-      destination: file,
-      clearBytes: clear,
-      dataKey: key,
-      attachmentId: 'entry-123',
-      workspaceId: 'workspace-a',
+      destination: file, clearBytes: clear, dataKey: key,
+      attachmentId: 'entry-123', workspaceId: 'workspace-a',
     );
     final bytes = await file.readAsBytes();
     bytes[bytes.length - 1] ^= 1;
     await file.writeAsBytes(bytes, flush: true);
     await expectLater(
-      store.read(source: file, dataKey: key, attachmentId: 'entry-123', workspaceId: 'workspace-a'),
+      store.read(source: file, dataKey: key, attachmentId: 'entry-123',
+        workspaceId: 'workspace-a'),
       throwsA(anything),
     );
   });
@@ -93,50 +84,34 @@ void main() {
   test('refuses to overwrite an existing encrypted file', () async {
     final file = File('${directory.path}/receipt.bin');
     await store.write(
-      destination: file,
-      clearBytes: clear,
-      dataKey: key,
-      attachmentId: 'entry-123',
-      workspaceId: 'workspace-a',
+      destination: file, clearBytes: clear, dataKey: key,
+      attachmentId: 'entry-123', workspaceId: 'workspace-a',
     );
     final original = await file.readAsBytes();
     await expectLater(
       store.write(
-        destination: file,
-        clearBytes: clear,
-        dataKey: key,
-        attachmentId: 'entry-123',
-      workspaceId: 'workspace-a',
+        destination: file, clearBytes: clear, dataKey: key,
+        attachmentId: 'entry-123', workspaceId: 'workspace-a',
       ),
       throwsA(isA<FileSystemException>()),
     );
     expect(await file.readAsBytes(), equals(original));
   });
-}
 
   test('version 2 ciphertext cannot be opened from another workspace', () async {
     final file = File('${directory.path}/workspace-bound.bin');
     await store.write(
-      destination: file,
-      clearBytes: clear,
-      dataKey: key,
-      attachmentId: 'entry-123',
-      workspaceId: 'workspace-a',
+      destination: file, clearBytes: clear, dataKey: key,
+      attachmentId: 'entry-123', workspaceId: 'workspace-a',
     );
     await expectLater(
-      store.read(
-        source: file,
-        dataKey: key,
-        attachmentId: 'entry-123',
-        workspaceId: 'workspace-b',
-      ),
+      store.read(source: file, dataKey: key, attachmentId: 'entry-123',
+        workspaceId: 'workspace-b'),
       throwsA(anything),
     );
     expect(await store.read(
-      source: file,
-      dataKey: key,
-      attachmentId: 'entry-123',
+      source: file, dataKey: key, attachmentId: 'entry-123',
       workspaceId: 'workspace-a',
     ), equals(clear));
   });
-
+}
