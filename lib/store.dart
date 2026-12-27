@@ -1882,8 +1882,46 @@ class Store {
     String table,
     Map<String, Object?> values, {
     ConflictAlgorithm? conflictAlgorithm,
-  }) => executor.insert(table, _scopeValues(table, values),
-    conflictAlgorithm: conflictAlgorithm);
+  }) async {
+    var safeValues = _scopeValues(table, values);
+    if (_isWorkspaceScoped(table) &&
+        conflictAlgorithm == ConflictAlgorithm.replace) {
+      final info = await executor.rawQuery('PRAGMA table_info("$table")');
+      final primaryKeys = info
+          .where((column) => (column['pk'] as int? ?? 0) > 0)
+          .toList()
+        ..sort((a, b) => (a['pk'] as int).compareTo(b['pk'] as int));
+      if (primaryKeys.isNotEmpty &&
+          primaryKeys.every((column) => safeValues.containsKey(column['name']))) {
+        final where = primaryKeys.map((column) => '"${column['name']}" = ?').toList();
+        final whereArgs = primaryKeys.map((column) => safeValues[column['name']]).toList();
+        final existing = await executor.query(
+          table,
+          where: '(${where.join(' AND ')}) AND workspace_id = ?',
+          whereArgs: [...whereArgs, workspace.workspaceId],
+          limit: 1,
+        );
+        if (existing.isNotEmpty) {
+          final previous = existing.single;
+          for (final field in ['record_id', 'device_id', 'created_by']) {
+            if (safeValues[field] == null && previous[field] != null) {
+              safeValues[field] = previous[field];
+            }
+          }
+          final previousClock = previous['lamport_clock'];
+          if (previousClock is int && previousClock < 0x7ffffffffffffffe) {
+            safeValues['lamport_clock'] = previousClock + 1;
+          }
+          if (safeValues.containsKey('deleted')) {
+            safeValues['is_deleted'] = safeValues['deleted'];
+          } else if (previous['is_deleted'] != null) {
+            safeValues['is_deleted'] = previous['is_deleted'];
+          }
+        }
+      }
+    }
+    return executor.insert(table, safeValues, conflictAlgorithm: conflictAlgorithm);
+  }
 
   Future<int> _update(
     String table,
