@@ -32,6 +32,19 @@ void main() {
       expect(storage.values, contains('finance.recovery_envelope.v1'));
     });
 
+    test('throttles repeated incorrect unlock attempts', () async {
+      final storage = MemorySecureValueStore();
+      final vault = DeviceKeyVault(storage);
+      final now = DateTime.utc(2026, 12, 27);
+      for (var i = 0; i < 4; i++) {
+        await vault.recordFailedUnlock(now: now);
+      }
+      expect(await vault.unlockLockRemaining(now: now), isNull);
+      await vault.recordFailedUnlock(now: now);
+      expect(await vault.unlockLockRemaining(now: now), const Duration(seconds: 30));
+      expect(await vault.unlockLockRemaining(now: now.add(const Duration(seconds: 31))), isNull);
+    });
+
     test('recovers missing device key from the wrapped envelope', () async {
       final storage = MemorySecureValueStore();
       final vault = DeviceKeyVault(storage);
