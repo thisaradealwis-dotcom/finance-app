@@ -66,7 +66,8 @@ class Store {
     await _addSmsIntelligence(db);
     await _addSmsPending(db);
     await _addFinancialAccounts(db);
-    await db.execute('PRAGMA user_version = 8');
+    await _addCommitmentTables(db);
+    await db.execute('PRAGMA user_version = 9');
   }
 
   static Future<void> _verifyEncryptedDatabase(Database db) async {
@@ -94,7 +95,7 @@ class Store {
       await _migratePlaintextDatabase(source, target, backup, password);
     }
     final db = await cipher.openDatabase(
-      path, password: password, version: 8,
+      path, password: password, version: 9,
       onCreate: (database, _) => _ensureSchema(database),
       onUpgrade: (database, _, __) => _ensureSchema(database),
     );
@@ -333,6 +334,34 @@ class Store {
       )
     ''');
     await db.execute('CREATE INDEX IF NOT EXISTS idx_financial_accounts_active ON financial_accounts(active, account_type)');
+  }
+
+  static Future<void> _addCommitmentTables(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS account_payments (
+        id TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL,
+        amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+        payment_date TEXT NOT NULL,
+        reference TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
+        updated_at INTEGER NOT NULL
+      )
+    ''');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_account_payments_account_date ON account_payments(account_id, payment_date DESC)');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS recurring_bills (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+        due_day INTEGER NOT NULL CHECK (due_day BETWEEN 1 AND 31),
+        minimum_cents INTEGER,
+        next_due_date TEXT NOT NULL,
+        active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+        updated_at INTEGER NOT NULL
+      )
+    ''');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_recurring_bills_active ON recurring_bills(active, next_due_date)');
   }
 
   static Future<void> _addSmsPending(DatabaseExecutor db) async {
@@ -678,6 +707,675 @@ class Store {
     await _db.update('financial_accounts', {
       'active': 0, 'updated_at': DateTime.now().millisecondsSinceEpoch,
     }, where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// Applies a payment and updates the outstanding balance in one transaction.
+  /// Repeated payment IDs are ignored, preventing duplicate balance reductions.
+  Future<bool> recordAccountPayment(Map<String, Object?> payment) async {
+    final id = payment['id'];
+    final accountId = payment['account_id'];
+    final amount = payment['amount_cents'];
+    final date = payment['payment_date'];
+    final reference = payment['reference'] ?? '';
+    final note = payment['note'] ?? '';
+    final updatedAt = payment['updated_at'];
+    if (id is! String || !RegExp(r'^[A-Za-z0-9_-]{1,100}  /// Unpaid bills, earliest first.
+  Future<List<Due>> unpaidDues() async {
+    final rows = await _db.query(
+      'dues',
+      where: 'paid = 0 AND deleted = 0',
+      orderBy: 'date',
+    );
+    return rows.map((row) => Due.fromMap(Map<String, Object?>.from(row))).toList();
+  }
+
+  Future<void> saveDue(Due due) async {
+    _validateDue(due);
+    await _db.transaction((txn) async {
+      final rows = await txn.query(
+        'dues',
+        columns: ['updated_at'],
+        where: 'id = ?',
+        whereArgs: [due.id],
+        limit: 1,
+      );
+      final row = due.toMap();
+      if (rows.isNotEmpty) {
+        final previous = rows.first['updated_at'] as int;
+        if ((row['updated_at'] as int) <= previous) {
+          row['updated_at'] = previous + 1;
+        }
+      }
+      await txn.insert('dues', row, conflictAlgorithm: ConflictAlgorithm.replace);
+    });
+  }
+
+  /// Refreshes a bill from a newer statement without undoing paid/deleted flags.
+  Future<void> refreshDueFromSms(Due due) async {
+    _validateDue(due);
+    await _db.transaction((txn) async {
+      final rows = await txn.query(
+        'dues',
+        where: 'id = ?',
+        whereArgs: [due.id],
+        limit: 1,
+      );
+      if (rows.isEmpty) {
+        await txn.insert('dues', due.toMap());
+        return;
+      }
+      final old = Due.fromMap(Map<String, Object?>.from(rows.first));
+      if (old.paid || old.deleted || due.updatedAt <= old.updatedAt) return;
+      await txn.update(
+        'dues',
+        Due(
+          id: due.id,
+          title: due.title,
+          amountCents: due.amountCents,
+          date: due.date,
+          minimumCents: due.minimumCents,
+          paid: old.paid,
+          deleted: old.deleted,
+          updatedAt: due.updatedAt,
+        ).toMap(),
+        where: 'id = ?',
+        whereArgs: [due.id],
+      );
+    });
+  }
+
+  /// Reads both tables in one transaction for a consistent backup snapshot.
+  Future<Backup> backup() => _db.transaction((txn) async {
+        final entries = await txn.query('entries');
+        final dues = await txn.query('dues');
+        return Backup(
+          entries.map((row) => Entry.fromMap(Map<String, Object?>.from(row))).toList(),
+          dues.map((row) => Due.fromMap(Map<String, Object?>.from(row))).toList(),
+        );
+      });
+
+  /// Merges a validated backup atomically. Newer local rows always win.
+  Future<int> restore(Backup backup) {
+    for (final entry in backup.entries) {
+      _validateEntry(entry);
+    }
+    for (final due in backup.dues) {
+      _validateDue(due);
+    }
+    if (backup.entries.map((e) => e.id).toSet().length != backup.entries.length ||
+        backup.dues.map((d) => d.id).toSet().length != backup.dues.length) {
+      throw ArgumentError('Backup contains duplicate record IDs');
+    }
+
+    return _db.transaction((txn) async {
+      var changed = 0;
+
+      Future<void> merge(String table, Map<String, Object?> row) async {
+        final old = await txn.query(
+          table,
+          where: 'id = ?',
+          whereArgs: [row['id']],
+          limit: 1,
+        );
+        if (old.isNotEmpty) {
+          final oldRow = Map<String, Object?>.from(old.first);
+          final oldTime = oldRow['updated_at'] as int;
+          final newTime = row['updated_at'] as int;
+          if (oldTime > newTime) return;
+          if (oldTime == newTime) {
+            final identical = row.keys.every((key) => oldRow[key] == row[key]);
+            if (!identical) {
+              throw StateError(
+                'Backup conflicts with a local record updated at the same time.',
+              );
+            }
+            return;
+          }
+        }
+        await txn.insert(table, row, conflictAlgorithm: ConflictAlgorithm.replace);
+        changed++;
+      }
+
+      for (final entry in backup.entries) {
+        await merge('entries', entry.toMap());
+      }
+      for (final due in backup.dues) {
+        await merge('dues', due.toMap());
+      }
+      return changed;
+    });
+  }
+
+  /// Records for one month, newest first. [month] must be YYYY-MM.
+  Future<List<Entry>> month(String month) async {
+    if (!RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(month)) {
+      throw ArgumentError.value(month, 'month', 'Expected a valid YYYY-MM month');
+    }
+    final rows = await _db.query(
+      'entries',
+      where: 'deleted = 0 AND date LIKE ?',
+      whereArgs: ['$month-%'],
+      orderBy: 'date DESC, updated_at DESC',
+    );
+    return rows.map((row) => Entry.fromMap(Map<String, Object?>.from(row))).toList();
+  }
+
+  Future<List<Entry>> all() async {
+    final rows = await _db.query(
+      'entries',
+      where: 'deleted = 0',
+      orderBy: 'date DESC, updated_at DESC',
+    );
+    return rows.map((row) => Entry.fromMap(Map<String, Object?>.from(row))).toList();
+  }
+
+  /// Includes deleted IDs so an imported SMS cannot resurrect a deleted item.
+  Future<Set<String>> allIds() async {
+    final rows = await _db.query('entries', columns: ['id']);
+    return rows.map((row) => row['id'] as String).toSet();
+  }
+
+  Future<void> save(Entry entry) async {
+    _validateEntry(entry);
+    await _db.transaction((txn) async {
+      final rows = await txn.query(
+        'entries',
+        columns: ['updated_at'],
+        where: 'id = ?',
+        whereArgs: [entry.id],
+        limit: 1,
+      );
+      final row = entry.toMap();
+      if (rows.isNotEmpty) {
+        final previous = rows.first['updated_at'] as int;
+        if ((row['updated_at'] as int) <= previous) {
+          row['updated_at'] = previous + 1;
+        }
+      }
+      await txn.insert('entries', row, conflictAlgorithm: ConflictAlgorithm.replace);
+    });
+  }
+
+  /// Inserts a batch of new transactions atomically. Existing IDs are ignored,
+  /// so re-running the same SMS import is safe and does not duplicate records.
+  Future<int> saveNewEntries(List<Entry> entries) {
+    final ids = <String>{};
+    for (final entry in entries) {
+      _validateEntry(entry);
+      if (!ids.add(entry.id)) {
+        throw ArgumentError('Duplicate record ID in import batch');
+      }
+    }
+    return _db.transaction((txn) async {
+      var inserted = 0;
+      for (final entry in entries) {
+        final rowId = await txn.insert(
+          'entries',
+          entry.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+        if (rowId > 0) inserted++;
+      }
+      return inserted;
+    });
+  }
+
+  Future<void> delete(String id) async {
+    if (id.trim().isEmpty) throw ArgumentError('Record ID is required');
+    await _db.transaction((txn) async {
+      final rows = await txn.query(
+        'entries',
+        columns: ['updated_at', 'deleted'],
+        where: 'id = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+      if (rows.isEmpty || rows.first['deleted'] == 1) return;
+      final previous = rows.first['updated_at'] as int;
+      final now = DateTime.now().millisecondsSinceEpoch;
+      await txn.update(
+        'entries',
+        {'deleted': 1, 'updated_at': now > previous ? now : previous + 1},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+    });
+  }
+
+  File billFile(String name) {
+    if (name.isEmpty ||
+        p.basename(name) != name ||
+        name.contains('..') ||
+        !RegExp(r'^[A-Za-z0-9._-]{1,128}$').hasMatch(name)) {
+      throw ArgumentError('Invalid bill attachment name');
+    }
+    return File(p.join(billDir.path, name));
+  }
+
+  Future<String> keepBill(String sourcePath) async {
+    final key = _dataKey;
+    if (key == null) throw StateError('Encrypted attachment key is unavailable.');
+    final source = File(sourcePath);
+    if (!await source.exists()) {
+      throw FileSystemException('Selected bill photo no longer exists', sourcePath);
+    }
+    final name = newId() + '.enc';
+    await _attachments.write(
+      destination: billFile(name),
+      clearBytes: await source.readAsBytes(),
+      dataKey: key,
+      attachmentId: name,
+    );
+    return name;
+  }
+
+  Future<Uint8List> readBill(String name) async {
+    final key = _dataKey;
+    if (key == null) throw StateError('Encrypted attachment key is unavailable.');
+    final bytes = await _attachments.read(
+      source: billFile(name), dataKey: key, attachmentId: name,
+    );
+    return Uint8List.fromList(bytes);
+  }
+
+  Future<void> removeBill(String name) async {
+    if (name.isEmpty) return;
+    final file = billFile(name);
+    if (await file.exists()) await file.delete();
+  }
+
+  Future<void> close() => _db.close();
+}
+).hasMatch(id) ||
+        accountId is! String || accountId.trim().isEmpty ||
+        amount is! int || amount <= 0 ||
+        date is! String || !isValidEntryDate(date) ||
+        reference is! String || reference.length > 120 ||
+        note is! String || note.length > 500 ||
+        updatedAt is! int || updatedAt < 0) {
+      throw ArgumentError('Invalid payment details');
+    }
+    return _db.transaction((txn) async {
+      final duplicate = await txn.query('account_payments',
+        columns: ['id'], where: 'id = ?', whereArgs: [id], limit: 1);
+      if (duplicate.isNotEmpty) return false;
+      final accounts = await txn.query('financial_accounts',
+        columns: ['outstanding_cents', 'active'],
+        where: 'id = ?', whereArgs: [accountId], limit: 1);
+      if (accounts.isEmpty || accounts.first['active'] != 1) {
+        throw StateError('The selected financial account is unavailable.');
+      }
+      final outstanding = accounts.first['outstanding_cents'] as int;
+      if (amount > outstanding) {
+        throw ArgumentError('Payment cannot exceed the current outstanding balance.');
+      }
+      await txn.insert('account_payments', {
+        'id': id, 'account_id': accountId, 'amount_cents': amount,
+        'payment_date': date, 'reference': reference.trim(),
+        'note': note.trim(), 'updated_at': updatedAt,
+      });
+      await txn.update('financial_accounts', {
+        'outstanding_cents': outstanding - amount,
+        'updated_at': updatedAt,
+      }, where: 'id = ?', whereArgs: [accountId]);
+      return true;
+    });
+  }
+
+  Future<List<Map<String, Object?>>> accountPayments(String accountId) async {
+    if (accountId.trim().isEmpty) return [];
+    final rows = await _db.query('account_payments',
+      where: 'account_id = ?', whereArgs: [accountId],
+      orderBy: 'payment_date DESC, updated_at DESC');
+    return rows.map((row) => Map<String, Object?>.from(row)).toList();
+  }
+
+  Future<List<Map<String, Object?>>> recurringBills({bool includeInactive = false}) async {
+    final rows = await _db.query('recurring_bills',
+      where: includeInactive ? null : 'active = 1',
+      orderBy: 'next_due_date');
+    return rows.map((row) => Map<String, Object?>.from(row)).toList();
+  }
+
+  Future<void> saveRecurringBill(Map<String, Object?> bill) async {
+    final id = bill['id'];
+    final title = bill['title'];
+    final amount = bill['amount_cents'];
+    final dueDay = bill['due_day'];
+    final minimum = bill['minimum_cents'];
+    final nextDate = bill['next_due_date'];
+    final active = bill['active'] ?? 1;
+    final updatedAt = bill['updated_at'];
+    if (id is! String || !RegExp(r'^[A-Za-z0-9_-]{1,80}  /// Unpaid bills, earliest first.
+  Future<List<Due>> unpaidDues() async {
+    final rows = await _db.query(
+      'dues',
+      where: 'paid = 0 AND deleted = 0',
+      orderBy: 'date',
+    );
+    return rows.map((row) => Due.fromMap(Map<String, Object?>.from(row))).toList();
+  }
+
+  Future<void> saveDue(Due due) async {
+    _validateDue(due);
+    await _db.transaction((txn) async {
+      final rows = await txn.query(
+        'dues',
+        columns: ['updated_at'],
+        where: 'id = ?',
+        whereArgs: [due.id],
+        limit: 1,
+      );
+      final row = due.toMap();
+      if (rows.isNotEmpty) {
+        final previous = rows.first['updated_at'] as int;
+        if ((row['updated_at'] as int) <= previous) {
+          row['updated_at'] = previous + 1;
+        }
+      }
+      await txn.insert('dues', row, conflictAlgorithm: ConflictAlgorithm.replace);
+    });
+  }
+
+  /// Refreshes a bill from a newer statement without undoing paid/deleted flags.
+  Future<void> refreshDueFromSms(Due due) async {
+    _validateDue(due);
+    await _db.transaction((txn) async {
+      final rows = await txn.query(
+        'dues',
+        where: 'id = ?',
+        whereArgs: [due.id],
+        limit: 1,
+      );
+      if (rows.isEmpty) {
+        await txn.insert('dues', due.toMap());
+        return;
+      }
+      final old = Due.fromMap(Map<String, Object?>.from(rows.first));
+      if (old.paid || old.deleted || due.updatedAt <= old.updatedAt) return;
+      await txn.update(
+        'dues',
+        Due(
+          id: due.id,
+          title: due.title,
+          amountCents: due.amountCents,
+          date: due.date,
+          minimumCents: due.minimumCents,
+          paid: old.paid,
+          deleted: old.deleted,
+          updatedAt: due.updatedAt,
+        ).toMap(),
+        where: 'id = ?',
+        whereArgs: [due.id],
+      );
+    });
+  }
+
+  /// Reads both tables in one transaction for a consistent backup snapshot.
+  Future<Backup> backup() => _db.transaction((txn) async {
+        final entries = await txn.query('entries');
+        final dues = await txn.query('dues');
+        return Backup(
+          entries.map((row) => Entry.fromMap(Map<String, Object?>.from(row))).toList(),
+          dues.map((row) => Due.fromMap(Map<String, Object?>.from(row))).toList(),
+        );
+      });
+
+  /// Merges a validated backup atomically. Newer local rows always win.
+  Future<int> restore(Backup backup) {
+    for (final entry in backup.entries) {
+      _validateEntry(entry);
+    }
+    for (final due in backup.dues) {
+      _validateDue(due);
+    }
+    if (backup.entries.map((e) => e.id).toSet().length != backup.entries.length ||
+        backup.dues.map((d) => d.id).toSet().length != backup.dues.length) {
+      throw ArgumentError('Backup contains duplicate record IDs');
+    }
+
+    return _db.transaction((txn) async {
+      var changed = 0;
+
+      Future<void> merge(String table, Map<String, Object?> row) async {
+        final old = await txn.query(
+          table,
+          where: 'id = ?',
+          whereArgs: [row['id']],
+          limit: 1,
+        );
+        if (old.isNotEmpty) {
+          final oldRow = Map<String, Object?>.from(old.first);
+          final oldTime = oldRow['updated_at'] as int;
+          final newTime = row['updated_at'] as int;
+          if (oldTime > newTime) return;
+          if (oldTime == newTime) {
+            final identical = row.keys.every((key) => oldRow[key] == row[key]);
+            if (!identical) {
+              throw StateError(
+                'Backup conflicts with a local record updated at the same time.',
+              );
+            }
+            return;
+          }
+        }
+        await txn.insert(table, row, conflictAlgorithm: ConflictAlgorithm.replace);
+        changed++;
+      }
+
+      for (final entry in backup.entries) {
+        await merge('entries', entry.toMap());
+      }
+      for (final due in backup.dues) {
+        await merge('dues', due.toMap());
+      }
+      return changed;
+    });
+  }
+
+  /// Records for one month, newest first. [month] must be YYYY-MM.
+  Future<List<Entry>> month(String month) async {
+    if (!RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(month)) {
+      throw ArgumentError.value(month, 'month', 'Expected a valid YYYY-MM month');
+    }
+    final rows = await _db.query(
+      'entries',
+      where: 'deleted = 0 AND date LIKE ?',
+      whereArgs: ['$month-%'],
+      orderBy: 'date DESC, updated_at DESC',
+    );
+    return rows.map((row) => Entry.fromMap(Map<String, Object?>.from(row))).toList();
+  }
+
+  Future<List<Entry>> all() async {
+    final rows = await _db.query(
+      'entries',
+      where: 'deleted = 0',
+      orderBy: 'date DESC, updated_at DESC',
+    );
+    return rows.map((row) => Entry.fromMap(Map<String, Object?>.from(row))).toList();
+  }
+
+  /// Includes deleted IDs so an imported SMS cannot resurrect a deleted item.
+  Future<Set<String>> allIds() async {
+    final rows = await _db.query('entries', columns: ['id']);
+    return rows.map((row) => row['id'] as String).toSet();
+  }
+
+  Future<void> save(Entry entry) async {
+    _validateEntry(entry);
+    await _db.transaction((txn) async {
+      final rows = await txn.query(
+        'entries',
+        columns: ['updated_at'],
+        where: 'id = ?',
+        whereArgs: [entry.id],
+        limit: 1,
+      );
+      final row = entry.toMap();
+      if (rows.isNotEmpty) {
+        final previous = rows.first['updated_at'] as int;
+        if ((row['updated_at'] as int) <= previous) {
+          row['updated_at'] = previous + 1;
+        }
+      }
+      await txn.insert('entries', row, conflictAlgorithm: ConflictAlgorithm.replace);
+    });
+  }
+
+  /// Inserts a batch of new transactions atomically. Existing IDs are ignored,
+  /// so re-running the same SMS import is safe and does not duplicate records.
+  Future<int> saveNewEntries(List<Entry> entries) {
+    final ids = <String>{};
+    for (final entry in entries) {
+      _validateEntry(entry);
+      if (!ids.add(entry.id)) {
+        throw ArgumentError('Duplicate record ID in import batch');
+      }
+    }
+    return _db.transaction((txn) async {
+      var inserted = 0;
+      for (final entry in entries) {
+        final rowId = await txn.insert(
+          'entries',
+          entry.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+        if (rowId > 0) inserted++;
+      }
+      return inserted;
+    });
+  }
+
+  Future<void> delete(String id) async {
+    if (id.trim().isEmpty) throw ArgumentError('Record ID is required');
+    await _db.transaction((txn) async {
+      final rows = await txn.query(
+        'entries',
+        columns: ['updated_at', 'deleted'],
+        where: 'id = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+      if (rows.isEmpty || rows.first['deleted'] == 1) return;
+      final previous = rows.first['updated_at'] as int;
+      final now = DateTime.now().millisecondsSinceEpoch;
+      await txn.update(
+        'entries',
+        {'deleted': 1, 'updated_at': now > previous ? now : previous + 1},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+    });
+  }
+
+  File billFile(String name) {
+    if (name.isEmpty ||
+        p.basename(name) != name ||
+        name.contains('..') ||
+        !RegExp(r'^[A-Za-z0-9._-]{1,128}$').hasMatch(name)) {
+      throw ArgumentError('Invalid bill attachment name');
+    }
+    return File(p.join(billDir.path, name));
+  }
+
+  Future<String> keepBill(String sourcePath) async {
+    final key = _dataKey;
+    if (key == null) throw StateError('Encrypted attachment key is unavailable.');
+    final source = File(sourcePath);
+    if (!await source.exists()) {
+      throw FileSystemException('Selected bill photo no longer exists', sourcePath);
+    }
+    final name = newId() + '.enc';
+    await _attachments.write(
+      destination: billFile(name),
+      clearBytes: await source.readAsBytes(),
+      dataKey: key,
+      attachmentId: name,
+    );
+    return name;
+  }
+
+  Future<Uint8List> readBill(String name) async {
+    final key = _dataKey;
+    if (key == null) throw StateError('Encrypted attachment key is unavailable.');
+    final bytes = await _attachments.read(
+      source: billFile(name), dataKey: key, attachmentId: name,
+    );
+    return Uint8List.fromList(bytes);
+  }
+
+  Future<void> removeBill(String name) async {
+    if (name.isEmpty) return;
+    final file = billFile(name);
+    if (await file.exists()) await file.delete();
+  }
+
+  Future<void> close() => _db.close();
+}
+).hasMatch(id) ||
+        title is! String || title.trim().isEmpty || title.length > 120 ||
+        amount is! int || amount <= 0 ||
+        dueDay is! int || dueDay < 1 || dueDay > 31 ||
+        (minimum != null && (minimum is! int || minimum < 0 || minimum > amount)) ||
+        nextDate is! String || !isValidEntryDate(nextDate) ||
+        active is! int || !{0, 1}.contains(active) ||
+        updatedAt is! int || updatedAt < 0) {
+      throw ArgumentError('Invalid recurring bill details');
+    }
+    await _db.insert('recurring_bills', {
+      'id': id, 'title': title.trim(), 'amount_cents': amount,
+      'due_day': dueDay, 'minimum_cents': minimum,
+      'next_due_date': nextDate, 'active': active, 'updated_at': updatedAt,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<void> archiveRecurringBill(String id) async {
+    if (id.trim().isEmpty) return;
+    await _db.update('recurring_bills', {
+      'active': 0, 'updated_at': DateTime.now().millisecondsSinceEpoch,
+    }, where: 'id = ?', whereArgs: [id]);
+  }
+
+  DateTime _nextMonthlyDue(DateTime current, int day) {
+    final firstNextMonth = DateTime(current.year, current.month + 1, 1);
+    final lastDay = DateTime(firstNextMonth.year, firstNextMonth.month + 1, 0).day;
+    return DateTime(firstNextMonth.year, firstNextMonth.month,
+      day > lastDay ? lastDay : day);
+  }
+
+  /// Creates deterministic unpaid due records through [through]. Safe to rerun.
+  Future<int> generateRecurringDues({DateTime? through}) async {
+    final cutoff = through ?? DateTime.now().add(const Duration(days: 90));
+    return _db.transaction((txn) async {
+      final templates = await txn.query('recurring_bills',
+        where: 'active = 1', orderBy: 'next_due_date');
+      var created = 0;
+      for (final template in templates) {
+        final id = template['id'] as String;
+        final title = template['title'] as String;
+        final amount = template['amount_cents'] as int;
+        final minimum = template['minimum_cents'] as int?;
+        final day = template['due_day'] as int;
+        var next = DateTime.parse(template['next_due_date'] as String);
+        while (!next.isAfter(DateTime(cutoff.year, cutoff.month, cutoff.day))) {
+          final dueId = 'rec-$id-${formatDate(next)}';
+          final inserted = await txn.insert('dues', {
+            'id': dueId, 'title': title, 'amount_cents': amount,
+            'date': formatDate(next), 'minimum_cents': minimum,
+            'paid': 0, 'deleted': 0,
+            'updated_at': DateTime.now().millisecondsSinceEpoch,
+          }, conflictAlgorithm: ConflictAlgorithm.ignore);
+          if (inserted > 0) created++;
+          next = _nextMonthlyDue(next, day);
+        }
+        await txn.update('recurring_bills', {
+          'next_due_date': formatDate(next),
+          'updated_at': DateTime.now().millisecondsSinceEpoch,
+        }, where: 'id = ?', whereArgs: [id]);
+      }
+      return created;
+    });
   }
 
   /// Unpaid bills, earliest first.
