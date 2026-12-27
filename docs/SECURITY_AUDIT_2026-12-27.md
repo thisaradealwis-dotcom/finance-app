@@ -2,7 +2,7 @@
 
 ## Scope and limitations
 
-This review is based on the repository's current feature branch, source files and the latest 100 reachable commits returned by GitHub. It is a source/configuration review, not a penetration test, device forensic examination, or proof that no secret has ever been exposed. GitHub's secret-scanning alert endpoint was not available through the connected repository interface. A full-history Gitleaks workflow has therefore been added and must complete successfully before the history scan can be marked clean.
+This review is based on the repository's current feature branch, source files and the latest 100 reachable commits returned by GitHub. It is a source/configuration review, not a penetration test, device forensic examination, or proof that no secret has ever been exposed. GitHub's secret-scanning alert endpoint was not available through the connected repository interface. A full-history Gitleaks workflow is configured and has passed on the current implementation branch. This is evidence of the scan result, not proof that no secret was ever exposed.
 
 The current product is a local-first Flutter/Android application. No HTTP API server, web admin panel, user account service, or multi-tenant backend is present in the inspected source tree. Server-route protection, server-side authentication, per-user API authorisation, and API rate limiting are consequently not applicable yet. They must be designed before a backend is introduced, not simulated inside the mobile client.
 
@@ -17,19 +17,19 @@ The current product is a local-first Flutter/Android application. No HTTP API se
 | High | No tenant or user ownership model | No users/workspaces or owner_id columns are present. Current local-only single-profile model has no multi-user isolation. | Before adding cloud/multi-user features, add authenticated principal IDs and enforce ownership in every query and mutation at the data layer/server. |
 | Medium | Input validation is incomplete across boundaries | Store validates core entries, dues and financial account records, but all SMS/native/database inputs and UI fields do not yet have a single central validation contract. | Centralise validation, enforce length/range/enum constraints and reject malformed native channel payloads. |
 | Medium | Dependency lockfile is absent | pubspec.lock was not present in the inspected branch tree; CI resolves dependency versions at build time. | Commit pubspec.lock and review Dependabot updates; do not ship from floating dependency resolution. |
-| Medium | No automated secret-history scan | Existing .gitignore blocks common credential files, but ignore rules do not remove secrets already committed. | Run Gitleaks against full Git history; rotate any credential found and remove it from history where appropriate. |
+| Medium / scan passed | Full-history secret scan | Gitleaks scanned all reachable Git history and passed on the current branch. | Keep the workflow enabled; rotate any credential found by future scans and remove it from history where appropriate. |
 | Not applicable yet | Admin routes and API rate limiting | No server routes or public API server exist in the current project. | Add route-level role checks, ownership checks, authentication middleware and per-IP/per-user rate limits when a backend is introduced. |
 
 ## Checklist status
 
-1. API keys: no API integration or embedded service API key was identified in the reviewed application source. Gitleaks passed on the earlier security commit; the latest security workflow after encryption changes is pending.
+1. API keys: no API integration or embedded service API key was identified in the reviewed application source. The current full-history Gitleaks workflow passed.
 2. Admin routes: none found in the current mobile-only application.
 3. Authentication: local recovery-passphrase unlock is implemented in source, with a local failed-attempt throttle after five failures; no server identity authentication, biometrics or session timeout.
 4. User data isolation: no multi-user identity or tenant model exists yet.
 5. Database protection: SQLCipher production open path and plaintext migration are implemented in source; CI and device verification are pending. Bill-photo encryption is wired but also unverified.
 6. Rate limiting: local passphrase unlock throttling is implemented in source. No server API exists to rate-limit; backend request throttling remains not applicable until a backend exists.
 7. Input validation: partial; strengthen native boundaries and every persistence entry point.
-8. Git history: an earlier full-history Gitleaks run passed; latest branch scan is pending.
+8. Git history: full-history Gitleaks passed on the current branch.
 9. Dependency updates: Dependabot configuration added; lockfile and update review remain outstanding.
 10. Full security audit: source review completed at this scope; dynamic penetration testing, Android device testing, dependency vulnerability triage and a successful secret-history scan remain outstanding.
 
@@ -73,3 +73,10 @@ The app now has a passphrase-gated local startup and SQLCipher/attachment encryp
 
 
 Local authentication throttling is a device-level control, not a substitute for server-side rate limiting. It is stored in Android secure storage and has unit tests for the lockout interval. CI and on-device verification remain pending.
+
+
+## Encrypted backup implementation status — 2026-12-27
+
+The feature branch now includes a password-protected backup package using Argon2id and AES-256-GCM, a 64 MiB payload limit for mobile memory safety, Android Storage Access Framework import/export, a consistent logical snapshot of every application table, bill-photo inclusion with SHA-256 validation, full-replacement restore with schema/table/column validation, transactional database rollback, fresh attachment identifiers, startup cleanup for interrupted attachment staging, and due-reminder rescheduling after successful restore.
+
+Flutter static analysis and automated tests passed on the current branch, and the full-history Gitleaks scan passed. The APK workflow is still building. This is not a device verification or penetration test. Samsung A50 / Android 11 tests remain a release gate, especially export/import through the document picker, app-data-clear recovery, process interruption, low storage, attachment restoration, and reminder scheduling. Do not use real financial records until those device tests pass.
