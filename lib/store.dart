@@ -1965,6 +1965,8 @@ class Store {
     var safeValues = _scopeValues(table, values);
     if (_isWorkspaceScoped(table)) {
       safeValues = {...safeValues, 'device_id': workspace.deviceId};
+      safeValues.remove('record_id');
+      safeValues.remove('created_by');
     }
     if (!_isWorkspaceScoped(table)) {
       return executor.update(table, safeValues,
