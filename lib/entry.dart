@@ -95,11 +95,14 @@ String newId() {
 
 /// Reads "1,250.50" as 125050. Returns null if it is not a valid amount.
 int? parseCents(String text) {
-  final clean = text.replaceAll(',', '').trim();
-  final match = RegExp(r'^(\d{1,9})(?:\.(\d{1,2}))?$').firstMatch(clean);
+  final clean = text.trim();
+  // Accept plain digits or correctly grouped thousands only.
+  final match = RegExp(
+    r'^(?:(\d{1,9})|(\d{1,3}(?:,\d{3})+))(?:\.(\d{1,2}))?$',
+  ).firstMatch(clean);
   if (match == null) return null;
-  final rupees = int.parse(match.group(1)!);
-  final cents = int.parse((match.group(2) ?? '').padRight(2, '0'));
+  final rupees = int.parse((match.group(1) ?? match.group(2)!).replaceAll(',', ''));
+  final cents = int.parse((match.group(3) ?? '').padRight(2, '0'));
   return rupees * 100 + cents;
 }
 

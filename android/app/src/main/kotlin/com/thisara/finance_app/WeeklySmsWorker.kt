@@ -57,6 +57,8 @@ class WeeklySmsWorker(context: Context, params: WorkerParameters) : Worker(conte
         } finally {
             db.close()
         }
+        applicationContext.getSharedPreferences("finance", Context.MODE_PRIVATE)
+            .edit().putLong("weeklyLastRun", now).apply()
         return Result.success()
     }
 
@@ -65,8 +67,13 @@ class WeeklySmsWorker(context: Context, params: WorkerParameters) : Worker(conte
         Regex("\\b(?:LKR|Rs\\.?)\\s*\\d", RegexOption.IGNORE_CASE).containsMatchIn(body)
 
     private fun isSecurityMessage(body: String): Boolean =
-        Regex("\\b(otp|one[- ]time password|verification code|security code|pin code|do not share)\\b",
-            RegexOption.IGNORE_CASE).containsMatchIn(body)
+        Regex(
+            "\\b(otp|one[- ]time( password| code)?|verification code|authentication code|" +
+                "passcode|security code|pin( code)?|transaction password|login code|" +
+                "do not share|never share|do not disclose|to approve|approve this transaction|" +
+                "use the code|enter the code)\\b",
+            RegexOption.IGNORE_CASE,
+        ).containsMatchIn(body)
 
     private fun maskSensitiveText(input: String): String {
         var text = Regex("https?://\\S+", RegexOption.IGNORE_CASE).replace(input, "[link]")

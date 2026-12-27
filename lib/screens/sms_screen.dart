@@ -39,11 +39,18 @@ class _SmsScreenState extends State<SmsScreen> {
   }
 
   bool _weekly = false;
+  int _lastScan = 0;
 
   Future<void> _loadWeekly() async {
     try {
       final on = await _channel.invokeMethod<bool>('weekly');
-      if (mounted) setState(() => _weekly = on == true);
+      final last = await _channel.invokeMethod<int>('weeklyLastRun');
+      if (mounted) {
+        setState(() {
+          _weekly = on == true;
+          _lastScan = last ?? 0;
+        });
+      }
     } on MissingPluginException {
       // No phone underneath, as in tests.
     }
@@ -649,6 +656,10 @@ class _SmsScreenState extends State<SmsScreen> {
             value: _weekly,
             onChanged: _busy ? null : _setWeekly,
           ),
+          if (_weekly)
+            Text(_lastScan == 0
+                ? 'No scan has finished yet.'
+                : 'Last scan finished ${formatDate(DateTime.fromMillisecondsSinceEpoch(_lastScan))}.'),
           if (_weekly)
             OutlinedButton.icon(
               onPressed: _busy ? null : _runBackgroundScanNow,

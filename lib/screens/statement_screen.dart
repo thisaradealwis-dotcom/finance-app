@@ -128,6 +128,10 @@ class _StatementScreenState extends State<StatementScreen> {
           }
           final plan =
               planImport(statement, await widget.store.all(), await widget.store.links());
+          if (!await _confirm(statement, plan)) {
+            if (mounted) setState(() => _status = 'Nothing was saved.');
+            return;
+          }
           await widget.store.applyImport(plan);
           final due = statement.due;
           final today = DateTime.now();
@@ -144,6 +148,53 @@ class _StatementScreenState extends State<StatementScreen> {
           await _channel.invokeMethod('forget');
         }
       });
+
+  /// Shows what would be saved. Totals prove the amounts, not the dates or
+  /// shop names, so the user looks before anything is stored.
+  Future<bool> _confirm(Statement statement, ImportPlan plan) async {
+    if (!mounted) return false;
+    var spent = 0;
+    var received = 0;
+    for (final e in plan.records) {
+      if (e.isIncome) {
+        received += e.amountCents;
+      } else {
+        spent += e.amountCents;
+      }
+    }
+    final yes = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: const Text('Check before saving'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              Text('${statement.account}\n'
+                  '${plan.records.length} new records\n'
+                  'Spending LKR ${formatCents(spent)}\n'
+                  'Money in LKR ${formatCents(received)}\n'
+                  '${plan.count('matched')} matched, ${plan.count('transfer')} own transfers, '
+                  '${plan.count('ask')} to answer'),
+              const Divider(),
+              for (final e in plan.records)
+                Text('${e.date}  ${e.isIncome ? '+' : '−'}${formatCents(e.amountCents)}  '
+                    '${e.note}'),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true), child: const Text('Save')),
+        ],
+      ),
+    );
+    return yes == true;
+  }
 
   Future<void> _copyText() async {
     await Clipboard.setData(ClipboardData(text: mask(_unreadText)));

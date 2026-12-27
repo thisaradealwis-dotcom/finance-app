@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'lock.dart';
 import 'screens/app_shell.dart';
 import 'store.dart';
 
@@ -59,6 +60,7 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
     final store = _store;
     if (store != null) return FinanceApp(store: store);
     return MaterialApp(
+      builder: (context, child) => LockGate(child: child!),
       title: 'Finance App',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(useMaterial3: true, colorSchemeSeed: const Color(0xFF087F8C)),

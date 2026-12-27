@@ -7,6 +7,7 @@ import 'financial_accounts_screen.dart';
 import 'entry_form.dart';
 import 'feature_screens.dart';
 import 'sms_screen.dart';
+import '../lock.dart';
 import 'statement_screen.dart';
 
 const _ink = Color(0xFF172B4D);
@@ -346,11 +347,12 @@ class SettingsScreen extends StatelessWidget {
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: const [
+        AppLockSwitch(),
         _SettingsSection(title: 'Storage & privacy', items: [
           _SettingsItem(icon: Icons.phone_android_rounded, title: 'Local-first storage',
             detail: 'Your current records are stored on this phone. Cloud backup and multi-device sync are not connected.'),
           _SettingsItem(icon: Icons.lock_outline_rounded, title: 'Encryption status',
-            detail: 'Records and bill photos are not encrypted by the app. Use a screen lock on your phone.'),
+            detail: 'Records and bill photos are not encrypted by the app. Use a screen lock on your phone and turn on App lock above. Android cloud backup of this app is off.'),
           _SettingsItem(icon: Icons.backup_outlined, title: 'Backup and restore',
             detail: 'Manual clipboard backup is available. It is plain text and does not include bill photos. Treat it as sensitive information.'),
         ]),

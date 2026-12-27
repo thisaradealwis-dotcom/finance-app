@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../backup.dart';
 import '../entry.dart';
+import '../lock.dart';
 import '../export.dart';
 import '../store.dart';
 import 'dues_screen.dart';
@@ -88,7 +89,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _export() async {
     try {
       final entries = await widget.store.all();
-      await Clipboard.setData(ClipboardData(text: toCsv(entries)));
+      await copyPrivately(toCsv(entries));
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text('Copied ${entries.length} records. Paste them into a spreadsheet.'),
@@ -104,7 +105,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _copyBackup() async {
     try {
       final backup = await widget.store.backup();
-      await Clipboard.setData(ClipboardData(text: backup.encode()));
+      await copyPrivately(backup.encode());
       if (mounted) _say('Backup copied. It is plain text and contains financial data; store it securely.');
     } catch (error) {
       if (mounted) _say('Could not make a backup: $error');

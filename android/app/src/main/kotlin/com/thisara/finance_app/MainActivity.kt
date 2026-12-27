@@ -2,6 +2,11 @@ package com.thisara.finance_app
 
 import android.Manifest
 import android.content.ActivityNotFoundException
+import android.app.KeyguardManager
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.os.Build
+import android.os.PersistableBundle
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -31,10 +36,33 @@ class MainActivity : FlutterActivity() {
     private var untilExclusiveMillis = Long.MAX_VALUE
     private val pickCode = 4102
     private var picking: MethodChannel.Result? = null
+    private val unlockCode = 4103
+    private var unlocking: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         PDFBoxResourceLoader.init(applicationContext)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/lock")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "state" -> result.success(
+                        mapOf("secure" to keyguard().isDeviceSecure,
+                              "on" to settings().getBoolean("appLock", false)),
+                    )
+                    "set" -> {
+                        settings().edit().putBoolean("appLock", call.arguments == true).apply()
+                        hideInRecents()
+                        result.success(null)
+                    }
+                    "unlock" -> unlock(result)
+                    "copy" -> {
+                        copyPrivately(call.arguments as String)
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        hideInRecents()
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/pdf")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -73,6 +101,8 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 if (call.method == "weekly") {
                     result.success(weeklyOn())
+                } else if (call.method == "weeklyLastRun") {
+                    result.success(settings().getLong("weeklyLastRun", 0L))
                 } else if (call.method == "setWeekly") {
                     settings().edit().putBoolean("weeklyScan", call.arguments == true).apply()
                     applyWeeklyScan()
@@ -122,6 +152,41 @@ class MainActivity : FlutterActivity() {
         )
     }
 
+    private fun keyguard() = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
+
+    /** Asks for the phone's own PIN, pattern, password or fingerprint. */
+    @Suppress("DEPRECATION")
+    private fun unlock(result: MethodChannel.Result) {
+        val intent = keyguard().createConfirmDeviceCredentialIntent("My Finance", "Unlock to continue")
+        if (intent == null) {
+            // The phone has no screen lock, so there is nothing to ask for.
+            result.success(true)
+            return
+        }
+        if (unlocking != null) {
+            result.success(false)
+            return
+        }
+        unlocking = result
+        startActivityForResult(intent, unlockCode)
+    }
+
+    /** With the lock on, the recent apps list shows no picture of the records. */
+    private fun hideInRecents() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            setRecentsScreenshotEnabled(!settings().getBoolean("appLock", false))
+        }
+    }
+
+    /** Copies text that Android should not show in previews. */
+    private fun copyPrivately(text: String) {
+        val clip = ClipData.newPlainText("My Finance", text)
+        clip.description.extras = PersistableBundle().apply {
+            putBoolean("android.content.extra.IS_SENSITIVE", true)
+        }
+        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
+    }
+
     /** A private copy of the chosen statement, removed after it is read. */
     private fun picked() = File(cacheDir, "statement.pdf")
 
@@ -144,6 +209,11 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onActivityResult(code: Int, resultCode: Int, data: Intent?) {
+        if (code == unlockCode) {
+            unlocking?.success(resultCode == RESULT_OK)
+            unlocking = null
+            return
+        }
         if (code != pickCode) {
             super.onActivityResult(code, resultCode, data)
             return
@@ -158,7 +228,20 @@ class MainActivity : FlutterActivity() {
         try {
             val source = contentResolver.openInputStream(uri)
                 ?: throw IllegalStateException("The file could not be opened")
-            source.use { input -> picked().outputStream().use { input.copyTo(it) } }
+            // A statement is small. A huge file would exhaust the phone's memory.
+            source.use { input ->
+                picked().outputStream().use { output ->
+                    val buffer = ByteArray(65536)
+                    var total = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        check(total <= 15L * 1024 * 1024) { "The file is larger than 15 MB" }
+                        output.write(buffer, 0, count)
+                    }
+                }
+            }
             result.success(true)
         } catch (e: Exception) {
             result.error("failed", e.message, null)

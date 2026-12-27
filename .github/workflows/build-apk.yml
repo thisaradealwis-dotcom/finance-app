@@ -15,16 +15,18 @@ jobs:
     permissions:
       contents: write
     runs-on: ubuntu-latest
+    # Lets the signing secrets be limited to main in the repository settings.
+    environment: ${{ github.ref == 'refs/heads/main' && 'release' || '' }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: '21'
 
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           flutter-version: '3.50.4'
           cache: true
@@ -37,14 +39,29 @@ jobs:
           M=android/app/src/main/AndroidManifest.xml
           grep -q android.permission.READ_SMS "$M" || sed -i 's|<application|<uses-permission android:name="android.permission.READ_SMS" />\n    <application|' "$M"
           grep -q android.permission.READ_SMS "$M"
+          # Records are not encrypted, so Android must not copy them to a cloud backup.
+          grep -q 'android:allowBackup' "$M" || sed -i 's|<application|<application android:allowBackup="false"|' "$M"
+          grep -q 'android:allowBackup="false"' "$M"
 
       - name: Add the PDF reader and the scheduler
         run: |
           G=android/app/build.gradle.kts
           test -f "$G"
           printf '\n%s\n' 'dependencies {' '    implementation("com.tom-roush:pdfbox-android:2.0.27.0")' '    implementation("androidx.work:work-runtime-ktx:2.10.0")' '}' >> "$G"
+          # The PDF reader brings an old Bouncy Castle with known faults.
+          printf '%s\n' 'configurations.all {' '    resolutionStrategy {' '        force("org.bouncycastle:bcprov-jdk15to18:1.87")' '        force("org.bouncycastle:bcpkix-jdk15to18:1.87")' '        force("org.bouncycastle:bcutil-jdk15to18:1.87")' '    }' '}' >> "$G"
 
       - run: flutter pub get
+
+      - name: List outdated packages
+        run: dart pub outdated
+        continue-on-error: true
+
+      - name: Keep the exact package versions used
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pubspec-lock
+          path: pubspec.lock
 
       - run: flutter analyze --no-fatal-infos
 
@@ -92,7 +109,7 @@ jobs:
 
       # A build that crashes on a phone must never be published.
       - name: Start the app on an emulator
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 34
           arch: x86_64

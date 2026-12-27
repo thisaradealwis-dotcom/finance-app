@@ -29,6 +29,7 @@ class Backup {
   static Backup decode(String text) {
     const bad = FormatException('This is not a complete or valid backup.');
     try {
+      if (text.length > 20 * 1000 * 1000) throw bad;
       final data = jsonDecode(text.trim()) as Map<String, dynamic>;
       if (data['app'] != 'finance_app' ||
           data['format'] != 1 ||

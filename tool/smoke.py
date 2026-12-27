@@ -42,11 +42,14 @@ def find(label):
 
 
 def see(label, step):
-    for _ in range(8):
+    for attempt in range(8):
         at = find(label)
         if at:
             print('ok:', step)
             return at
+        if attempt >= 2:
+            # It may be further down the list.
+            adb('shell', 'input', 'swipe', '500', '1600', '500', '900', '300')
         time.sleep(2)
     print(screen()[:4000])
     fail(f'{step}: "{label}" is not on the screen')
@@ -64,6 +67,56 @@ def start(step):
     adb('shell', 'am', 'start', '-W', '-n', PKG + '/.MainActivity')
     alive(step, 10)
     see('MONTH OVERVIEW', step)
+
+
+def type_in(text):
+    time.sleep(2)
+    adb('shell', 'input', 'text', text)
+    adb('shell', 'input', 'keyevent', '66')
+    alive('typing', 4)
+
+
+def import_statement():
+    """Opens a locked, made-up statement and saves it."""
+    adb('push', 'tool/made-up-statement.pdf', '/sdcard/Download/made-up-statement.pdf')
+    tap('Bank statements', 'statements')
+    tap('Choose statement PDF', 'choosing a file')
+    if not find('made-up-statement'):
+        tap('Show roots', 'file places')
+        tap('Downloads', 'Downloads folder')
+    tap('made-up-statement', 'picking the statement')
+    see('Statement password', 'password question')
+    type_in('test123')
+    see('Check before saving', 'preview before saving')
+    tap('Save', 'saving the statement')
+    see('Sampath card: totals checked', 'statement saved')
+    adb('shell', 'input', 'keyevent', '4')
+
+
+def app_lock():
+    """Turns the lock on, restarts, and unlocks with the phone's PIN."""
+    adb('shell', 'locksettings', 'set-pin', '1234')
+    start_app()
+    see('MONTH OVERVIEW', 'start with a PIN set')
+    tap('More', 'More tab')
+    tap('Settings', 'settings')
+    tap('App lock', 'asking to turn the lock on')
+    type_in('1234')
+    see('App lock', 'lock turned on')
+    start_app()
+    time.sleep(4)
+    if 'MONTH OVERVIEW' in screen():
+        fail('records visible while locked')
+    type_in('1234')
+    see('MONTH OVERVIEW', 'unlocked')
+    adb('shell', 'locksettings', 'clear', '--old', '1234')
+
+
+def start_app():
+    adb('shell', 'am', 'force-stop', PKG)
+    adb('logcat', '-c')
+    adb('shell', 'am', 'start', '-W', '-n', PKG + '/.MainActivity')
+    alive('start', 8)
 
 
 def main():
@@ -87,9 +140,7 @@ def main():
     tap('Credit cards', 'accounts')
     see('No financial accounts', 'accounts screen')
     adb('shell', 'input', 'keyevent', '4')
-    tap('Bank statements', 'statements')
-    see('Choose statement PDF', 'statement screen')
-    adb('shell', 'input', 'keyevent', '4')
+    import_statement()
     tap('Messages', 'Messages tab')
     tap('Open SMS import', 'SMS import')
     tap('Read SMS', 'reading SMS')
@@ -97,6 +148,7 @@ def main():
     tap('Test background scan now', 'running the background scan')
     alive('after the background scan', 15)
     start('restart with the weekly scan on')
+    app_lock()
     print('SMOKE TEST PASSED')
 
 
