@@ -24,10 +24,10 @@ The current product is a local-first Flutter/Android application. No HTTP API se
 
 1. API keys: no API integration or embedded service API key was identified in the reviewed application source. Gitleaks passed on the earlier security commit; the latest security workflow after encryption changes is pending.
 2. Admin routes: none found in the current mobile-only application.
-3. Authentication: local recovery-passphrase unlock is implemented in source; no server identity authentication, biometrics or session timeout.
+3. Authentication: local recovery-passphrase unlock is implemented in source, with a local failed-attempt throttle after five failures; no server identity authentication, biometrics or session timeout.
 4. User data isolation: no multi-user identity or tenant model exists yet.
 5. Database protection: SQLCipher production open path and plaintext migration are implemented in source; CI and device verification are pending. Bill-photo encryption is wired but also unverified.
-6. Rate limiting: no server API exists to rate-limit. Local UI throttling is not a substitute.
+6. Rate limiting: local passphrase unlock throttling is implemented in source. No server API exists to rate-limit; backend request throttling remains not applicable until a backend exists.
 7. Input validation: partial; strengthen native boundaries and every persistence entry point.
 8. Git history: an earlier full-history Gitleaks run passed; latest branch scan is pending.
 9. Dependency updates: Dependabot configuration added; lockfile and update review remain outstanding.
@@ -70,3 +70,6 @@ These changes are **not yet security-verified**. CI must compile Dart and Kotlin
 ## Current branch implementation note — 2026-12-27
 
 The app now has a passphrase-gated local startup and SQLCipher/attachment encryption wired in source. This is not a closed finding until current CI and target-device tests pass. The copied recovery envelope is not a backup: without an encrypted database backup, it cannot restore lost records by itself. Manual clipboard exports remain plaintext. No server routes, API rate limits, tenant ownership model or backend authentication exist because this repository currently builds a local Android application.
+
+
+Local authentication throttling is a device-level control, not a substitute for server-side rate limiting. It is stored in Android secure storage and has unit tests for the lockout interval. CI and on-device verification remain pending.
