@@ -31,11 +31,11 @@ Logical package fields:
 - ciphertext and 128-bit authentication tag
 
 The encrypted payload contains:
-1. A consistent SQLCipher database snapshot, not a partial table-by-table JSON export.
-2. Every referenced encrypted bill-photo attachment, keyed by its safe attachment ID.
-3. A manifest listing each attachment ID, byte length and SHA-256 digest.
+1. A consistent logical snapshot of every application table, captured inside one SQLite read transaction. This is intentionally portable across installations and does not copy SQLCipher's live main/WAL files.
+2. Every referenced bill-photo attachment, decrypted only in memory while constructing the payload; the outer AES-GCM package protects it in transit and at rest, and restore re-encrypts each attachment with the current installation's DEK.
+3. A manifest listing each attachment ID and SHA-256 digest.
 4. Database schema/user_version and app format version.
-5. A record/table inventory for restore verification.
+5. A complete table inventory for restore verification.
 
 Security requirements:
 - Derive a backup-only key from a user-entered backup passphrase using Argon2id with versioned, bounded parameters. Never reuse or export the live DEK as the backup key.
@@ -50,22 +50,21 @@ Security requirements:
 
 - Snapshot must include committed data from every application table, including SMS sender policies, template decisions, pending review items, promotional offers, financial accounts, account payments, recurring bills and monthly budgets.
 - Include bill-photo attachment bytes and validate that every referenced attachment exists before export.
-- Use a database-native consistent backup/snapshot mechanism supported by the installed SQLCipher/sqflite stack. Do not copy the live main database file while WAL writes may be pending.
-- Verify snapshot integrity before encrypting and verify its SQLCipher readability after restore.
+- Capture every application table inside a single SQLite read transaction. Do not copy the live main database file while WAL writes may be pending.
+- Restore only when the backup schema version and complete table inventory match the current app. Validate every table name, column name, row shape, attachment ID and attachment hash before changing live data.
+- Re-encrypt restored attachment bytes with the active local DEK. Use a staged attachment directory and rollback directory around the single database replacement transaction.
 - Do not delete, rename or overwrite the live database during export.
 
 ## Restore contract
 
 1. Select a candidate file and inspect only its bounded public header.
-2. Validate magic, version, lengths and KDF cost limits before allocating large buffers or deriving a key.
+2. Validate magic, version, lengths and fixed KDF parameters before deriving a key.
 3. Ask for the backup passphrase; decrypt and authenticate the complete package.
-4. Extract only into a private temporary directory.
-5. Verify manifest hashes, attachment IDs, database integrity, schema compatibility and required tables.
-6. Open the restored database using the restored key in an isolated validation step.
-7. Show the user a summary: backup date, record counts, attachment count, and whether it will replace or merge.
-8. V1 restore should default to a full replacement only after explicit confirmation and a verified rollback snapshot of the current local database. Never silently merge conflicting financial histories.
-9. Activate the restored database atomically. If any step fails, retain the current database and remove temporary files.
-10. Re-schedule due reminders and background work only after successful activation.
+4. Validate manifest hashes, attachment IDs, schema version, complete table inventory and every row's column names.
+5. Show the user a summary: backup date, database row count and attachment count.
+6. Require explicit confirmation before replacing all current app tables.
+7. Stage and re-encrypt attachments in a private sibling directory, then swap the attachment directory and replace all table rows in one database transaction. Roll back the attachment directory if the database transaction fails.
+8. Re-schedule due reminders only after successful activation.
 
 ## UX requirements
 
@@ -110,3 +109,8 @@ Target-device tests on Samsung A50 / Android 11:
 ## Release gate
 
 Do not call backup complete until unit tests, CI, and target-device restore tests pass. Do not enable Google Drive backup or multi-device sync until this local package format is stable and has a documented migration policy.
+
+
+## Implementation note
+
+The first implementation uses a versioned logical database snapshot rather than embedding a SQLCipher database file. This avoids copying live database/WAL files, allows the package to be restored after a fresh installation with a new local DEK, and lets bill photos be re-encrypted under the new DEK. Restore currently requires the exact schema version and table inventory; cross-version migration of backup packages is intentionally not enabled in V1.
