@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -28,6 +29,7 @@ class _EntryFormState extends State<EntryForm> {
   String? _newPhoto;
   bool _saving = false;
   bool _deleting = false;
+  Future<Uint8List>? _savedPhotoFuture;
 
   @override
   void initState() {
@@ -38,6 +40,8 @@ class _EntryFormState extends State<EntryForm> {
     _date = e == null ? DateTime.now() : DateTime.parse(e.date);
     _amount = TextEditingController(text: e == null ? '' : formatCents(e.amountCents));
     _note = TextEditingController(text: e?.note ?? '');
+    final savedBill = e?.billFile ?? '';
+    if (savedBill.isNotEmpty) _savedPhotoFuture = widget.store.readBill(savedBill);
     _tax = TextEditingController(
       text: e == null || e.taxCents == 0 ? '' : formatCents(e.taxCents),
     );
@@ -162,8 +166,6 @@ class _EntryFormState extends State<EntryForm> {
   Widget build(BuildContext context) {
     final categories = _isIncome ? incomeCategories : expenseCategories;
     final savedBill = widget.entry?.billFile ?? '';
-    final photo = _newPhoto ??
-        (savedBill.isEmpty ? null : widget.store.billFile(savedBill).path);
 
     return Scaffold(
       appBar: AppBar(
@@ -267,14 +269,28 @@ class _EntryFormState extends State<EntryForm> {
                   ),
                 ],
               ),
-              if (photo != null)
+              if (_newPhoto != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: Image.file(
-                    File(photo),
+                    File(_newPhoto!),
                     height: 240,
                     fit: BoxFit.contain,
-                    errorBuilder: (_, __, ___) => const Text('Bill photo is unavailable on this device.'),
+                    errorBuilder: (_, __, ___) => const Text('Selected bill photo is unavailable.'),
+                  ),
+                )
+              else if (savedBill.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: FutureBuilder<Uint8List>(
+                    future: _savedPhotoFuture ??= widget.store.readBill(savedBill),
+                    builder: (context, snapshot) {
+                      if (snapshot.hasError) return const Text('Encrypted bill photo could not be opened.');
+                      if (!snapshot.hasData) return const Padding(
+                        padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()),
+                      );
+                      return Image.memory(snapshot.data!, height: 240, fit: BoxFit.contain);
+                    },
                   ),
                 ),
               const SizedBox(height: 16),
