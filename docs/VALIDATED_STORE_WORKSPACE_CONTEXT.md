@@ -13,7 +13,7 @@
 - Store account operations consult live membership and account-visibility policy. Account lists omit hidden accounts; payment history requires view access; account edits and payments require edit access; account creation requires owner/admin privileges. Authorization is checked in the same SQLite transaction as account mutations.
 - Complete financial backups and full recovery restore are restricted to the active workspace owner, with authorization rechecked inside the database transaction.
 - Automated tests cover Store-level foreign-workspace ledger filtering, account visibility, owner-only backup access, stable record identity, Lamport updates, tombstones, malformed workspace/device IDs, attachment workspace binding, legacy attachment decryption, and recovery export/restore rejection of foreign-workspace records.
-- A separate device-identity foundation now generates X25519 key-agreement and Ed25519 signing identities, validates persisted key pairs, derives context-bound HKDF-SHA-256 wrapping keys, and signs/verifies device messages. Private seeds are stored through the secure-storage abstraction; hardware-backed protection is not yet verified.
+- A separate device-identity foundation now generates X25519 key-agreement and Ed25519 signing identities, validates persisted key pairs, derives context-bound HKDF-SHA-256 wrapping keys, and signs/verifies device messages. Secure startup binds public keys to the active `workspace_devices` row and refuses key substitution. Private seeds are stored through the secure-storage abstraction; hardware-backed protection is not yet verified.
 
 ## Security boundary and limitations
 
@@ -23,7 +23,7 @@ This is a **personal-workspace containment and Store-scoping stage**, not a comp
 - The local database still uses the installation's SQLCipher data key. Separate 256-bit keys per personal/family workspace, actual workspace-key wrapping/use, invitation protocol, member revocation/key rotation and device-to-device sync are not implemented. X25519/Ed25519 identity primitives exist but are not yet bound to the persisted workspace-device registry.
 - Google Drive OAuth, shared-folder permissions, encrypted delta sync, conflict review and automatic cloud backup are not implemented.
 - Account-level policy is wired into Store account operations. Recovery export/restore has explicit foreign-workspace rejection tests, but physical-device tests and further coverage of reports, native workers, exports and attachment lifecycle remain required before family workspaces can be enabled.
-- Device private seeds currently use the platform secure-storage adapter with protection status `platform_secure_storage_unverified`. Hardware-backed storage and key invalidation behavior have not been proven on physical devices.
+- Device private seeds currently use the platform secure-storage adapter with protection status `platform_secure_storage_unverified`. Hardware-backed storage and key invalidation behavior have not been proven on physical devices. The public-key registration is local only; it is not authenticated to another user/device.
 - CI tests are not a substitute for testing SQLCipher contention, SMS permissions, WorkManager delays, Samsung battery restrictions, attachment migration and restore on physical Android devices.
 
 Do not enable family sharing or upload family financial data at this stage.
@@ -32,7 +32,7 @@ Do not enable family sharing or upload family financial data at this stage.
 
 1. Complete coverage of reports, exports, attachments and native worker paths; run physical-device tests for SQLCipher worker access, background scheduling, attachment migration and recovery restore.
 2. Verify secure-storage and Android Keystore behavior on physical devices, including backup/restore and key invalidation; document hardware-backed guarantees or use a clearly identified software-protected fallback.
-3. Bind the X25519/Ed25519 public identity to the existing workspace-device record through a one-time integrity-checked migration.
+3. Add signed enrollment and out-of-band public-key fingerprint verification; current local key registration is not remote authentication.
 4. Design and test a versioned, replay-resistant invitation and workspace-key wrapping protocol with QR fingerprint verification and explicit acceptance.
 5. Implement member revocation and key rotation, then test Google Drive Picker and `drive.file` permissions with two separate Google accounts before encrypted append-only delta sync.
 6. Enable family workspaces only after all isolation, key-revocation and cross-device acceptance tests pass.
