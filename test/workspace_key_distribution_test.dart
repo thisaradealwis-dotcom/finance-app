@@ -31,7 +31,7 @@ void main() {
   });
 
   Future<(DeviceEnrollmentOffer, DeviceEnrollmentAcceptance)> enrollment() async {
-    final now = DateTime.utc(2026, 12, 27, 18);
+    final now = DateTime.now().toUtc();
     final offer = await DeviceEnrollmentProtocol.createOffer(
       vault: ownerVault, inviter: owner, workspaceId: workspaceId,
       invitationId: invitationId, now: now,
@@ -109,6 +109,7 @@ void main() {
       senderEncryptionPublicKey: envelope.senderEncryptionPublicKey,
       senderSigningPublicKey: envelope.senderSigningPublicKey,
       recipientEncryptionPublicKey: envelope.recipientEncryptionPublicKey,
+      recipientSigningPublicKey: envelope.recipientSigningPublicKey,
       workspaceKeyVersion: envelope.workspaceKeyVersion, nonce: envelope.nonce,
       ciphertext: 'AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=',
       mac: envelope.mac, signature: envelope.signature,
