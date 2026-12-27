@@ -47,4 +47,16 @@ void main() {
       throwsA(isA<StateError>()),
     );
   });
+  test('rejects malformed workspace IDs before they can become storage paths', () async {
+    await db.update(
+      'workspaces',
+      {'workspace_id': '../outside'},
+      where: "workspace_type = 'personal'",
+    );
+    await expectLater(
+      WorkspaceContext.loadPersonal(db),
+      throwsA(isA<StateError>()),
+    );
+  });
+
 }
