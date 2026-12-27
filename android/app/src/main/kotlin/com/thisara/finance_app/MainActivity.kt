@@ -5,6 +5,8 @@ import android.os.Build
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import java.io.ByteArrayOutputStream
 import android.provider.CalendarContract
 import android.provider.Telephony
 import androidx.work.Constraints
@@ -23,6 +25,10 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private val requestCode = 4101
     private val reminderRequestCode = 4102
+    private val backupExportRequestCode = 4201
+    private val backupImportRequestCode = 4202
+    private var backupPendingResult: MethodChannel.Result? = null
+    private var pendingBackupBytes: ByteArray? = null
     private var reminderPermissionResult: MethodChannel.Result? = null
     private var waiting: MethodChannel.Result? = null
     private var sinceMillis = 0L
@@ -36,6 +42,53 @@ class MainActivity : FlutterActivity() {
         WorkManager.getInstance(applicationContext).enqueueUniquePeriodicWork(
             "finance-weekly-sms-scan", ExistingPeriodicWorkPolicy.KEEP, weeklyWork,
         )
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/backup")
+            .setMethodCallHandler { call, result ->
+                if (backupPendingResult != null) {
+                    result.error("busy", "A backup file operation is already active", null)
+                    return@setMethodCallHandler
+                }
+                when (call.method) {
+                    "saveBackup" -> {
+                        val bytes = call.argument<ByteArray>("bytes")
+                        val fileName = call.argument<String>("fileName")
+                        if (bytes == null || bytes.isEmpty() ||
+                            bytes.size > 512 * 1024 * 1024 + 128 ||
+                            fileName.isNullOrBlank()
+                        ) {
+                            result.error("invalid", "Invalid encrypted backup data", null)
+                        } else {
+                            pendingBackupBytes = bytes
+                            backupPendingResult = result
+                            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+                                .addCategory(Intent.CATEGORY_OPENABLE)
+                                .setType("application/octet-stream")
+                                .putExtra(Intent.EXTRA_TITLE, fileName)
+                            try {
+                                startActivityForResult(intent, backupExportRequestCode)
+                            } catch (e: ActivityNotFoundException) {
+                                pendingBackupBytes = null
+                                backupPendingResult = null
+                                result.error("no_file_picker", "No file picker is available", null)
+                            }
+                        }
+                    }
+                    "openBackup" -> {
+                        backupPendingResult = result
+                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+                            .addCategory(Intent.CATEGORY_OPENABLE)
+                            .setType("application/octet-stream")
+                            .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/octet-stream", "*/*"))
+                        try {
+                            startActivityForResult(intent, backupImportRequestCode)
+                        } catch (e: ActivityNotFoundException) {
+                            backupPendingResult = null
+                            result.error("no_file_picker", "No file picker is available", null)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         // Opens the calendar's own "new event" screen, so no permission is needed.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/calendar")
             .setMethodCallHandler { call, result ->
@@ -152,6 +205,62 @@ class MainActivity : FlutterActivity() {
                     }
                 }
             }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == backupExportRequestCode) {
+            val result = backupPendingResult ?: return
+            backupPendingResult = null
+            val bytes = pendingBackupBytes
+            pendingBackupBytes = null
+            val uri: Uri? = data?.data
+            if (resultCode != RESULT_OK || uri == null) {
+                result.success(null)
+                return
+            }
+            try {
+                if (bytes == null) throw IllegalStateException("Encrypted backup bytes are unavailable")
+                val output = contentResolver.openOutputStream(uri, "wt")
+                    ?: throw IllegalStateException("Could not open the selected backup destination")
+                output.use { it.write(bytes) }
+                result.success(mapOf("uri" to uri.toString()))
+            } catch (e: Exception) {
+                result.error("backup_write_failed", "Could not save the encrypted backup file", null)
+            }
+            return
+        }
+        if (requestCode == backupImportRequestCode) {
+            val result = backupPendingResult ?: return
+            backupPendingResult = null
+            val uri: Uri? = data?.data
+            if (resultCode != RESULT_OK || uri == null) {
+                result.success(null)
+                return
+            }
+            try {
+                val input = contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("Could not open the selected backup file")
+                val output = ByteArrayOutputStream()
+                input.use { stream ->
+                    val buffer = ByteArray(64 * 1024)
+                    var total = 0
+                    while (true) {
+                        val count = stream.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > 512 * 1024 * 1024 + 128) {
+                            throw IllegalArgumentException("Backup file exceeds the supported size limit")
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                }
+                result.success(output.toByteArray())
+            } catch (e: Exception) {
+                result.error("backup_read_failed", "Could not read the selected backup file", null)
+            }
+            return
+        }
     }
 
     override fun onRequestPermissionsResult(
