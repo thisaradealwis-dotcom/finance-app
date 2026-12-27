@@ -136,6 +136,12 @@ class WorkspaceSchema {
         'Workspace isolation check failed: expected exactly one active personal workspace.',
       );
     }
+    final nonPersonal = await db.rawQuery(
+      "SELECT COUNT(*) AS count FROM workspaces WHERE workspace_type != 'personal' OR status != 'active'",
+    );
+    if ((nonPersonal.single['count'] as int) != 0) {
+      throw StateError('Workspace isolation check failed: non-personal workspaces are present.');
+    }
     for (final table in scopedTables) {
       final exists = await db.rawQuery(
         "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
@@ -173,6 +179,30 @@ class WorkspaceSchema {
   }
 
   static Future<void> _createMembershipTables(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TRIGGER IF NOT EXISTS trg_workspaces_personal_only_insert
+      BEFORE INSERT ON workspaces
+      WHEN NEW.workspace_type != 'personal' OR NEW.status != 'active'
+      BEGIN
+        SELECT RAISE(ABORT, 'workspace isolation: family workspace activation is disabled');
+      END
+    ''');
+    await db.execute('''
+      CREATE TRIGGER IF NOT EXISTS trg_workspaces_personal_only_update
+      BEFORE UPDATE OF workspace_type, status ON workspaces
+      WHEN NEW.workspace_type != 'personal' OR NEW.status != 'active'
+      BEGIN
+        SELECT RAISE(ABORT, 'workspace isolation: family workspace activation is disabled');
+      END
+    ''');
+    await db.execute('''
+      CREATE TRIGGER IF NOT EXISTS trg_workspaces_personal_no_delete
+      BEFORE DELETE ON workspaces
+      WHEN OLD.workspace_type = 'personal'
+      BEGIN
+        SELECT RAISE(ABORT, 'workspace isolation: personal workspace cannot be deleted');
+      END
+    ''');
     await db.execute('''
       CREATE TABLE IF NOT EXISTS workspace_members (
         membership_id TEXT PRIMARY KEY,workspace_id TEXT NOT NULL,member_id TEXT NOT NULL,

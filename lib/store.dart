@@ -1568,11 +1568,48 @@ class Store {
       }
 
       try {
+        // Workspace identity and membership are local security state. A
+        // recovery restore must never replace them or temporarily remove the
+        // active personal workspace required by the database isolation triggers.
+        const localWorkspaceTables = <String>{
+          'workspaces',
+          'workspace_members',
+          'workspace_devices',
+          'workspace_account_visibility',
+          'workspace_migration_state',
+        };
+        final activePersonal = await _db.query(
+          'workspaces',
+          columns: ['workspace_id'],
+          where: "workspace_type='personal' AND status='active'",
+        );
+        if (activePersonal.length != 1) {
+          throw StateError('Cannot restore without exactly one active personal workspace.');
+        }
+        final personalWorkspaceId = activePersonal.single['workspace_id'] as String;
+        for (final table in WorkspaceSchema.scopedTables) {
+          final rows = tables[table];
+          if (rows == null) continue;
+          for (final row in rows) {
+            if (row['workspace_id'] != personalWorkspaceId) {
+              throw const FormatException(
+                'Backup contains records outside this device personal workspace.',
+              );
+            }
+          }
+        }
+
         await _db.transaction((txn) async {
-          for (final table in currentTables) {
+          // Delete only application data. Keep local workspace identity and
+          // authorization metadata intact throughout the replacement.
+          for (final table in currentTables.reversed) {
+            if (localWorkspaceTables.contains(table)) continue;
             await txn.delete(table);
           }
+          // The workspace registry remains present, so personal-only triggers
+          // can validate every inserted record during restore.
           for (final table in currentTables) {
+            if (localWorkspaceTables.contains(table)) continue;
             for (final row in tables[table]!) {
               await txn.insert(table, row);
             }

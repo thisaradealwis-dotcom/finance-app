@@ -17,13 +17,24 @@ verifies that exactly one active personal workspace exists and that every
 scoped-table row belongs to it. This prevents the current legacy Store from
 accidentally reading family rows in the same database.
 
-This is a containment barrier, not completed multi-workspace isolation. The
-legacy Store still has unscoped queries, joins, aggregates, attachment paths,
-workers, exports and backup/restore flows. Family workspace records therefore
-cannot be enabled in this database yet. The next implementation must introduce
-a validated workspace context at every repository boundary and scope all
-queries, writes, joins, reports, workers, attachments and backup operations
-before replacing the personal-only triggers with multi-workspace access.
+This is a containment barrier, not completed multi-workspace isolation.
+Database triggers reject family workspace creation/activation, reject scoped
+records outside the single active personal workspace, and prevent deletion of
+the personal workspace. Startup verifies the invariant.
+
+Recovery restore now preserves local workspace identity and membership rather
+than deleting/recreating the workspace registry. It validates that every
+scoped record in the recovery payload belongs to the current personal
+workspace before replacing application data. This avoids a temporary
+unprotected interval during restore.
+
+The legacy Store still has unscoped queries, joins, aggregates, attachment
+paths, workers and exports. They are currently contained by the single-
+workspace database invariant; they are not yet safe for multi-workspace use.
+Before enabling family workspaces, introduce validated workspace context at
+every repository boundary and scope all queries, writes, joins, reports,
+workers, attachments, exports and backup operations, then add cross-workspace
+integration tests.
 
 ## Design decisions
 - Existing primary keys are preserved; record_id is a separate UUID v4.

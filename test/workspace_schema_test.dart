@@ -49,47 +49,27 @@ void main() {
     expect(row['device_id'], isNotEmpty);
   });
 
-  test('rejects inserting a record into a family workspace', () async {
+  test('family workspace creation is blocked until isolation is complete', () async {
     await WorkspaceSchema.ensure(db);
     final now = DateTime.now().toUtc().millisecondsSinceEpoch;
-    await db.insert('workspaces', {
-      'workspace_id': 'family-test',
-      'workspace_type': 'family',
-      'name': 'Synthetic family',
-      'created_at': now,
-      'updated_at': now,
-      'key_version': 1,
-      'status': 'active',
-    });
     await expectLater(
-      db.insert('entries', {
-        'id': 'family-entry',
-        'is_income': 0,
-        'amount_cents': 5000,
-        'category': 'Test',
-        'date': '2026-12-27',
-        'note': 'Synthetic cross-workspace attempt',
-        'updated_at': now,
-        'deleted': 0,
+      db.insert('workspaces', {
         'workspace_id': 'family-test',
+        'workspace_type': 'family',
+        'name': 'Synthetic family',
+        'created_at': now,
+        'updated_at': now,
+        'key_version': 1,
+        'status': 'active',
       }),
       throwsA(anything),
     );
-    expect(await db.query('entries', where: 'id=?', whereArgs: ['family-entry']), isEmpty);
+    expect(await db.query('workspaces', where: 'workspace_id=?', whereArgs: ['family-test']), isEmpty);
+    expect(await db.query('entries', where: 'id=?', whereArgs: ['legacy-entry']), hasLength(1));
   });
 
-  test('rejects moving a personal record into another workspace', () async {
+  test('rejects moving a personal record outside the personal workspace', () async {
     await WorkspaceSchema.ensure(db);
-    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
-    await db.insert('workspaces', {
-      'workspace_id': 'family-test',
-      'workspace_type': 'family',
-      'name': 'Synthetic family',
-      'created_at': now,
-      'updated_at': now,
-      'key_version': 1,
-      'status': 'active',
-    });
     await expectLater(
       db.update('entries', {'workspace_id': 'family-test'},
         where: 'id=?', whereArgs: ['legacy-entry']),
