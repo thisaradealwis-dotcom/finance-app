@@ -270,24 +270,24 @@ class _HomeScreenState extends State<HomeScreen> {
         label: const Text('Add record'),
       ),
       body: SafeArea(
-        child: Column(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onHorizontalDragStart: (_) => _monthDragDelta = 0,
+          onHorizontalDragUpdate: (details) {
+            _monthDragDelta += details.delta.dx;
+          },
+          onHorizontalDragEnd: (details) {
+            final distance = _monthDragDelta;
+            _monthDragDelta = 0;
+            final velocity = details.primaryVelocity ?? 0;
+            if (distance.abs() >= 45 || velocity.abs() >= 350) {
+              final direction = distance.abs() >= 45 ? distance : velocity;
+              _moveMonth(direction < 0 ? 1 : -1);
+            }
+          },
+          child: Column(
           children: [
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onHorizontalDragStart: (_) => _monthDragDelta = 0,
-              onHorizontalDragUpdate: (details) {
-                _monthDragDelta += details.delta.dx;
-              },
-              onHorizontalDragEnd: (details) {
-                final distance = _monthDragDelta;
-                _monthDragDelta = 0;
-                final velocity = details.primaryVelocity ?? 0;
-                if (distance.abs() >= 45 || velocity.abs() >= 350) {
-                  final direction = distance.abs() >= 45 ? distance : velocity;
-                  _moveMonth(direction < 0 ? 1 : -1);
-                }
-              },
-              child: Padding(
+            Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
               child: Column(
                 children: [
@@ -343,7 +343,6 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                 ],
-              ),
               ),
             ),
             Expanded(
@@ -416,6 +415,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
             ),
           ],
+          ),
         ),
       ),
     );
