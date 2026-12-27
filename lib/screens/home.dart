@@ -22,6 +22,7 @@ class _HomeScreenState extends State<HomeScreen> {
   static const _navy = Color(0xFF172B4D);
   static const _teal = Color(0xFF087F8C);
   static const _muted = Color(0xFF758398);
+  static const _reminders = MethodChannel('finance/reminders');
 
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
   List<Entry> _entries = [];
@@ -52,6 +53,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final entries = results[0] as List<Entry>;
       final dues = results[1] as List<Due>;
       final accounts = results[2] as List<Map<String, Object?>>;
+      await _scheduleDueReminders(dues);
       if (mounted && key == _monthKey) {
         setState(() {
           _entries = entries;
@@ -70,6 +72,45 @@ class _HomeScreenState extends State<HomeScreen> {
   void _moveMonth(int step) {
     setState(() { _month = DateTime(_month.year, _month.month + step); _entries = []; });
     _load();
+  }
+
+  Future<void> _scheduleDueReminders(List<Due> dues) async {
+    final now = DateTime.now();
+    for (final due in dues) {
+      final reminderAt = DateTime(
+        due.date.year, due.date.month, due.date.day - 1, 9,
+      );
+      if (!reminderAt.isAfter(now)) continue;
+      try {
+        await _reminders.invokeMethod<void>('schedule', {
+          'id': due.id,
+          'title': 'Payment due tomorrow',
+          'body': '${due.title} • LKR ${formatCents(due.amountCents)}',
+          'millis': reminderAt.millisecondsSinceEpoch,
+        });
+      } on PlatformException {
+        // In-app due visibility remains available if background scheduling fails.
+      } on MissingPluginException {
+        return;
+      }
+    }
+  }
+
+  Future<void> _enableReminders() async {
+    try {
+      final granted = await _reminders.invokeMethod<bool>('requestPermission') ?? false;
+      if (!mounted) return;
+      if (granted) {
+        await _scheduleDueReminders(_upcomingDues);
+        _say('Phone reminders enabled for upcoming unpaid bills.');
+      } else {
+        _say('Notification permission was not granted. You can still use calendar reminders.');
+      }
+    } on PlatformException catch (error) {
+      if (mounted) _say('Could not enable reminders: ${error.message}');
+    } on MissingPluginException {
+      if (mounted) _say('Phone reminders are unavailable in this build.');
+    }
   }
 
   Future<void> _openForm([Entry? entry]) async {
@@ -325,6 +366,11 @@ class _HomeScreenState extends State<HomeScreen> {
           style: TextStyle(color: _muted, fontSize: 11,
             fontWeight: FontWeight.w800, letterSpacing: 1.1))),
         TextButton(onPressed: _openDues, child: const Text('View all')),
+        IconButton(
+          tooltip: 'Enable phone reminders',
+          onPressed: _enableReminders,
+          icon: const Icon(Icons.notifications_active_outlined, color: _teal),
+        ),
       ]),
       Row(children: [
         _summaryTile('Overdue', overdue.length,
