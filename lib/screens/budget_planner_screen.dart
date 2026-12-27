@@ -65,10 +65,6 @@ class _BudgetPlannerScreenState extends State<BudgetPlannerScreen> {
   int get _actualExpenses => _entries.where((e) => !e.isIncome)
       .fold(0, (sum, e) => sum + e.amountCents);
   int get _plannedSurplus => _incomeTarget - _budgetTotal;
-  int get _commitments => _accounts.fold(0, (sum, row) =>
-      sum + ((row['monthly_payment_cents'] as int?) ?? 0)) +
-      _recurring.fold(0, (sum, row) => sum + (row['amount_cents'] as int));
-
   Map<String, int> get _actualByCategory {
     final values = <String, int>{};
     for (final entry in _entries.where((e) => !e.isIncome)) {
@@ -119,7 +115,6 @@ class _BudgetPlannerScreenState extends State<BudgetPlannerScreen> {
   }
 
   Future<void> _addBudget([String? existing]) async {
-    final categoryController = TextEditingController(text: existing ?? '');
     final amountController = TextEditingController(
       text: existing == null || _plan[existing] == null
           ? '' : (_plan[existing]! / 100).toStringAsFixed(2));
@@ -166,7 +161,6 @@ class _BudgetPlannerScreenState extends State<BudgetPlannerScreen> {
         ),
       ),
     );
-    categoryController.dispose();
     amountController.dispose();
     if (result == null) return;
     await widget.store.saveMonthlyBudget(
