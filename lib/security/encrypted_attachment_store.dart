@@ -17,6 +17,20 @@ class EncryptedAttachmentStore {
 
   final AesGcm _cipher = AesGcm.with256bits();
 
+  static Future<bool> isEncryptedFile(File file) async {
+    if (!await file.exists() || await file.length() < _minimumLength) return false;
+    final handle = await file.open();
+    try {
+      final bytes = await handle.read(_magic.length);
+      for (var i = 0; i < _magic.length; i++) {
+        if (bytes[i] != _magic[i]) return false;
+      }
+      return true;
+    } finally {
+      await handle.close();
+    }
+  }
+
   Future<void> write({
     required File destination,
     required List<int> clearBytes,
