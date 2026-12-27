@@ -16,6 +16,7 @@ import 'security/encrypted_attachment_store.dart';
 import 'workspace/workspace_schema.dart';
 import 'workspace/workspace_context.dart';
 import 'workspace/workspace_access.dart';
+import 'workspace/device_identity_vault.dart';
 
 /// Local-first SQLite store. Every write that affects multiple records is
 /// committed in a single SQLite transaction.
@@ -2029,6 +2030,54 @@ class Store {
   }) {
     final scoped = _scopePredicate(table, where, whereArgs);
     return executor.delete(table, where: scoped.where, whereArgs: scoped.whereArgs);
+  }
+
+
+  /// Binds the local cryptographic identity to the one active workspace-device
+  /// row. Existing non-empty public keys are immutable; mismatches fail closed.
+  Future<void> registerDeviceIdentity(DeviceIdentity identity) async {
+    if (identity.deviceId != workspace.deviceId ||
+        identity.keyVersion != DeviceIdentityVault.keyVersion ||
+        identity.encryptionPublicKey.isEmpty ||
+        identity.signingPublicKey.isEmpty) {
+      throw StateError('Device identity does not match the validated local device.');
+    }
+    await _db.transaction((txn) async {
+      final rows = await txn.query(
+        'workspace_devices',
+        columns: ['public_encryption_key', 'public_signing_key', 'key_protection'],
+        where: 'workspace_id = ? AND member_id = ? AND device_id = ? AND revoked_at IS NULL',
+        whereArgs: [workspace.workspaceId, workspace.memberId, workspace.deviceId],
+        limit: 2,
+      );
+      if (rows.length != 1) {
+        throw StateError('Exactly one active local device record is required.');
+      }
+      final current = rows.single;
+      final encryptionKey = current['public_encryption_key'] as String? ?? '';
+      final signingKey = current['public_signing_key'] as String? ?? '';
+      if ((encryptionKey.isNotEmpty && encryptionKey != identity.encryptionPublicKey) ||
+          (signingKey.isNotEmpty && signingKey != identity.signingPublicKey)) {
+        throw StateError(
+          'Registered device public keys do not match secure storage. '
+          'Do not reset or replace this device identity.',
+        );
+      }
+      final changed = await txn.update(
+        'workspace_devices',
+        {
+          'public_encryption_key': identity.encryptionPublicKey,
+          'public_signing_key': identity.signingPublicKey,
+          'key_protection': identity.keyProtection,
+          'last_seen_at': DateTime.now().toUtc().millisecondsSinceEpoch,
+        },
+        where: 'workspace_id = ? AND member_id = ? AND device_id = ? AND revoked_at IS NULL',
+        whereArgs: [workspace.workspaceId, workspace.memberId, workspace.deviceId],
+      );
+      if (changed != 1) {
+        throw StateError('Could not bind the cryptographic identity to this device.');
+      }
+    });
   }
 
   Future<void> close() => _db.close();
