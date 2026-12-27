@@ -36,6 +36,13 @@ void main() {
     );
   });
 
+  test('detects the versioned encrypted attachment header', () async {
+    final file = File('${directory.path}/receipt.bin');
+    expect(await EncryptedAttachmentStore.isEncryptedFile(file), isFalse);
+    await store.write(destination: file, clearBytes: clear, dataKey: key, attachmentId: 'entry-123');
+    expect(await EncryptedAttachmentStore.isEncryptedFile(file), isTrue);
+  });
+
   test('rejects a different attachment ID and wrong key', () async {
     final file = File('${directory.path}/receipt.bin');
     await store.write(
