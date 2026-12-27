@@ -1,6 +1,6 @@
 # Finance App: Security, Backup and Multi-device Architecture
 
-Status: approved architecture; implementation is phased. This document does not claim that encryption, Drive backup, sync or scheduled SMS import is already implemented.
+Status: approved architecture. Initial SQLCipher, passphrase unlock and encrypted attachment integration are now present on the feature branch, but CI and target-device verification are still pending. Drive backup and multi-device sync are not implemented.
 
 ## Approved decisions
 
@@ -54,25 +54,28 @@ Status: approved architecture; implementation is phased. This document does not 
 - Only promote a new parsing rule after user confirmation and regression tests.
 - Distinguish purchase, salary/credit, debit, transfer, card repayment, refund/reversal and bill payment. Transfers and card repayments must not be double-counted as income/expense.
 
-## Implementation status (2026-12-26)
+## Implementation status (2026-12-27)
 
-Implemented on the feature branch:
+Implemented in source on the feature branch, pending CI and device verification:
 - Versioned Argon2id/AES-256-GCM recovery envelope for a random 256-bit DEK.
-- Device key-vault abstraction and Android secure-storage adapter. The raw DEK is stored through the platform encrypted-storage plugin; the recovery envelope is stored separately.
-- Authenticated attachment encryption primitive with per-file nonce and attachment-ID associated data.
-- SQLCipher and secure-storage dependencies added.
-- Android minimum SDK configured to 23 for the secure-storage dependency.
-- Android Auto Backup disabled so app-private plaintext data is not copied through the device's unrelated automatic cloud-backup path.
-- Unit tests cover key recovery, wrong passphrase, missing device key, attachment round-trip, wrong key/attachment ID, tampering and overwrite refusal.
+- Device key vault backed by Android encrypted secure storage; startup requires the recovery passphrase and verifies the envelope before opening records.
+- SQLCipher is now the Store production open path. Existing plaintext SQLite is migrated through `sqlcipher_export` to a temporary encrypted database, integrity-checked, then atomically swapped with a rollback copy retained until successful reopen.
+- Native WorkManager opens the same SQLCipher database. Its DEK copy is wrapped by a non-exportable Android Keystore AES-GCM key; raw DEK bytes are not written directly to SharedPreferences.
+- Bill-photo writes and reads use AES-256-GCM with attachment-ID authenticated data. Startup migration encrypts legacy files and uses per-file rollback copies.
+- Recovery envelope can be copied during first-time setup. The envelope is not a database backup; encrypted database backup and restore are still absent.
+- Android Auto Backup is disabled by the build workflow.
+- Unit tests cover the key envelope, vault and attachment cryptography; the Store attachment integration test is newly added and awaits CI.
 
-Not yet implemented:
-- SQLCipher is not yet the active database engine. The existing Store still opens the standard SQLite database.
-- Existing database migration to encrypted storage is not yet implemented.
-- The attachment encryption primitive is not yet wired into bill-photo save/preview paths; existing photos remain plaintext.
-- Key-vault setup/recovery is not yet connected to app startup.
-- No encrypted cloud backup or multi-device sync is implemented.
+Not implemented:
+- Biometric convenience unlock, background session timeout and multi-user identity/authentication.
+- Encrypted cloud backup, Google Drive integration, multi-device sync and conflict handling.
+- Server API, admin routes, server-side authorisation or API rate limiting.
+- A committed dependency lockfile and complete dependency vulnerability triage.
 
-Do not describe the app as encrypted end-to-end or production-secure until the outstanding items above are integrated and verified on a real Android device.
+Security status:
+- Treat encryption as implementation-in-progress until the current CI build passes and the migration, recovery and worker are tested on the target Android device.
+- Manual clipboard backup remains plaintext and excludes bill photos.
+- Do not enter real financial data or uninstall the app while validating this migration.
 
 ## Delivery gates
 
