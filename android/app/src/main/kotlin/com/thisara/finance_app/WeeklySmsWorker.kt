@@ -3,7 +3,7 @@ package com.thisara.finance_app
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
-import net.sqlcipher.database.SQLiteDatabase
+import net.zetetic.database.sqlcipher.SQLiteDatabase
 import android.provider.Telephony
 import androidx.core.content.ContextCompat
 import androidx.work.Worker
@@ -20,11 +20,11 @@ class WeeklySmsWorker(context: Context, params: WorkerParameters) : Worker(conte
         val since = now - TimeUnit.DAYS.toMillis(10)
         val databaseKey = try { DeviceDbKeyStore.load(applicationContext) } catch (_: Exception) { null }
             ?: return Result.retry()
-        SQLiteDatabase.loadLibs(applicationContext)
+        System.loadLibrary("sqlcipher")
         val databaseFile = applicationContext.getDatabasePath("finance.db")
         databaseFile.parentFile?.mkdirs()
         val db = try {
-            SQLiteDatabase.openOrCreateDatabase(databaseFile, databaseKey, null)
+            SQLiteDatabase.openOrCreateDatabase(databaseFile, databaseKey, null, null, null)
         } catch (_: Exception) {
             return Result.retry()
         }
