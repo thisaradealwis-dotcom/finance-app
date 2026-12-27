@@ -20,6 +20,7 @@ void main() {
     expect(context.workspaceId, isNotEmpty);
     expect(context.memberId, WorkspaceSchema.ownerMemberId);
     expect(context.role, 'OWNER');
+    expect(context.deviceId, isNotEmpty);
   });
 
   test('refuses Store context when local owner membership is revoked', () async {
@@ -53,6 +54,30 @@ void main() {
       {'workspace_id': '../outside'},
       where: "workspace_type = 'personal'",
     );
+    await expectLater(
+      WorkspaceContext.loadPersonal(db),
+      throwsA(isA<StateError>()),
+    );
+  });
+
+
+  test('refuses ambiguous local device identity', () async {
+    final workspaceId = (await db.query(
+      'workspaces', columns: ['workspace_id'],
+      where: "workspace_type = 'personal' AND status = 'active'",
+    )).single['workspace_id'] as String;
+    await db.insert('workspace_devices', {
+      'device_id': 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      'workspace_id': workspaceId,
+      'member_id': WorkspaceSchema.ownerMemberId,
+      'platform': 'android',
+      'public_encryption_key': '',
+      'public_signing_key': '',
+      'key_protection': 'not_assessed',
+      'created_at': 2,
+      'last_seen_at': 2,
+      'revoked_at': null,
+    });
     await expectLater(
       WorkspaceContext.loadPersonal(db),
       throwsA(isA<StateError>()),
