@@ -202,7 +202,7 @@ class _EntryFormState extends State<EntryForm> {
                 controller: _amount,
                 autofocus: widget.entry == null,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                maxLength: 14,\n                maxLength: 14,
+                maxLength: 14,
                 decoration: const InputDecoration(labelText: 'Amount (LKR)'),
                 validator: (v) {
                   final cents = parseCents(v ?? '');
