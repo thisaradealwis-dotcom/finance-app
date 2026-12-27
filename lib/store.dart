@@ -8,11 +8,10 @@ import 'package:sqflite_sqlcipher/sqflite.dart'
     show Database, DatabaseExecutor, ConflictAlgorithm;
 import 'package:sqflite_sqlcipher/sqflite.dart' as cipher;
 
-import 'security/encrypted_attachment_store.dart';
-
 import 'backup.dart';
 import 'due.dart';
 import 'entry.dart';
+import 'security/encrypted_attachment_store.dart';
 
 /// Local-first SQLite store. Every write that affects multiple records is
 /// committed in a single SQLite transaction.
