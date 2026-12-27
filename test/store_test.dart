@@ -728,4 +728,22 @@ void main() {
     expect((await store.accountPayments(accountId)), hasLength(1));
   });
 
+
+  test('updates preserve record identity and advance the workspace Lamport clock', () async {
+    await store.save(entry(id: 'stable-record', updatedAt: 10));
+    final before = await database.query('entries',
+      columns: ['record_id', 'device_id', 'created_by', 'lamport_clock'],
+      where: 'id = ?', whereArgs: ['stable-record']);
+    await store.save(entry(id: 'stable-record', updatedAt: 20));
+    final after = await database.query('entries',
+      columns: ['record_id', 'device_id', 'created_by', 'lamport_clock'],
+      where: 'id = ?', whereArgs: ['stable-record']);
+
+    expect(after.single['record_id'], before.single['record_id']);
+    expect(after.single['device_id'], before.single['device_id']);
+    expect(after.single['created_by'], before.single['created_by']);
+    expect(after.single['lamport_clock'],
+      (before.single['lamport_clock'] as int) + 1);
+  });
+
 }
