@@ -1,0 +1,47 @@
+name: Security checks
+
+on:
+  push:
+    branches: [main, improve-existing-features-dec26]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  secret-history-scan:
+    name: Scan repository history for secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out full Git history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Scan all reachable Git history
+        uses: gitleaks/gitleaks-action@v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  flutter-security-baseline:
+    name: Flutter static analysis and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.4'
+          cache: true
+      - name: Resolve and lock dependencies for this run
+        run: flutter pub get
+      - name: Check dependency update status
+        run: dart pub outdated
+        continue-on-error: true
+      - name: Static analysis
+        run: flutter analyze --no-fatal-infos
+      - name: Automated tests
+        run: flutter test
