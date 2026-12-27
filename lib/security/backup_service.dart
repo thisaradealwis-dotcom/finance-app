@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart';
 
 import '../due.dart';
+import '../entry.dart';
 import '../store.dart';
 import 'encrypted_backup_package.dart';
 
