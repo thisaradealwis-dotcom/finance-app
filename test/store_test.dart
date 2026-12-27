@@ -8,6 +8,7 @@ import 'package:finance_app/entry.dart';
 import 'package:finance_app/store.dart';
 import 'package:finance_app/workspace/workspace_schema.dart';
 import 'package:finance_app/workspace/workspace_context.dart';
+import 'package:finance_app/workspace/device_identity_vault.dart';
 import 'package:finance_app/security/encrypted_attachment_store.dart' as attachments;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -935,6 +936,59 @@ void main() {
         isNot(contains('injected-foreign-row')));
     expect(store.workspace.workspaceId, personalWorkspaceId);
     expect(store.workspace.deviceId, localDeviceId);
+  });
+
+
+  test('registered device identity is immutable and bound to the active device row', () async {
+    final deviceId = store.workspace.deviceId;
+    final identity = DeviceIdentity(
+      deviceId: deviceId,
+      encryptionPublicKey: base64Encode(List<int>.generate(32, (i) => i + 1)),
+      signingPublicKey: base64Encode(List<int>.generate(32, (i) => 255 - i)),
+      createdAtEpochMs: 1000,
+      keyVersion: 1,
+      keyProtection: 'platform_secure_storage_unverified',
+    );
+
+    await store.registerDeviceIdentity(identity);
+    await store.registerDeviceIdentity(identity);
+
+    final rows = await database.query(
+      'workspace_devices',
+      columns: ['public_encryption_key', 'public_signing_key', 'key_protection'],
+      where: 'device_id = ?',
+      whereArgs: [deviceId],
+    );
+    expect(rows, hasLength(1));
+    expect(rows.single['public_encryption_key'], identity.encryptionPublicKey);
+    expect(rows.single['public_signing_key'], identity.signingPublicKey);
+    expect(rows.single['key_protection'], identity.keyProtection);
+
+    final substituted = DeviceIdentity(
+      deviceId: deviceId,
+      encryptionPublicKey: base64Encode(List<int>.filled(32, 7)),
+      signingPublicKey: identity.signingPublicKey,
+      createdAtEpochMs: 1000,
+      keyVersion: 1,
+      keyProtection: 'platform_secure_storage_unverified',
+    );
+    await expectLater(
+      store.registerDeviceIdentity(substituted),
+      throwsA(isA<StateError>()),
+    );
+
+    final wrongDevice = DeviceIdentity(
+      deviceId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      encryptionPublicKey: identity.encryptionPublicKey,
+      signingPublicKey: identity.signingPublicKey,
+      createdAtEpochMs: 1000,
+      keyVersion: 1,
+      keyProtection: 'platform_secure_storage_unverified',
+    );
+    await expectLater(
+      store.registerDeviceIdentity(wrongDevice),
+      throwsA(isA<StateError>()),
+    );
   });
 
 }
