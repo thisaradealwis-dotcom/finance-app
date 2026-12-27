@@ -33,3 +33,4 @@ service-account*.json
 *.xls
 private/
 exports/
+!tool/made-up-statement.pdf
