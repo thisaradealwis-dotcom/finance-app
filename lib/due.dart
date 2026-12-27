@@ -49,3 +49,7 @@ class Due {
         updatedAt: m['updated_at'] as int,
       );
 }
+
+/// Local reminder time: 9:00 am on the calendar day before the bill is due.
+DateTime dueReminderTime(Due due) =>
+    DateTime(due.date.year, due.date.month, due.date.day - 1, 9);
