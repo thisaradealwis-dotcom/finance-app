@@ -52,11 +52,11 @@ class WorkspaceSchema {
           await db.update(table,changes,where:'rowid=?',whereArgs:[rowId]);
         }
       }
-      await db.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_\${table}_workspace_record ON $table(workspace_id,record_id)');
-      await db.execute('CREATE INDEX IF NOT EXISTS idx_\${table}_workspace_clock ON $table(workspace_id,lamport_clock)');
+      await db.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_${table}_workspace_record ON $table(workspace_id,record_id)');
+      await db.execute('CREATE INDEX IF NOT EXISTS idx_${table}_workspace_clock ON $table(workspace_id,lamport_clock)');
       const uuidSql="lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || substr('89ab',abs(random())%4+1,1) || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))";
       await db.execute('''
-        CREATE TRIGGER IF NOT EXISTS trg_\${table}_metadata_insert
+        CREATE TRIGGER IF NOT EXISTS trg_${table}_metadata_insert
         AFTER INSERT ON $table
         WHEN NEW.record_id IS NULL OR NEW.record_id=''
         BEGIN
@@ -68,7 +68,7 @@ class WorkspaceSchema {
       ''');
       if(columns.contains('deleted')) {
         await db.execute('''
-          CREATE TRIGGER IF NOT EXISTS trg_\${table}_tombstone_update
+          CREATE TRIGGER IF NOT EXISTS trg_${table}_tombstone_update
           AFTER UPDATE OF deleted ON $table
           WHEN NEW.is_deleted != NEW.deleted
           BEGIN UPDATE $table SET is_deleted=NEW.deleted WHERE rowid=NEW.rowid; END
@@ -148,6 +148,6 @@ class WorkspaceSchema {
     final b=List<int>.generate(16,(_)=>r.nextInt(256));
     b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;
     final h=b.map((v)=>v.toRadixString(16).padLeft(2,'0')).join();
-    return '\${h.substring(0,8)}-\${h.substring(8,12)}-\${h.substring(12,16)}-\${h.substring(16,20)}-\${h.substring(20)}';
+    return '${h.substring(0,8)}-${h.substring(8,12)}-${h.substring(12,16)}-${h.substring(16,20)}-${h.substring(20)}';
   }
 }
