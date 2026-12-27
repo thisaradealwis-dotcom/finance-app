@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/services.dart';
 
 import 'security/android_secure_value_store.dart';
 import 'security/device_key_vault.dart';
@@ -93,7 +92,7 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
         title: const Text('Save your recovery envelope'),
         content: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Keep this encrypted envelope separately from your recovery passphrase. It is needed to recover the database key if this phone is lost or its secure storage is erased. Do not publish it.'),
+            const Text('Keep this encrypted envelope separately from your recovery passphrase. It is only the key-recovery material; it does not back up your database. Until encrypted backup is implemented, losing or uninstalling this app can still result in lost records. Do not publish the envelope.'),
             const SizedBox(height: 12),
             SelectableText(envelope, style: const TextStyle(fontSize: 11)),
           ]),
