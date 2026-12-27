@@ -223,6 +223,15 @@ class Store {
       final legacy = File(p.join(legacyDirectory.path, name));
       final legacyBackup = File('${legacy.path}.plaintext-backup');
       final destination = File(p.join(workspaceDirectory.path, name));
+      final upgrade = File('${destination.path}.upgrade');
+      final previous = File('${destination.path}.v1-backup');
+      if (!await destination.exists() && await previous.exists()) {
+        await previous.rename(destination.path);
+      }
+      if (await upgrade.exists()) await upgrade.delete();
+      if (await destination.exists() && await previous.exists()) {
+        await previous.delete();
+      }
 
       if (await destination.exists()) {
         final attachmentStore = EncryptedAttachmentStore();
@@ -233,12 +242,7 @@ class Store {
           workspaceId: workspaceId,
         );
         if (!await EncryptedAttachmentStore.isWorkspaceBoundFile(destination)) {
-          final upgrade = File('${destination.path}.upgrade');
-          final previous = File('${destination.path}.v1-backup');
-          if (await upgrade.exists() || await previous.exists()) {
-            throw StateError('An interrupted attachment upgrade requires recovery.');
-          }
-          await attachmentStore.write(
+                    await attachmentStore.write(
             destination: upgrade,
             clearBytes: clear,
             dataKey: dataKey,
