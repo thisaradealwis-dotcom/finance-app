@@ -225,7 +225,7 @@ class _EntryFormState extends State<EntryForm> {
               ),
               TextFormField(
                 controller: _note,
-                maxLength: 500,\n                maxLines: 2,\n                maxLength: 500,
+                maxLength: 500,
                 maxLines: 2,
                 decoration: const InputDecoration(labelText: 'Reason or shop'),
               ),
