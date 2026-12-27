@@ -21,7 +21,7 @@ class _WorkspaceCenterScreenState extends State<WorkspaceCenterScreen> {
       content: const Text(
         'The local Store now scopes records, account permissions and bill-photo '
         'encryption to the personal workspace. Family access remains locked '
-        'until export/restore paths, device key exchange, revocation and encrypted '
+        'until all export/restore paths, device key exchange, revocation and encrypted '
         'synchronisation are validated. No data will be shared or uploaded.',
       ),
       actions: [TextButton(onPressed: () => Navigator.pop(context),
