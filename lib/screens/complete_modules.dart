@@ -177,24 +177,50 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   }
 }
 
-class ReportsScreen extends StatelessWidget {
+class ReportsScreen extends StatefulWidget {
   const ReportsScreen({super.key, required this.store});
   final Store store;
+
+  @override
+  State<ReportsScreen> createState() => _ReportsScreenState();
+}
+
+class _ReportsScreenState extends State<ReportsScreen> {
+  late final Future<List<Entry>> _entriesFuture;
+  DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
+
+  @override
+  void initState() {
+    super.initState();
+    // Load the ledger once. Month navigation filters the in-memory result,
+    // avoiding a database read every time the user changes the report month.
+    _entriesFuture = widget.store.all();
+  }
+
+  void _moveMonth(int step) {
+    setState(() => _month = DateTime(_month.year, _month.month + step));
+  }
+
+  String get _monthKey =>
+      '${_month.year}-${_month.month.toString().padLeft(2, '0')}';
+
+  String get _monthLabel =>
+      '${_month.year} · ${_month.month.toString().padLeft(2, '0')}';
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Reports & analytics')),
     body: FutureBuilder<List<Entry>>(
-      future: store.all(),
+      future: _entriesFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
         }
-        if (snapshot.hasError) return Center(child: Text('Could not load reports: ${snapshot.error}'));
+        if (snapshot.hasError) {
+          return Center(child: Text('Could not load reports: ${snapshot.error}'));
+        }
         final entries = (snapshot.data ?? []).where((e) => !e.deleted).toList();
-        final now = DateTime.now();
-        final key = '${now.year}-${now.month.toString().padLeft(2, '0')}';
-        final monthRows = entries.where((e) => e.date.startsWith(key)).toList();
+        final monthRows = entries.where((e) => e.date.startsWith(_monthKey)).toList();
         var income = 0;
         var expenses = 0;
         final categories = <String, int>{};
@@ -206,65 +232,129 @@ class ReportsScreen extends StatelessWidget {
             categories[e.category] = (categories[e.category] ?? 0) + e.amountCents;
           }
         }
-        final sorted = categories.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+        final sorted = categories.entries.toList()
+          ..sort((a, b) => b.value.compareTo(a.value));
         final maxValue = sorted.isEmpty ? 1 : sorted.first.value;
-        return ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(colors: [Color(0xFF123B59), _teal]),
-                borderRadius: BorderRadius.circular(22),
-              ),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('THIS MONTH', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
-                const SizedBox(height: 8),
-                Text(_money(income - expenses), style: const TextStyle(color: Colors.white, fontSize: 27, fontWeight: FontWeight.w800)),
-                const Text('Recorded net cash flow', style: TextStyle(color: Colors.white70)),
-                const SizedBox(height: 16),
-                Row(children: [
-                  Expanded(child: _ReportMetric(label: 'Income', amount: income, color: const Color(0xFFB7F0D1))),
-                  Expanded(child: _ReportMetric(label: 'Expenses', amount: expenses, color: const Color(0xFFFFD0D0))),
-                ]),
-              ]),
-            ),
-            const SizedBox(height: 18),
-            const Text('Expense breakdown', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: _ink)),
-            const SizedBox(height: 8),
-            if (sorted.isEmpty)
-              const Card(child: Padding(padding: EdgeInsets.all(18), child: Text('No expenses recorded for this month.')))
-            else
-              Card(child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(children: [
-                  for (final item in sorted) Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Row(children: [
-                        Expanded(child: Text(item.key, style: const TextStyle(fontWeight: FontWeight.w700))),
-                        Text(_money(item.value), style: const TextStyle(fontWeight: FontWeight.w700)),
-                      ]),
-                      const SizedBox(height: 7),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: LinearProgressIndicator(
-                          value: item.value / maxValue,
-                          minHeight: 9,
-                          backgroundColor: const Color(0xFFEAF0F4),
-                        ),
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onHorizontalDragEnd: (details) {
+            final velocity = details.primaryVelocity ?? 0;
+            if (velocity.abs() > 180) {
+              _moveMonth(velocity < 0 ? 1 : -1);
+            }
+          },
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(16),
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'MONTHLY REPORT',
+                      style: TextStyle(
+                        color: _muted,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.1,
                       ),
-                    ]),
+                    ),
                   ),
-                ]),
-              )),
-            const SizedBox(height: 16),
-            Text('Data coverage: ${monthRows.length} records this month, ${entries.length} active records overall.',
-              style: const TextStyle(color: _muted, fontSize: 12)),
-            const SizedBox(height: 6),
-            const Text('These reports use transactions saved in this app. They are not bank-verified balances and do not include unrecorded cash, assets or liabilities.',
-              style: TextStyle(color: _muted, fontSize: 12, height: 1.45)),
-          ],
+                  IconButton(
+                    tooltip: 'Previous month',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => _moveMonth(-1),
+                    icon: const Icon(Icons.chevron_left_rounded),
+                  ),
+                  Text(_monthLabel,
+                    style: const TextStyle(fontWeight: FontWeight.w800, color: _ink)),
+                  IconButton(
+                    tooltip: 'Next month',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => _moveMonth(1),
+                    icon: const Icon(Icons.chevron_right_rounded),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(colors: [Color(0xFF123B59), _teal]),
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('SELECTED MONTH',
+                      style: TextStyle(color: Colors.white70,
+                        fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+                    const SizedBox(height: 8),
+                    Text(_money(income - expenses),
+                      style: const TextStyle(color: Colors.white,
+                        fontSize: 27, fontWeight: FontWeight.w800)),
+                    const Text('Recorded net cash flow',
+                      style: TextStyle(color: Colors.white70)),
+                    const SizedBox(height: 16),
+                    Row(children: [
+                      Expanded(child: _ReportMetric(
+                        label: 'Income', amount: income,
+                        color: const Color(0xFFB7F0D1))),
+                      Expanded(child: _ReportMetric(
+                        label: 'Expenses', amount: expenses,
+                        color: const Color(0xFFFFD0D0))),
+                    ]),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+              const Text('Expense breakdown',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: _ink)),
+              const SizedBox(height: 8),
+              if (sorted.isEmpty)
+                Card(child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Text('No expenses recorded for $_monthLabel.'),
+                ))
+              else
+                Card(child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(children: [
+                    for (final item in sorted) Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(children: [
+                            Expanded(child: Text(item.key,
+                              style: const TextStyle(fontWeight: FontWeight.w700))),
+                            Text(_money(item.value),
+                              style: const TextStyle(fontWeight: FontWeight.w700)),
+                          ]),
+                          const SizedBox(height: 7),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: LinearProgressIndicator(
+                              value: item.value / maxValue,
+                              minHeight: 9,
+                              backgroundColor: const Color(0xFFEAF0F4),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ]),
+                )),
+              const SizedBox(height: 16),
+              Text('Data coverage: ${monthRows.length} records in $_monthLabel, '
+                '${entries.length} active records overall.',
+                style: const TextStyle(color: _muted, fontSize: 12)),
+              const SizedBox(height: 6),
+              const Text(
+                'These reports use transactions saved in this app. They are not bank-verified balances and do not include unrecorded cash, assets or liabilities.',
+                style: TextStyle(color: _muted, fontSize: 12, height: 1.45)),
+            ],
+          ),
         );
       },
     ),
