@@ -17,12 +17,12 @@
 - The private seeds are extractable by the app process when signing or deriving a shared secret. A compromised/rooted device or instrumented app process may expose them.
 - The remote public key must be authenticated out of band (for example, a verified QR fingerprint). X25519 alone does not authenticate the other person and is vulnerable to man-in-the-middle substitution if public keys are not verified.
 - The derived key is not yet used to wrap a workspace key. No invitations, QR acceptance, key envelopes, Drive permission changes, member revocation, key rotation or sync are enabled.
-- The existing device UUID remains local metadata. The new cryptographic identity must be bound to that ID during a future migration, and duplicate/ambiguous identities must fail closed.
+- The existing device UUID remains local metadata and is not itself proof of identity. The current startup binding associates the public keys with the local device row, but it is not a signed enrollment or remote identity-verification protocol.
 
 ## Required next gates
 
 1. Pass automated tests for key persistence, integrity, cross-device shared-key agreement, domain separation, signature verification and malformed input.
 2. Verify the secure-storage implementation on physical Android devices, including backup/restore, uninstall/reinstall and Android Keystore invalidation behavior. Record whether key protection is hardware-backed where the platform can prove it.
-3. Bind the public keys to the existing `workspace_devices` record with a one-time, integrity-checked migration. Do not silently replace a previously registered identity.
-4. Define a versioned invitation and workspace-key envelope protocol with QR fingerprint verification, replay protection, explicit acceptance and device signatures.
+3. Add a signed enrollment and public-key fingerprint verification protocol; the current database binding is local only.
+4. Define a versioned invitation and workspace-key envelope protocol with QR fingerprint verification, replay protection and explicit acceptance.
 5. Only then implement Google Drive membership and revocation/key rotation. Family workspace activation remains blocked until all data-access paths and revocation tests pass.
