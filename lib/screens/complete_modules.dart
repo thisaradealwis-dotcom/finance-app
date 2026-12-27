@@ -188,6 +188,7 @@ class ReportsScreen extends StatefulWidget {
 class _ReportsScreenState extends State<ReportsScreen> {
   late final Future<List<Entry>> _entriesFuture;
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
+  double _monthDragDelta = 0;
 
   @override
   void initState() {
@@ -237,10 +238,17 @@ class _ReportsScreenState extends State<ReportsScreen> {
         final maxValue = sorted.isEmpty ? 1 : sorted.first.value;
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
+          onHorizontalDragStart: (_) => _monthDragDelta = 0,
+          onHorizontalDragUpdate: (details) {
+            _monthDragDelta += details.delta.dx;
+          },
           onHorizontalDragEnd: (details) {
+            final distance = _monthDragDelta;
+            _monthDragDelta = 0;
             final velocity = details.primaryVelocity ?? 0;
-            if (velocity.abs() > 180) {
-              _moveMonth(velocity < 0 ? 1 : -1);
+            if (distance.abs() >= 45 || velocity.abs() >= 350) {
+              final direction = distance.abs() >= 45 ? distance : velocity;
+              _moveMonth(direction < 0 ? 1 : -1);
             }
           },
           child: ListView(
