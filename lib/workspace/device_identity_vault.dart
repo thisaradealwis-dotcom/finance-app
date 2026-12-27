@@ -62,10 +62,19 @@ class DeviceIdentityVault {
     if (stored == null) {
       final encryptionPair = await _x25519.newKeyPair();
       final signingPair = await _ed25519.newKeyPair();
-      final encryptionPrivate = await encryptionPair.extractPrivateKeyBytes();
-      final encryptionPublic = await encryptionPair.extractPublicKey();
-      final signingPrivate = await signingPair.extractPrivateKeyBytes();
-      final signingPublic = await signingPair.extractPublicKey();
+      late final List<int> encryptionPrivate;
+      late final SimplePublicKey encryptionPublic;
+      late final List<int> signingPrivate;
+      late final SimplePublicKey signingPublic;
+      try {
+        encryptionPrivate = await encryptionPair.extractPrivateKeyBytes();
+        encryptionPublic = await encryptionPair.extractPublicKey();
+        signingPrivate = await signingPair.extractPrivateKeyBytes();
+        signingPublic = await signingPair.extractPublicKey();
+      } finally {
+        encryptionPair.destroy();
+        signingPair.destroy();
+      }
 
       final record = <String, Object?>{
         'version': keyVersion,
@@ -94,8 +103,15 @@ class DeviceIdentityVault {
 
     final encryptionPair = await _x25519.newKeyPairFromSeed(encryptionPrivate);
     final signingPair = await _ed25519.newKeyPairFromSeed(signingPrivate);
-    final derivedEncryptionPublic = await encryptionPair.extractPublicKey();
-    final derivedSigningPublic = await signingPair.extractPublicKey();
+    late final SimplePublicKey derivedEncryptionPublic;
+    late final SimplePublicKey derivedSigningPublic;
+    try {
+      derivedEncryptionPublic = await encryptionPair.extractPublicKey();
+      derivedSigningPublic = await signingPair.extractPublicKey();
+    } finally {
+      encryptionPair.destroy();
+      signingPair.destroy();
+    }
     if (!_constantTimeEquals(derivedEncryptionPublic.bytes, encryptionPublic) ||
         !_constantTimeEquals(derivedSigningPublic.bytes, signingPublic)) {
       throw StateError('Stored device identity failed its key-pair integrity check.');
@@ -134,10 +150,15 @@ class DeviceIdentityVault {
     final remoteBytes = _decodeKey(remoteEncryptionPublicKey, 'Remote X25519 public key');
     final localPair = await _x25519.newKeyPairFromSeed(privateSeed);
     final remotePublic = SimplePublicKey(remoteBytes, type: KeyPairType.x25519);
-    final sharedSecret = await _x25519.sharedSecretKey(
-      keyPair: localPair,
-      remotePublicKey: remotePublic,
-    );
+    late final SecretKey sharedSecret;
+    try {
+      sharedSecret = await _x25519.sharedSecretKey(
+        keyPair: localPair,
+        remotePublicKey: remotePublic,
+      );
+    } finally {
+      localPair.destroy();
+    }
     final sharedBytes = await sharedSecret.extractBytes();
     if (sharedBytes.every((byte) => byte == 0)) {
       throw const FormatException('Remote public key produced an invalid shared secret.');
@@ -149,7 +170,11 @@ class DeviceIdentityVault {
     ).deriveKey(
       secretKey: sharedSecret,
       nonce: utf8.encode(workspaceId),
-      info: utf8.encode('finance-app/workspace-key-wrap/v1/$invitationId'),
+      info: utf8.encode(
+        'finance-app/workspace-key-wrap/v1/$invitationId/'
+        '${(record['x25519_public_key'] as String).compareTo(remoteEncryptionPublicKey) <= 0 ? record['x25519_public_key'] : remoteEncryptionPublicKey}/'
+        '${(record['x25519_public_key'] as String).compareTo(remoteEncryptionPublicKey) <= 0 ? remoteEncryptionPublicKey : record['x25519_public_key']}',
+      ),
     );
     return derived.extractBytes();
   }
@@ -162,8 +187,12 @@ class DeviceIdentityVault {
     final record = await _loadForDevice(deviceId);
     final seed = _decodeKey(record['ed25519_private_seed'], 'Ed25519 private seed');
     final pair = await _ed25519.newKeyPairFromSeed(seed);
-    final signature = await _ed25519.sign(message, keyPair: pair);
-    return signature.bytes;
+    try {
+      final signature = await _ed25519.sign(message, keyPair: pair);
+      return signature.bytes;
+    } finally {
+      pair.destroy();
+    }
   }
 
   static Future<bool> verifySignature({
