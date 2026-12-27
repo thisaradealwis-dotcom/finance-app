@@ -1355,7 +1355,7 @@ class Store {
       'attachments': attachments,
     };
     final encoded = utf8.encode(jsonEncode(payload));
-    if (encoded.isEmpty || encoded.length > 512 * 1024 * 1024) {
+    if (encoded.isEmpty || encoded.length > 64 * 1024 * 1024) {
       throw StateError('The backup is larger than the supported 512 MiB limit.');
     }
     return Uint8List.fromList(encoded);
