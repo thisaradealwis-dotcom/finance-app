@@ -155,6 +155,7 @@ void main() {
     await journal.retainConflict(
       losingEnvelope: losing, activeWorkspaceId: workspace,
       retainedAtEpochMs: 1800000000500, reason: 'Concurrent offline edit lost LWW comparison',
+      trustedSenderSigningPublicKey: remoteIdentity.signingPublicKey,
     );
     final rows = await journal.conflicts(workspaceId: workspace, recordId: 'record-1');
     expect(rows, hasLength(1));
