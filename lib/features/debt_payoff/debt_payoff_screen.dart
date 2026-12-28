@@ -118,7 +118,7 @@ class _DebtPayoffScreenState extends State<DebtPayoffScreen>{
         ],
       ],
       const SizedBox(height:20),
-      const Text('Estimate method: opening monthly balance × annual rate ÷ 12, rounded to cents. Actual lender calculations may use daily balances, fees and billing-cycle rules. Confirm loan/lease early-settlement terms before paying extra.',style:TextStyle(fontSize:12)),
+      const Text('Estimate method: opening monthly balance × annual rate ÷ 12, rounded to cents. The card minimum you enter is treated as a fixed monthly amount; actual bank minimums can change each statement, so recheck them monthly. Actual lender calculations may also use daily balances, fees and billing-cycle rules. Confirm loan/lease early-settlement terms before paying extra.',style:TextStyle(fontSize:12)),
     ]),
   );
 }
