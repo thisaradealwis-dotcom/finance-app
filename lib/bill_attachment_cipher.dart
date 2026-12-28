@@ -186,6 +186,18 @@ class BillAttachmentCipher {
     await _writeMarker(directory, databaseKey);
   }
 
+  /// Removes abandoned encrypted restore staging directories from a
+  /// previous process. These are sibling directories and are never active.
+  static Future<void> cleanupRestoreStaging(Directory billDirectory) async {
+    final parent = billDirectory.parent;
+    final prefix = '${p.basename(billDirectory.path)}.restore-';
+    await for (final entity in parent.list(followLinks: false)) {
+      if (entity is Directory && p.basename(entity.path).startsWith(prefix)) {
+        await entity.delete(recursive: true);
+      }
+    }
+  }
+
   static Future<void> cleanupLegacyDirectory(Directory directory) async {
     final legacy = Directory('${directory.path}.legacy-plaintext');
     final candidate = Directory('${directory.path}.encrypted-candidate');
