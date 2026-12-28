@@ -203,9 +203,11 @@ internal class DatabaseKeyManager(private val context: Context) {
             .setRandomizedEncryptionRequired(true)
             .setUserAuthenticationRequired(true)
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            // Device-credential authentication remains valid when biometrics change.
+            builder.setInvalidatedByBiometricEnrollment(false)
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            // The app authenticates with Android's device credential prompt.
-            // Do not bind the wrapping key to biometric-enrolment state.
             builder.setUserAuthenticationParameters(
                 AUTH_WINDOW_SECONDS,
                 KeyProperties.AUTH_DEVICE_CREDENTIAL,
