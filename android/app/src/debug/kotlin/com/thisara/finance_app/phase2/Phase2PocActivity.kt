@@ -33,18 +33,26 @@ class Phase2PocActivity : Activity() {
             text = "Authenticate and test Keystore key"
             setOnClickListener { requestDeviceAuthentication() }
         }
+        val simulateLoss = Button(this).apply {
+            text = "Simulate missing Keystore key (failure test)"
+            setOnClickListener {
+                Phase2KeyManager(this@Phase2PocActivity).simulateMissingKeyForPoc()
+                status.text = "POC key alias removed but provisioned marker retained. Authenticate to verify no replacement is generated."
+            }
+        }
         val clear = Button(this).apply {
-            text = "Delete POC envelope and POC key"
+            text = "Reset POC envelope and POC key"
             setOnClickListener {
                 envelopeFile.delete()
                 Phase2KeyManager(this@Phase2PocActivity).deletePocKey()
-                status.text = "POC-only envelope and key deleted."
+                status.text = "POC-only envelope and key explicitly reset."
             }
         }
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(status)
             addView(run)
+            addView(simulateLoss)
             addView(clear)
         })
     }
