@@ -1094,6 +1094,19 @@ class Store {
   Future<void> writeBillBytes(String name, List<int> plaintext) async {
     final encoded = await encodeBillBytes(name, plaintext);
     await _billFile(name).writeAsBytes(encoded, flush: true);
+    await refreshBillAttachmentManifest();
+  }
+
+  Future<void> refreshBillAttachmentManifest() async {
+    _ensureOpen();
+    final key = _databaseKey;
+    if (key == null) return;
+    try {
+      await BillAttachmentCipher.refreshDirectoryMarkerIfPresent(billDir, key);
+    } catch (_) {
+      // The marker is a startup optimisation, not the source of truth.
+      // Per-file AES-GCM authentication remains mandatory on every read.
+    }
   }
 
   Future<String> keepBill(String sourcePath) async {
@@ -1115,7 +1128,10 @@ class Store {
     _ensureOpen();
     if (name.isEmpty) return;
     final file = _billFile(name);
-    if (await file.exists()) await file.delete();
+    if (await file.exists()) {
+      await file.delete();
+      await refreshBillAttachmentManifest();
+    }
   }
 
   void _ensureOpen() {
