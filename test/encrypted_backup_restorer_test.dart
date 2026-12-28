@@ -29,7 +29,7 @@ void main() {
     billDirectory = Directory('${temporaryDirectory.path}/bills');
     await sourceDirectory.create(recursive: true);
     await billDirectory.create(recursive: true);
-    database = await databaseFactory.openDatabase(
+    database = await databaseFactoryFfi.openDatabase(
       '${temporaryDirectory.path}/finance.db',
       options: OpenDatabaseOptions(
         version: 11,
