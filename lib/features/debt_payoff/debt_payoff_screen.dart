@@ -34,34 +34,57 @@ class _DebtPayoffScreenState extends State<DebtPayoffScreen>{
 
   void calculate(){
     final available=parseCents(budget.text);
-    if(available==null){setState(()=>error='Enter your total monthly debt repayment budget.');return;}
+    if(available==null){
+      setState(()=>error='Enter a valid total monthly debt repayment budget.');
+      return;
+    }
     final confirmed=<PayoffDebt>[];
     for(var i=0;i<debts.length;i++){
       final d=debts[i];
-      final rate=d.balanceCents==0&&rates[i].text.trim().isEmpty?null:double.tryParse(rates[i].text.trim());
-      final amount=d.balanceCents==0&&payments[i].text.trim().isEmpty?null:parseCents(payments[i].text);
-      if(d.balanceCents>0&&(rate==null||!rate.isFinite||rate<0||rate>1000)){
-        setState(()=>error='Enter a valid annual interest rate for '+d.name+'.');return;
+      final rateText=rates[i].text.trim();
+      final paymentText=payments[i].text.trim();
+      final dueText=dueDays[i].text.trim();
+
+      final rate=rateText.isEmpty?null:double.tryParse(rateText);
+      if(rateText.isNotEmpty&&(rate==null||!rate.isFinite||rate<0||rate>1000)){
+        setState(()=>error='Enter a valid annual interest rate (0–1,000%) for '+d.name+'.');
+        return;
       }
-      final dueDay=d.balanceCents==0&&dueDays[i].text.trim().isEmpty?null:int.tryParse(dueDays[i].text.trim());
-      if(d.balanceCents>0&&(dueDay==null||dueDay<1||dueDay>31)){
-        setState(()=>error='Enter a due day from 1 to 31 for '+d.name+'.');return;
+      final amount=paymentText.isEmpty?null:parseCents(paymentText);
+      if(paymentText.isNotEmpty&&amount==null){
+        setState(()=>error='Enter a valid required monthly payment for '+d.name+'.');
+        return;
       }
-      if(d.balanceCents>0&&(amount==null||amount<0)){
-        setState(()=>error='Enter or confirm the required monthly payment for '+d.name+'.');return;
+      final dueDay=dueText.isEmpty?null:int.tryParse(dueText);
+      if(dueText.isNotEmpty&&(dueDay==null||dueDay<1||dueDay>31)){
+        setState(()=>error='Enter a valid due day from 1 to 31 for '+d.name+'.');
+        return;
       }
-      confirmed.add(PayoffDebt(id:d.id,name:d.name,kind:d.kind,balanceCents:d.balanceCents,
+      confirmed.add(PayoffDebt(
+        id:d.id,
+        name:d.name,
+        kind:d.kind,
+        balanceCents:d.balanceCents,
         annualRateBps:rate==null?null:(rate*100).round(),
         minimumPaymentCents:d.kind==DebtKind.creditCard?amount:null,
         fixedPaymentCents:d.kind==DebtKind.creditCard?null:amount,
         dueDay:dueDay,
-        extraPaymentsAllowed:d.kind==DebtKind.creditCard?true:extraAllowed[i]));
+        extraPaymentsAllowed:d.kind==DebtKind.creditCard?true:extraAllowed[i],
+      ));
     }
     try{
-      final calculated=const DebtPayoffCalculator().calculate(debts:confirmed,monthlyBudgetCents:available,firstMonth:firstMonth);
+      final calculated=const DebtPayoffCalculator().calculate(
+        debts:confirmed,
+        monthlyBudgetCents:available,
+        firstMonth:firstMonth,
+      );
       setState(() { result=calculated; error=null; });
-      if(!calculated.needsInput)widget.onConfirmDebts(List.unmodifiable(confirmed));
-    }on ArgumentError catch(e){setState(()=>error=e.message.toString());}
+      if(!calculated.needsInput){
+        widget.onConfirmDebts(List.unmodifiable(confirmed));
+      }
+    }on ArgumentError catch(e){
+      setState(()=>error=e.message.toString());
+    }
   }
 
   @override Widget build(BuildContext context)=>Scaffold(
