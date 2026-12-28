@@ -26,7 +26,6 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
   @override
   void initState() {
     super.initState();
-    _openStore();
   }
 
   Future<void> _openStore() async {
@@ -58,13 +57,15 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
   @override
   Widget build(BuildContext context) {
     final store = _store;
-    if (store != null) return FinanceApp(store: store);
     return MaterialApp(
-      builder: lockGateBuilder,
+      builder: (context, child) => LockGate(
+        child: child!,
+        onUnlocked: () { _openStore(); },
+      ),
       title: 'Finance App',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(useMaterial3: true, colorSchemeSeed: const Color(0xFF087F8C)),
-      home: Scaffold(
+      home: store != null ? FinanceApp(store: store) : Scaffold(
         body: SafeArea(
           child: Center(
             child: Padding(
@@ -121,7 +122,6 @@ class FinanceApp extends StatelessWidget {
     const canvas = Color(0xFFF5F7FA);
     final scheme = ColorScheme.fromSeed(seedColor: teal, brightness: Brightness.light);
     return MaterialApp(
-      builder: lockGateBuilder,
       title: 'Finance App',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
