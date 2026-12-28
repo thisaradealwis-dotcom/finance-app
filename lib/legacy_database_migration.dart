@@ -254,12 +254,15 @@ class LegacyDatabaseMigration {
     String path,
     String key,
     _DatabaseSnapshot expected,
-    Directory billDirectory,
-  ) async {
+    Directory billDirectory, {
+    bool prepareForActivation = true,
+  }) async {
     final db = await openDatabase(path, password: key);
     try {
-      await db.execute('PRAGMA user_version = ${expected.userVersion}');
-      await db.execute('PRAGMA application_id = ${expected.applicationId}');
+      if (prepareForActivation) {
+        await db.execute('PRAGMA user_version = ${expected.userVersion}');
+        await db.execute('PRAGMA application_id = ${expected.applicationId}');
+      }
       final cipher = await db.rawQuery('PRAGMA cipher_version');
       if (cipher.isEmpty || cipher.first.values.first is! String ||
           (cipher.first.values.first as String).isEmpty) {
@@ -275,7 +278,9 @@ class LegacyDatabaseMigration {
       if (foreignKeyErrors.isNotEmpty) {
         throw StateError('The encrypted database failed relationship validation.');
       }
-      await db.rawQuery('PRAGMA journal_mode=DELETE');
+      if (prepareForActivation) {
+        await db.rawQuery('PRAGMA journal_mode=DELETE');
+      }
     } finally {
       await db.close();
     }
@@ -304,6 +309,7 @@ class LegacyDatabaseMigration {
         key,
         expected,
         billDirectory,
+        prepareForActivation: false,
       );
     } finally {
       if (sourceDb != null) await sourceDb.close();
