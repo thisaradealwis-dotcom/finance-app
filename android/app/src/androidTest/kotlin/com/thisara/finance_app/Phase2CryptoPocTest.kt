@@ -55,7 +55,14 @@ class Phase2CryptoPocTest {
         val wrongKey = ByteArray(32).also(SecureRandom()::nextBytes)
         var rejected = false
         try {
-            Phase2SqlCipherPoc.openExisting(file, wrongKey).close()
+            val wrongDatabase = Phase2SqlCipherPoc.openExisting(file, wrongKey)
+            try {
+                wrongDatabase.rawQuery("SELECT marker FROM poc_records", null).use { cursor ->
+                    cursor.moveToFirst()
+                }
+            } finally {
+                wrongDatabase.close()
+            }
         } catch (_: Exception) {
             rejected = true
         } finally {
