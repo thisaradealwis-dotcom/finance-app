@@ -23,18 +23,19 @@ void main() {
   test('encrypts and authenticates bill-photo bytes', () async {
     final plaintext = List<int>.generate(4096, (index) => index % 251);
     final encrypted =
-        await BillAttachmentCipher.encryptBytes(plaintext, databaseKey);
+        await BillAttachmentCipher.encryptBytes(plaintext, databaseKey, fileName: 'receipt.jpg');
 
     expect(BillAttachmentCipher.isEncrypted(encrypted), isTrue);
     expect(encrypted, isNot(plaintext));
     expect(
-      await BillAttachmentCipher.decryptBytes(encrypted, databaseKey),
+      await BillAttachmentCipher.decryptBytes(encrypted, databaseKey, fileName: 'receipt.jpg'),
       plaintext,
     );
     await expectLater(
       BillAttachmentCipher.decryptBytes(
         encrypted,
         base64Encode(List<int>.filled(32, 9)),
+        fileName: 'receipt.jpg',
       ),
       throwsA(anything),
     );
@@ -57,7 +58,7 @@ void main() {
     final encrypted = await File('${directory.path}/receipt.jpg').readAsBytes();
     expect(BillAttachmentCipher.isEncrypted(encrypted), isTrue);
     expect(
-      await BillAttachmentCipher.decryptBytes(encrypted, databaseKey),
+      await BillAttachmentCipher.decryptBytes(encrypted, databaseKey, fileName: 'receipt.jpg'),
       photo,
     );
     final legacy =
@@ -92,7 +93,7 @@ void main() {
     const photo = [1, 3, 5, 7, 9];
     await File('${legacy.path}/receipt.jpg').writeAsBytes(photo);
     final encrypted =
-        await BillAttachmentCipher.encryptBytes(photo, databaseKey);
+        await BillAttachmentCipher.encryptBytes(photo, databaseKey, fileName: 'receipt.jpg');
     await File('${candidate.path}/receipt.jpg').writeAsBytes(encrypted);
 
     await BillAttachmentCipher.migrateDirectory(
@@ -105,6 +106,7 @@ void main() {
       await BillAttachmentCipher.decryptBytes(
         await File('${directory.path}/receipt.jpg').readAsBytes(),
         databaseKey,
+        fileName: 'receipt.jpg',
       ),
       photo,
     );
@@ -117,7 +119,11 @@ void main() {
     await directory.create(recursive: true);
     await legacy.create(recursive: true);
     await File('${directory.path}/receipt.jpg').writeAsBytes(
-      await BillAttachmentCipher.encryptBytes([2, 4, 6], databaseKey),
+      await BillAttachmentCipher.encryptBytes(
+        [2, 4, 6],
+        databaseKey,
+        fileName: 'receipt.jpg',
+      ),
     );
     await File('${legacy.path}/receipt.jpg').writeAsBytes([2, 4, 6]);
 
