@@ -3,10 +3,6 @@ import 'package:flutter/services.dart';
 
 const _channel = MethodChannel('finance/lock');
 
-/// Shared MaterialApp builder so every startup state uses the same lock gate.
-Widget lockGateBuilder(BuildContext context, Widget? child) =>
-    LockGate(child: child ?? const SizedBox.shrink());
-
 /// Copies private text without Android showing it in a preview.
 Future<void> copyPrivately(String text) async {
   try {
@@ -31,9 +27,10 @@ Future<bool> askUnlock() async => await _channel.invokeMethod<bool>('unlock') ==
 /// Covers the app until the user proves it is them. The phone's own screen lock
 /// does the checking, so there is no new password that could be forgotten.
 class LockGate extends StatefulWidget {
-  const LockGate({super.key, required this.child});
+  const LockGate({super.key, required this.child, this.onUnlocked});
 
   final Widget child;
+  final VoidCallback? onUnlocked;
 
   @override
   State<LockGate> createState() => _LockGateState();
@@ -44,6 +41,7 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
   bool? _locked;
   bool _asking = false;
   DateTime? _leftAt;
+  bool _didNotifyUnlocked = false;
 
   @override
   void initState() {
@@ -62,7 +60,11 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
     final state = await lockState();
     if (!mounted) return;
     setState(() => _locked = state.on && state.secure);
-    if (_locked == true) await _unlock();
+    if (_locked == true) {
+      await _unlock();
+    } else {
+      _notifyUnlocked();
+    }
   }
 
   Future<void> _unlock() async {
@@ -70,10 +72,19 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
     _asking = true;
     try {
       final ok = await askUnlock();
-      if (ok && mounted) setState(() => _locked = false);
+      if (ok && mounted) {
+        setState(() => _locked = false);
+        _notifyUnlocked();
+      }
     } finally {
       _asking = false;
     }
+  }
+
+  void _notifyUnlocked() {
+    if (_didNotifyUnlocked) return;
+    _didNotifyUnlocked = true;
+    widget.onUnlocked?.call();
   }
 
   @override
