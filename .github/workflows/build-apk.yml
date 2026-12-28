@@ -23,6 +23,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       # See AGENTS.md: a feature branch may only add to its own folders.
       - name: Check the boundaries of a feature branch
