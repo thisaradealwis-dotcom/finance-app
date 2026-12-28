@@ -57,7 +57,6 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
     setState(() {
       _store = null;
       _opening = true;
-      _error = null;
     });
     await store.close();
   }
