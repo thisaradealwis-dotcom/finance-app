@@ -32,6 +32,7 @@ void main() {
     database = await databaseFactory.openDatabase(
       '${temporaryDirectory.path}/finance.db',
       options: OpenDatabaseOptions(
+        version: 11,
         onCreate: (db, _) async {
           await db.execute('''
             CREATE TABLE entries (
