@@ -1,0 +1,117 @@
+import 'package:flutter/material.dart';
+import '../../entry.dart';
+import 'debt_payoff.dart';
+
+/// Receives debt records from its caller; it never queries or writes the database.
+class DebtPayoffScreen extends StatefulWidget {
+  const DebtPayoffScreen({super.key,required this.debts,required this.onConfirmDebts,this.initialBudgetCents,this.firstMonth});
+  final List<PayoffDebt> debts;
+  final ValueChanged<List<PayoffDebt>> onConfirmDebts;
+  final int? initialBudgetCents;
+  final String? firstMonth;
+  @override State<DebtPayoffScreen> createState()=>_DebtPayoffScreenState();
+}
+class _DebtPayoffScreenState extends State<DebtPayoffScreen>{
+  late List<PayoffDebt> debts;
+  late final TextEditingController budget;
+  late final List<TextEditingController> rates,payments;
+  late final String firstMonth;
+  DebtPayoffResult? result;
+  String? error;
+  @override void initState(){
+    super.initState();
+    debts=List.of(widget.debts);
+    budget=TextEditingController(text:widget.initialBudgetCents==null?'':formatCents(widget.initialBudgetCents!));
+    rates=debts.map((d)=>TextEditingController(text:d.annualRateBps==null?'':(d.annualRateBps!/100).toStringAsFixed(2))).toList();
+    payments=debts.map((d)=>TextEditingController(text:d.requiredPaymentCents==null?'':formatCents(d.requiredPaymentCents!))).toList();
+    final now=DateTime.now();
+    firstMonth=widget.firstMonth??now.year.toString().padLeft(4,'0')+'-'+now.month.toString().padLeft(2,'0');
+  }
+  @override void dispose(){budget.dispose();for(final c in rates)c.dispose();for(final c in payments)c.dispose();super.dispose();}
+
+  void calculate(){
+    final available=parseCents(budget.text);
+    if(available==null){setState(()=>error='Enter your total monthly debt repayment budget.');return;}
+    final confirmed=<PayoffDebt>[];
+    for(var i=0;i<debts.length;i++){
+      final d=debts[i];
+      final rate=d.balanceCents==0&&rates[i].text.trim().isEmpty?null:double.tryParse(rates[i].text.trim());
+      final amount=d.balanceCents==0&&payments[i].text.trim().isEmpty?null:parseCents(payments[i].text);
+      if(d.balanceCents>0&&(rate==null||!rate.isFinite||rate<0||rate>1000)){
+        setState(()=>error='Enter a valid annual interest rate for '+d.name+'.');return;
+      }
+      if(d.balanceCents>0&&(amount==null||amount<0)){
+        setState(()=>error='Enter or confirm the required monthly payment for '+d.name+'.');return;
+      }
+      confirmed.add(PayoffDebt(id:d.id,name:d.name,kind:d.kind,balanceCents:d.balanceCents,
+        annualRateBps:rate==null?null:(rate*100).round(),
+        minimumPaymentCents:d.kind==DebtKind.creditCard?amount:null,
+        fixedPaymentCents:d.kind==DebtKind.creditCard?null:amount,
+        extraPaymentsAllowed:d.kind==DebtKind.creditCard?true:d.extraPaymentsAllowed));
+    }
+    try{
+      final calculated=const DebtPayoffCalculator().calculate(debts:confirmed,monthlyBudgetCents:available,firstMonth:firstMonth);
+      setState(()=>{result=calculated;error=null;});
+      if(!calculated.needsInput)widget.onConfirmDebts(List.unmodifiable(confirmed));
+    }on ArgumentError catch(e){setState(()=>error=e.message.toString());}
+  }
+
+  @override Widget build(BuildContext context)=>Scaffold(
+    appBar:AppBar(title:const Text('Debt payoff plan')),
+    body:ListView(padding:const EdgeInsets.all(16),children:[
+      const Text('Plan your repayments',style:TextStyle(fontSize:23,fontWeight:FontWeight.w800)),
+      const SizedBox(height:6),
+      const Text('Confirm the interest rate and required payment from each statement or agreement.'),
+      const SizedBox(height:16),
+      TextField(controller:budget,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Total monthly debt budget (LKR)')),
+      const SizedBox(height:16),
+      const Text('Your debts',style:TextStyle(fontSize:18,fontWeight:FontWeight.w700)),
+      for(var i=0;i<debts.length;i++) Card(margin:const EdgeInsets.only(top:10),child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text(debts[i].name,style:const TextStyle(fontWeight:FontWeight.w700)),
+        Text('Outstanding: LKR '+formatCents(debts[i].balanceCents)),
+        TextField(controller:rates[i],keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:const InputDecoration(labelText:'Annual interest rate (%)')),
+        TextField(controller:payments[i],keyboardType:TextInputType.number,decoration:InputDecoration(labelText:debts[i].kind==DebtKind.creditCard?'Statement minimum payment (LKR)':'Contractual monthly instalment (LKR)')),
+        if(debts[i].kind!=DebtKind.creditCard)const Padding(padding:EdgeInsets.only(top:6),child:Text('Extra loan/lease payments remain disabled unless their terms are confirmed by the caller.',style:TextStyle(fontSize:12))),
+      ]))),
+      const SizedBox(height:14),
+      FilledButton.icon(onPressed:calculate,icon:const Icon(Icons.calculate_outlined),label:const Text('Calculate both plans')),
+      if(error!=null)Padding(padding:const EdgeInsets.only(top:12),child:_Notice(error!)),
+      if(result!=null)...[
+        const SizedBox(height:16),
+        if(result!.needsInput)_Notice('Missing rates: '+result!.missingRateDebtNames.join(', ')+'; missing payments: '+result!.missingPaymentDebtNames.join(', '))
+        else ...[
+          _PlanCard(title:'Highest interest first',plan:result!.avalanche!),
+          const SizedBox(height:12),
+          _PlanCard(title:'Smallest balance first',plan:result!.snowball!),
+        ],
+      ],
+      const SizedBox(height:20),
+      const Text('Estimate method: opening monthly balance × annual rate ÷ 12, rounded to cents. Actual lender calculations may use daily balances, fees and billing-cycle rules. Confirm loan/lease early-settlement terms before paying extra.',style:TextStyle(fontSize:12)),
+    ]),
+  );
+}
+
+class _PlanCard extends StatelessWidget{
+  const _PlanCard({required this.title,required this.plan});
+  final String title;
+  final DebtPayoffPlan plan;
+  @override Widget build(BuildContext context){
+    if(!plan.isFeasible)return _Notice(title+' is not feasible. Required minimums/instalments: LKR '+formatCents(plan.minimumTotalCents)+'. Monthly shortfall: LKR '+formatCents(plan.budgetShortfallCents)+'. Debts requiring attention: '+plan.unmetDebtNames.join(', ')+'.');
+    return Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Text(title,style:const TextStyle(fontSize:17,fontWeight:FontWeight.w800)),
+      Text('Debt-free month: '+(plan.debtFreeMonth??'Not reached within 50 years')),
+      Text('Estimated interest: LKR '+formatCents(plan.totalInterestCents)),
+      Text('Total paid: LKR '+formatCents(plan.totalPaidCents)),
+      for(final w in plan.warnings)Padding(padding:const EdgeInsets.only(top:6),child:Text('Warning: '+w,style:TextStyle(color:Theme.of(context).colorScheme.error))),
+      const Divider(height:22),
+      for(final month in plan.months)ExpansionTile(tilePadding:EdgeInsets.zero,title:Text(month.month),subtitle:Text('Pay LKR '+formatCents(month.totalPaymentCents)+' • Interest LKR '+formatCents(month.totalInterestCents)),children:[
+        for(final line in month.lines)ListTile(dense:true,title:Text(line.debtName),subtitle:Text('Required LKR '+formatCents(line.requiredPaymentCents)+' + extra LKR '+formatCents(line.extraPaymentCents)+' • Interest LKR '+formatCents(line.interestCents)),trailing:Text('Left\nLKR '+formatCents(line.closingBalanceCents),textAlign:TextAlign.end)),
+      ]),
+    ])));
+  }
+}
+class _Notice extends StatelessWidget{
+  const _Notice(this.message);
+  final String message;
+  @override Widget build(BuildContext context)=>Card(color:Theme.of(context).colorScheme.errorContainer,child:Padding(padding:const EdgeInsets.all(14),child:Text(message)));
+}
