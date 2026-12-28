@@ -1051,8 +1051,7 @@ class Store {
     });
   }
 
-  /// Returns the encrypted on-disk file. Do not pass it to an image decoder.
-  File billFile(String name) {
+  File _billFile(String name) {
     if (name.isEmpty ||
         p.basename(name) != name ||
         name.contains('..') ||
@@ -1060,7 +1059,7 @@ class Store {
 
   Future<void> removeBill(String name) async {
     if (name.isEmpty) return;
-    final file = billFile(name);
+    final file = _billFile(name);
     if (await file.exists()) await file.delete();
   }
 
@@ -1091,7 +1090,7 @@ class Store {
 
   Future<void> writeBillBytes(String name, List<int> plaintext) async {
     final encoded = await encodeBillBytes(plaintext);
-    await billFile(name).writeAsBytes(encoded, flush: true);
+    await _billFile(name).writeAsBytes(encoded, flush: true);
   }
 
   Future<String> keepBill(String sourcePath) async {
