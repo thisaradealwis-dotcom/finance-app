@@ -48,6 +48,12 @@ Grand Total 170.00
       expect(draft.itemsTotalCents, 17000);
       expect(draft.billTotalCents, 17000);
       expect(draft.totalMatches, isTrue);
+      final verified = draft.copyWith(
+        items: [
+          for (final item in draft.items) item.copyWith(verified: true),
+        ],
+      );
+      expect(verified.canConfirm, isTrue);
     });
 
     test('includes VAT and service charge adjustments in the bill total', () {
