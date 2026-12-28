@@ -13,6 +13,7 @@ cat >> "$GRADLE" <<'GRADLE'
 dependencies {
     implementation("net.zetetic:sqlcipher-android:4.22.0@aar")
     implementation("androidx.sqlite:sqlite:2.7.0")
+    implementation("androidx.work:work-runtime-ktx:2.10.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }
@@ -20,6 +21,12 @@ dependencies {
 android {
     defaultConfig {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+    buildTypes {
+        getByName("debug") {
+            // Install the disposable POC beside the user's normal app; never share its data directory.
+            applicationIdSuffix = ".poc"
+        }
     }
 }
 GRADLE
