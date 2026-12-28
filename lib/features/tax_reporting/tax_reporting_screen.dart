@@ -240,13 +240,13 @@ class _TaxReportingScreenState extends State<TaxReportingScreen> {
           ),
           _moneyField(
             _foreignService,
-            'Qualifying foreign-service income (gross profit)',
-            helper: 'Only services rendered to a person for use outside Sri Lanka, received in foreign currency and remitted through a bank to Sri Lanka. Enter taxable profit, not turnover.',
+            'Qualifying foreign-service profit (LKR)',
+            helper: 'Only services rendered to a person for use outside Sri Lanka, received in foreign currency and remitted through a bank to Sri Lanka. Enter assessable profit after allowable expenses, not turnover. Enter the LKR equivalent using the exchange-rate basis accepted for your IRD return.',
           ),
           _moneyField(
             _foreignSource,
-            'Qualifying foreign-source income (gross)',
-            helper: 'Only gains/profits from a foreign source, earned in foreign currency and remitted through a bank to Sri Lanka.',
+            'Qualifying foreign-source gains/profits (LKR)',
+            helper: 'Only assessable gains/profits from a foreign source, earned in foreign currency and remitted through a bank to Sri Lanka. Enter the LKR equivalent using the exchange-rate basis accepted for your IRD return.',
           ),
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,
