@@ -55,8 +55,20 @@ class WorkspaceRepositoryPoc {
     Map<String, Object?> member,
     String? accountId,
   ) async {
+    if (accountId == null || accountId.isEmpty) {
+      return member['role'] == 'owner';
+    }
+    // A grant is not sufficient by itself: the account must also belong to
+    // this workspace. This prevents malformed cross-workspace grants/rows.
+    final accounts = await executor.query(
+      'financial_accounts',
+      columns: ['id'],
+      where: 'id = ? AND workspace_id = ?',
+      whereArgs: [accountId, _session.workspaceId],
+      limit: 1,
+    );
+    if (accounts.isEmpty) return false;
     if (member['role'] == 'owner') return true;
-    if (accountId == null || accountId.isEmpty) return false;
     final rows = await executor.query(
       'workspace_member_accounts',
       columns: ['account_id'],
@@ -75,7 +87,10 @@ class WorkspaceRepositoryPoc {
       if (member['role'] == 'owner') {
         return txn.query(
           'entries',
-          where: 'workspace_id = ? AND deleted = 0',
+          where: 'workspace_id = ? AND deleted = 0 AND '
+              '(account_id IS NULL OR EXISTS ('
+              'SELECT 1 FROM financial_accounts fa '
+              'WHERE fa.id = entries.account_id AND fa.workspace_id = entries.workspace_id))',
           whereArgs: [_session.workspaceId],
           orderBy: 'date DESC, id',
         );
