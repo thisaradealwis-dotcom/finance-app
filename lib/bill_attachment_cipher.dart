@@ -214,6 +214,7 @@ class BillAttachmentCipher {
       final verified = await decryptBytes(
         await target.readAsBytes(),
         databaseKey,
+        fileName: relative,
       );
       if (!_sameBytes(original, verified)) {
         throw StateError('Bill-photo encryption verification failed.');
