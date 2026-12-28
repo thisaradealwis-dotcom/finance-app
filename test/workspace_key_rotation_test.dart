@@ -1,0 +1,167 @@
+import 'dart:convert';
+
+import 'package:finance_app/security/device_key_vault.dart';
+import 'package:finance_app/workspace/device_identity_vault.dart';
+import 'package:finance_app/workspace/workspace_key_rotation.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+class MemorySecureValueStore implements SecureValueStore {
+  final Map<String, String> values = {};
+  @override
+  Future<String?> read(String key) async => values[key];
+  @override
+  Future<void> write(String key, String value) async => values[key] = value;
+}
+
+void main() {
+  const ownerId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const memberId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  const removedId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  const workspace = 'family-rotation-test';
+
+  late DeviceIdentityVault ownerVault;
+  late DeviceIdentityVault memberVault;
+  late DeviceIdentityVault removedVault;
+  late DeviceIdentity owner;
+  late DeviceIdentity member;
+  late DeviceIdentity removed;
+
+  setUp(() async {
+    ownerVault = DeviceIdentityVault(MemorySecureValueStore());
+    memberVault = DeviceIdentityVault(MemorySecureValueStore());
+    removedVault = DeviceIdentityVault(MemorySecureValueStore());
+    owner = await ownerVault.getOrCreate(deviceId: ownerId);
+    member = await memberVault.getOrCreate(deviceId: memberId);
+    removed = await removedVault.getOrCreate(deviceId: removedId);
+  });
+
+  WorkspaceKeyRotationRecipient recipient(DeviceIdentity identity) =>
+      WorkspaceKeyRotationRecipient(
+        deviceId: identity.deviceId,
+        encryptionPublicKey: identity.encryptionPublicKey,
+        signingPublicKey: identity.signingPublicKey,
+      );
+
+  Future<WorkspaceKeyRotationManifest> manifest({
+    List<WorkspaceKeyRotationRecipient>? recipients,
+  }) => WorkspaceKeyRotationProtocol.createManifest(
+    ownerVault: ownerVault,
+    owner: owner,
+    workspaceId: workspace,
+    rotationId: 'rotation-2',
+    previousKeyVersion: 1,
+    newKeyVersion: 2,
+    recipients: recipients ?? [recipient(member)],
+    now: DateTime.now().toUtc(),
+  );
+
+  test('owner signs manifest and remaining member decrypts new key', () async {
+    final signed = await manifest();
+    expect(await WorkspaceKeyRotationProtocol.verifyManifest(signed), isTrue);
+    final newKey = List<int>.generate(32, (i) => (i * 5 + 17) % 256);
+    final wrapped = await WorkspaceKeyRotationProtocol.wrapForRecipient(
+      ownerVault: ownerVault,
+      owner: owner,
+      manifest: signed,
+      recipient: recipient(member),
+      newWorkspaceKey: newKey,
+    );
+    final recovered = await WorkspaceKeyRotationProtocol.unwrap(
+      recipientVault: memberVault,
+      recipient: member,
+      manifest: signed,
+      envelope: wrapped,
+    );
+    expect(recovered, newKey);
+    expect(wrapped.encode(), isNot(contains(base64Encode(newKey))));
+  });
+
+  test('removed device excluded from signed recipient list cannot decrypt', () async {
+    final signed = await manifest();
+    final wrapped = await WorkspaceKeyRotationProtocol.wrapForRecipient(
+      ownerVault: ownerVault, owner: owner, manifest: signed,
+      recipient: recipient(member), newWorkspaceKey: List<int>.filled(32, 4),
+    );
+    await expectLater(
+      WorkspaceKeyRotationProtocol.unwrap(
+        recipientVault: removedVault, recipient: removed,
+        manifest: signed, envelope: wrapped,
+      ),
+      throwsStateError,
+    );
+  });
+
+  test('tampered recipient list invalidates owner signature', () async {
+    final signed = await manifest();
+    final tampered = WorkspaceKeyRotationManifest(
+      version: signed.version, workspaceId: signed.workspaceId,
+      rotationId: signed.rotationId,
+      previousKeyVersion: signed.previousKeyVersion,
+      newKeyVersion: signed.newKeyVersion,
+      createdAtEpochMs: signed.createdAtEpochMs,
+      senderDeviceId: signed.senderDeviceId,
+      senderEncryptionPublicKey: signed.senderEncryptionPublicKey,
+      senderSigningPublicKey: signed.senderSigningPublicKey,
+      recipients: [recipient(member), recipient(removed)],
+      signature: signed.signature,
+    );
+    expect(await WorkspaceKeyRotationProtocol.verifyManifest(tampered), isFalse);
+  });
+
+  test('duplicate recipients, non-incrementing version and invalid keys are rejected', () async {
+    await expectLater(
+      WorkspaceKeyRotationProtocol.createManifest(
+        ownerVault: ownerVault, owner: owner, workspaceId: workspace,
+        rotationId: 'bad-rotation', previousKeyVersion: 1, newKeyVersion: 3,
+        recipients: [recipient(member)],
+      ),
+      throwsArgumentError,
+    );
+    await expectLater(
+      WorkspaceKeyRotationProtocol.createManifest(
+        ownerVault: ownerVault, owner: owner, workspaceId: workspace,
+        rotationId: 'duplicate-rotation', previousKeyVersion: 1, newKeyVersion: 2,
+        recipients: [recipient(member), recipient(member)],
+      ),
+      throwsArgumentError,
+    );
+    await expectLater(
+      WorkspaceKeyRotationProtocol.createManifest(
+        ownerVault: ownerVault, owner: owner, workspaceId: workspace,
+        rotationId: 'invalid-key', previousKeyVersion: 1, newKeyVersion: 2,
+        recipients: [const WorkspaceKeyRotationRecipient(
+          deviceId: 'bad-device', encryptionPublicKey: 'bad', signingPublicKey: 'bad',
+        )],
+      ),
+      throwsArgumentError,
+    );
+  });
+
+  test('recipient cannot use envelope with a different key version', () async {
+    final signed = await manifest();
+    final wrapped = await WorkspaceKeyRotationProtocol.wrapForRecipient(
+      ownerVault: ownerVault, owner: owner, manifest: signed,
+      recipient: recipient(member), newWorkspaceKey: List<int>.filled(32, 8),
+    );
+    final changed = WorkspaceRotatedKeyEnvelope(
+      version: wrapped.version, workspaceId: wrapped.workspaceId,
+      rotationId: wrapped.rotationId, keyVersion: 3,
+      manifestDigest: wrapped.manifestDigest,
+      senderDeviceId: wrapped.senderDeviceId,
+      senderEncryptionPublicKey: wrapped.senderEncryptionPublicKey,
+      senderSigningPublicKey: wrapped.senderSigningPublicKey,
+      recipientDeviceId: wrapped.recipientDeviceId,
+      recipientEncryptionPublicKey: wrapped.recipientEncryptionPublicKey,
+      recipientSigningPublicKey: wrapped.recipientSigningPublicKey,
+      nonce: wrapped.nonce, ciphertext: wrapped.ciphertext,
+      mac: wrapped.mac, signature: wrapped.signature,
+    );
+    await expectLater(
+      WorkspaceKeyRotationProtocol.unwrap(
+        recipientVault: memberVault, recipient: member,
+        manifest: signed, envelope: changed,
+      ),
+      throwsStateError,
+    );
+  });
+}
