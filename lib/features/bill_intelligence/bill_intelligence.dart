@@ -12,6 +12,9 @@ class BillItemDraft {
     this.quantity = 1,
     this.unitPriceCents,
     this.category = 'Other',
+    this.amountValid = true,
+    this.quantityValid = true,
+    this.unitPriceValid = true,
     this.verified = false,
   });
 
@@ -21,6 +24,9 @@ class BillItemDraft {
   final int quantity;
   final int? unitPriceCents;
   final String category;
+  final bool amountValid;
+  final bool quantityValid;
+  final bool unitPriceValid;
   final bool verified;
 
   BillItemDraft copyWith({
@@ -30,6 +36,9 @@ class BillItemDraft {
     int? unitPriceCents,
     bool clearUnitPrice = false,
     String? category,
+    bool? amountValid,
+    bool? quantityValid,
+    bool? unitPriceValid,
     bool? verified,
   }) =>
       BillItemDraft(
@@ -39,6 +48,9 @@ class BillItemDraft {
         quantity: quantity ?? this.quantity,
         unitPriceCents: clearUnitPrice ? null : (unitPriceCents ?? this.unitPriceCents),
         category: category ?? this.category,
+        amountValid: amountValid ?? this.amountValid,
+        quantityValid: quantityValid ?? this.quantityValid,
+        unitPriceValid: unitPriceValid ?? this.unitPriceValid,
         verified: verified ?? this.verified,
       );
 }
@@ -65,6 +77,10 @@ class BillOcrDraft {
         (item) =>
             item.verified &&
             item.description.trim().isNotEmpty &&
+            item.amountValid &&
+            item.quantityValid &&
+            item.unitPriceValid &&
+            item.quantity > 0 &&
             item.amountCents > 0,
       );
 
