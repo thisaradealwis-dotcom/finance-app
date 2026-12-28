@@ -125,7 +125,7 @@ class _SmsScreenState extends State<SmsScreen> {
     } on PlatformException catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not queue background scan: ${error.message}')),
+        const SnackBar(content: Text('Could not queue the background scan.')),
       );
     }
   }
@@ -299,12 +299,12 @@ class _SmsScreenState extends State<SmsScreen> {
             'Bills found are under Bills & due dates.'
             '${(raw?.length ?? 0) >= 3000 ? ' Only the newest 3000 messages were read. Choose a shorter period for older ones.' : ''}';
       });
-    } on PlatformException catch (_) {
+    } on PlatformException catch (e) {
       if (!mounted) return;
       setState(() => _status = e.code == 'denied'
           ? 'Permission not given. Open phone Settings, Apps, finance_app, '
               'Permissions, SMS, Allow.'
-          : 'Could not read SMS: ${e.message}');
+          : 'Could not read the selected SMS messages.');
     } catch (_) {
       if (!mounted) return;
       setState(() => _status = 'Could not process the selected SMS messages.');
