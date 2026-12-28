@@ -1,0 +1,105 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:finance_app/features/debt_payoff/debt_payoff.dart';
+import 'package:finance_app/features/debt_payoff/debt_payoff_screen.dart';
+
+void main() {
+  testWidgets('shows missing rate, minimum payment and due day', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: DebtPayoffScreen(
+        debts: const [
+          PayoffDebt(
+            id: 'card-1',
+            name: 'Test card',
+            kind: DebtKind.creditCard,
+            balanceCents: 100000,
+          ),
+        ],
+        onConfirmDebts: (_) {},
+        firstMonth: '2027-01',
+      ),
+    ));
+
+    await tester.enterText(find.byType(TextField).first, '200.00');
+    await tester.tap(find.text('Calculate both plans'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.textContaining('Missing rates: Test card'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('missing payments: Test card'), findsOneWidget);
+    expect(find.textContaining('missing due days: Test card'), findsOneWidget);
+    expect(find.text('Highest interest first'), findsNothing);
+  });
+
+  testWidgets('renders both strategies and returns confirmed debt inputs',
+      (tester) async {
+    List<PayoffDebt>? confirmed;
+
+    await tester.pumpWidget(MaterialApp(
+      home: DebtPayoffScreen(
+        debts: const [
+          PayoffDebt(
+            id: 'card-1',
+            name: 'Test card',
+            kind: DebtKind.creditCard,
+            balanceCents: 100000,
+            annualRateBps: 2400,
+            minimumPaymentCents: 10000,
+            dueDay: 10,
+          ),
+        ],
+        onConfirmDebts: (value) => confirmed = value,
+        firstMonth: '2027-01',
+      ),
+    ));
+
+    await tester.enterText(find.byType(TextField).first, '200.00');
+    await tester.tap(find.text('Calculate both plans'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Highest interest first'), findsOneWidget);
+    expect(find.text('Smallest balance first'), findsOneWidget);
+    expect(confirmed, isNotNull);
+    expect(confirmed, hasLength(1));
+    expect(confirmed!.single.annualRateBps, 2400);
+    expect(confirmed!.single.minimumPaymentCents, 10000);
+    expect(confirmed!.single.dueDay, 10);
+  });
+
+  testWidgets('shows per-debt allocation when the budget is below minimums',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: DebtPayoffScreen(
+        debts: const [
+          PayoffDebt(
+            id: 'card-1',
+            name: 'Test card',
+            kind: DebtKind.creditCard,
+            balanceCents: 100000,
+            annualRateBps: 2400,
+            minimumPaymentCents: 10000,
+            dueDay: 10,
+          ),
+        ],
+        onConfirmDebts: (_) {},
+        firstMonth: '2027-01',
+      ),
+    ));
+
+    await tester.enterText(find.byType(TextField).first, '50.00');
+    await tester.tap(find.text('Calculate both plans'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Highest interest first is not feasible'), findsOneWidget);
+    expect(find.text('Smallest balance first is not feasible'), findsOneWidget);
+    expect(find.textContaining('Monthly shortfall: LKR 50.00'), findsNWidgets(2));
+    expect(
+      find.textContaining(
+        'Test card: required LKR 100.00, allocated LKR 50.00, unpaid LKR 50.00',
+      ),
+      findsNWidgets(2),
+    );
+  });
+}
