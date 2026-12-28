@@ -143,17 +143,12 @@ class Store {
       }
       await DatabaseKeyProvider.markInitialized();
 
-      // A plaintext retention copy is removed only after the encrypted store
-      // has opened and passed its runtime integrity checks.
-      try {
-        await LegacyDatabaseMigration.cleanupAfterVerifiedOpen(
-          databasePath,
-          billDir,
-        );
-      } catch (_) {
-        // A cleanup failure must not make a verified encrypted database
-        // inaccessible. The next successful open retries the cleanup.
-      }
+      // Do not expose the store if any retained plaintext migration copy
+      // cannot be removed after the encrypted database has been verified.
+      await LegacyDatabaseMigration.cleanupAfterVerifiedOpen(
+        databasePath,
+        billDir,
+      );
       return Store._(db, billDir, databaseKey: databaseKey);
     } catch (_) {
       await db.close();
