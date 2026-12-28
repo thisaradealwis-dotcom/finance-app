@@ -42,6 +42,7 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
   bool _asking = false;
   DateTime? _leftAt;
   bool _didNotifyUnlocked = false;
+  bool _deviceSecure = false;
 
   @override
   void initState() {
@@ -59,7 +60,10 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
   Future<void> _start() async {
     final state = await lockState();
     if (!mounted) return;
-    setState(() => _locked = state.on && state.secure);
+    setState(() {
+      _deviceSecure = state.secure;
+      _locked = state.on;
+    });
     if (_locked == true) {
       await _unlock();
     } else {
@@ -102,7 +106,12 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
     _leftAt = null;
     if (left == null || DateTime.now().difference(left).inSeconds < 60) return;
     final lock = await lockState();
-    if (mounted && lock.on && lock.secure) setState(() => _locked = true);
+    if (mounted) {
+      setState(() {
+        _deviceSecure = lock.secure;
+        if (lock.on) _locked = true;
+      });
+    }
   }
 
   @override
@@ -123,6 +132,15 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
                         const Icon(Icons.lock_outline, size: 48),
                         const SizedBox(height: 12),
                         const Text('My Finance is locked'),
+                        const SizedBox(height: 8),
+                        if (!_deviceSecure)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 24),
+                            child: Text(
+                              'App lock is enabled, but this phone has no secure screen lock. Set a PIN, pattern, or password in Android Settings. Your financial data will remain locked until then.',
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
                         const SizedBox(height: 12),
                         FilledButton(onPressed: _unlock, child: const Text('Unlock')),
                       ],
