@@ -91,6 +91,24 @@ class Phase2CryptoPocTest {
         assertTrue("Keystore key must require recent user authentication", manager.isAuthenticationBound(key))
     }
 
+
+    @Test
+    fun missingPreviouslyProvisionedKeystoreKeyIsNotSilentlyRegenerated() {
+        val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+        org.junit.Assume.assumeTrue("Requires a configured secure device credential", keyguard.isDeviceSecure)
+        val manager = Phase2KeyManager(context)
+        manager.createOrLoadAuthenticationBoundKey()
+        manager.simulateMissingKeyForPoc()
+
+        var rejected = false
+        try {
+            manager.createOrLoadAuthenticationBoundKey()
+        } catch (_: IllegalStateException) {
+            rejected = true
+        }
+        assertTrue("Missing provisioned key must fail closed, not regenerate", rejected)
+    }
+
     @Test
     fun disposablePlaintextMigrationCopiesDataAndRollbackLeavesSourceUntouched() {
         val directory = File(context.cacheDir, "phase2-sqlcipher-poc-migration").apply {
