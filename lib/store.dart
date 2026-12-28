@@ -145,14 +145,15 @@ class Store {
           throw StateError('The encrypted database failed integrity validation.');
         }
       }
-      await DatabaseKeyProvider.markInitialized();
-
-      // Do not expose the store if any retained plaintext migration copy
-      // cannot be removed after the encrypted database has been verified.
+      // Keep the native migration-pending marker until the encrypted
+      // database and every attachment have been re-validated and all retained
+      // plaintext copies have been safely retired.
       await LegacyDatabaseMigration.cleanupAfterVerifiedOpen(
         databasePath,
         billDir,
+        databaseKey,
       );
+      await DatabaseKeyProvider.markInitialized();
       return Store._(db, billDir, databaseKey: databaseKey);
     } catch (_) {
       await db.close();
