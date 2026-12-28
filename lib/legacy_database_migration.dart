@@ -58,7 +58,7 @@ class LegacyDatabaseMigration {
           await main.rename(failed.path);
           await legacy.rename(databasePath);
           await _moveSidecars(legacy.path, databasePath);
-          await BillAttachmentCipher.rollbackToLegacyDirectory(billDirectory);
+          await BillAttachmentCipher.rollbackToLegacyDirectory(billDirectory, databaseKey);
           rethrow;
         }
       } else {
@@ -77,7 +77,7 @@ class LegacyDatabaseMigration {
         if (await legacy.exists()) {
           await _rollbackActivatedDatabase(databasePath);
         }
-        await BillAttachmentCipher.rollbackToLegacyDirectory(billDirectory);
+        await BillAttachmentCipher.rollbackToLegacyDirectory(billDirectory, databaseKey);
         rethrow;
       }
       return;
@@ -178,7 +178,7 @@ class LegacyDatabaseMigration {
       );
     } catch (_) {
       await _rollbackActivatedDatabase(databasePath);
-      await BillAttachmentCipher.rollbackToLegacyDirectory(billDirectory);
+      await BillAttachmentCipher.rollbackToLegacyDirectory(billDirectory, databaseKey);
       rethrow;
     }
   }
