@@ -183,4 +183,35 @@ void main() {
     expect(find.textContaining('Estimated interest:'), findsNothing);
     expect(find.textContaining('Total paid:'), findsNothing);
   });
+  testWidgets('clearly discloses that the entered card minimum is fixed in the projection', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: DebtPayoffScreen(
+        debts: const [
+          PayoffDebt(
+            id: 'card-fixed',
+            name: 'Fixed assumption card',
+            kind: DebtKind.creditCard,
+            balanceCents: 100000,
+            annualRateBps: 2400,
+            minimumPaymentCents: 10000,
+            dueDay: 10,
+          ),
+        ],
+        onConfirmDebts: (_) {},
+        firstMonth: '2027-01',
+      ),
+    ));
+
+    expect(
+      find.textContaining('Assumed fixed at this amount every month.'),
+      findsOneWidget,
+    );
+    await tester.scrollUntilVisible(
+      find.textContaining('held fixed for every projected month'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('held fixed for every projected month'), findsOneWidget);
+  });
+
 }
