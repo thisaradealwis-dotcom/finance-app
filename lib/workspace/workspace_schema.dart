@@ -1,3 +1,4 @@
+import 'workspace_delta_journal.dart';
 import 'dart:math';
 import 'package:sqflite_sqlcipher/sqflite.dart' show DatabaseExecutor, ConflictAlgorithm;
 
@@ -12,6 +13,7 @@ class WorkspaceSchema {
     final now=DateTime.now().toUtc().millisecondsSinceEpoch;
     final workspaceId=await _personal(db,now);
     await _createMembershipTables(db);
+    await WorkspaceDeltaJournal.ensureSchema(db);
     final deviceId=await _device(db,workspaceId,now);
     for(final table in scopedTables) {
       final exists=await db.rawQuery(
