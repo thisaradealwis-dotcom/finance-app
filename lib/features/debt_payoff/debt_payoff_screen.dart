@@ -15,6 +15,7 @@ class _DebtPayoffScreenState extends State<DebtPayoffScreen>{
   late List<PayoffDebt> debts;
   late final TextEditingController budget;
   late final List<TextEditingController> rates,payments;
+  late final List<bool> extraAllowed;
   late final String firstMonth;
   DebtPayoffResult? result;
   String? error;
@@ -24,6 +25,7 @@ class _DebtPayoffScreenState extends State<DebtPayoffScreen>{
     budget=TextEditingController(text:widget.initialBudgetCents==null?'':formatCents(widget.initialBudgetCents!));
     rates=debts.map((d)=>TextEditingController(text:d.annualRateBps==null?'':(d.annualRateBps!/100).toStringAsFixed(2))).toList();
     payments=debts.map((d)=>TextEditingController(text:d.requiredPaymentCents==null?'':formatCents(d.requiredPaymentCents!))).toList();
+    extraAllowed=debts.map((d)=>d.extraPaymentsAllowed).toList();
     final now=DateTime.now();
     firstMonth=widget.firstMonth??now.year.toString().padLeft(4,'0')+'-'+now.month.toString().padLeft(2,'0');
   }
@@ -47,7 +49,7 @@ class _DebtPayoffScreenState extends State<DebtPayoffScreen>{
         annualRateBps:rate==null?null:(rate*100).round(),
         minimumPaymentCents:d.kind==DebtKind.creditCard?amount:null,
         fixedPaymentCents:d.kind==DebtKind.creditCard?null:amount,
-        extraPaymentsAllowed:d.kind==DebtKind.creditCard?true:d.extraPaymentsAllowed));
+        extraPaymentsAllowed:d.kind==DebtKind.creditCard?true:extraAllowed[i]));
     }
     try{
       final calculated=const DebtPayoffCalculator().calculate(debts:confirmed,monthlyBudgetCents:available,firstMonth:firstMonth);
@@ -71,7 +73,7 @@ class _DebtPayoffScreenState extends State<DebtPayoffScreen>{
         Text('Outstanding: LKR '+formatCents(debts[i].balanceCents)),
         TextField(controller:rates[i],keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:const InputDecoration(labelText:'Annual interest rate (%)')),
         TextField(controller:payments[i],keyboardType:TextInputType.number,decoration:InputDecoration(labelText:debts[i].kind==DebtKind.creditCard?'Statement minimum payment (LKR)':'Contractual monthly instalment (LKR)')),
-        if(debts[i].kind!=DebtKind.creditCard)const Padding(padding:EdgeInsets.only(top:6),child:Text('Extra loan/lease payments remain disabled unless their terms are confirmed by the caller.',style:TextStyle(fontSize:12))),
+        if(debts[i].kind!=DebtKind.creditCard)CheckboxListTile(contentPadding:EdgeInsets.zero,value:extraAllowed[i],onChanged:(v)=>setState(()=>extraAllowed[i]=v??false),title:const Text('I confirmed extra/early payments are allowed without unmodelled fees.'),controlAffinity:ListTileControlAffinity.leading),
       ]))),
       const SizedBox(height:14),
       FilledButton.icon(onPressed:calculate,icon:const Icon(Icons.calculate_outlined),label:const Text('Calculate both plans')),
