@@ -42,7 +42,7 @@ class EncryptedBackupRestorer {
         }
         final existing = File(p.join(billDirectory.path, originalName));
         if (await existing.exists()) {
-          final current = await existing.readAsBytes();
+          final current = await store.readBillBytes(originalName);
           if (listEquals(current, item.value)) {
             attachmentNames[originalName] = originalName;
             continue;
@@ -54,8 +54,9 @@ class EncryptedBackupRestorer {
             : originalName;
         final staged = File(p.join(staging.path, targetName));
         final target = File(p.join(billDirectory.path, targetName));
-        await staged.writeAsBytes(item.value, flush: true);
-        if (await staged.length() != item.value.length) {
+        final encryptedBytes = await store.encodeBillBytes(item.value);
+        await staged.writeAsBytes(encryptedBytes, flush: true);
+        if (await staged.length() != encryptedBytes.length) {
           throw const FormatException('A backup attachment could not be staged.');
         }
         stagedFiles.add((staged: staged, target: target));
