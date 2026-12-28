@@ -55,9 +55,9 @@ class _HomeScreenState extends State<HomeScreen> {
       if (mounted && key == _monthKey) {
         setState(() { _entries = entries; _lastBackup = lastBackup; _loading = false; });
       }
-    } catch (error) {
+    } catch (_) {
       if (mounted && key == _monthKey) {
-        setState(() { _error = 'Could not load records: $error'; _loading = false; });
+        setState(() { _error = 'Could not load records. Your stored data has not been intentionally deleted.'; _loading = false; });
       }
     }
   }
@@ -103,8 +103,8 @@ class _HomeScreenState extends State<HomeScreen> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text('Copied ${entries.length} records. Paste them into a spreadsheet.'),
       ));
-    } catch (error) {
-      if (mounted) _say('Could not export records: $error');
+    } catch (_) {
+      if (mounted) _say('Could not export records.');
     }
   }
 
@@ -223,7 +223,7 @@ class _HomeScreenState extends State<HomeScreen> {
             '${bundle.backup.entries.length} records, '
             '${bundle.backup.dues.length} bills, and '
             '${bundle.attachments.length} bill photos were verified. '
-            'No records on this phone have been changed. Full restore activation is being completed separately.',
+            'No records on this phone have been changed by this verification.',
           ),
           actions: [
             FilledButton(
@@ -292,8 +292,8 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       final text = await openTextFile();
       if (text != null) await _restoreText(text);
-    } catch (error) {
-      if (mounted) _say('Could not open the file: $error');
+    } catch (_) {
+      if (mounted) _say('Could not open the selected backup file.');
     }
   }
 
@@ -320,8 +320,8 @@ class _HomeScreenState extends State<HomeScreen> {
       await _load();
     } on FormatException {
       if (mounted) _say('This is not a complete backup. Nothing was changed.');
-    } catch (error) {
-      if (mounted) _say('Could not restore: $error');
+    } catch (_) {
+      if (mounted) _say('Could not restore the legacy backup. Your existing records were kept.');
     }
   }
 
