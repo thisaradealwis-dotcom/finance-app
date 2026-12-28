@@ -192,5 +192,28 @@ Grand Total 200.00
       expect(draft.billTotalCents, 20000);
       expect(draft.unresolvedLines, isEmpty);
     });
+
+    test('extracts quantity columns without an x separator', () {
+      final draft = BillTextParser().parse('''
+Rice 2 150.00 300.00
+Grand Total 300.00
+''');
+
+      expect(draft.items, hasLength(1));
+      expect(draft.items.single.description, 'Rice');
+      expect(draft.items.single.quantity, 2);
+      expect(draft.items.single.unitPriceCents, 15000);
+      expect(draft.items.single.amountCents, 30000);
+    });
+
+    test('does not treat incomplete quantity columns as one item amount', () {
+      final draft = BillTextParser().parse('''
+Rice 2 150.00
+Grand Total 300.00
+''');
+
+      expect(draft.items, isEmpty);
+      expect(draft.unresolvedLines, ['Rice 2 150.00']);
+    });
   });
 }
