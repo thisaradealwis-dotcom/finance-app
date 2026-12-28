@@ -201,12 +201,48 @@ class LegacyDatabaseMigration {
   static Future<void> cleanupAfterVerifiedOpen(
     String databasePath,
     Directory billDirectory,
+    String databaseKey,
   ) async {
     final legacy = legacyPath(databasePath);
+    final legacyPhotos = Directory('${billDirectory.path}.legacy-plaintext');
+    final source = File(_sourcePath(databasePath));
+    final candidate = File(_candidatePath(databasePath));
+    final failed = File('$databasePath.migration-failed');
+    final hasRetainedState =
+        await File(legacy).exists() ||
+        await legacyPhotos.exists() ||
+        await source.exists() ||
+        await candidate.exists() ||
+        await failed.exists();
+
+    if (hasRetainedState) {
+      // Re-validate both encrypted data sets immediately before deleting the
+      // only retained plaintext copies. A previous successful open is not
+      // enough: the process may have crashed before cleanup completed.
+      await BillAttachmentCipher.migrateDirectory(
+        directory: billDirectory,
+        databaseKey: databaseKey,
+      );
+      if (await File(legacy).exists()) {
+        await _validateActivatedCandidate(
+          databasePath,
+          legacy,
+          databaseKey,
+          billDirectory,
+        );
+      } else {
+        await _validateEncryptedOnly(
+          databasePath,
+          databaseKey,
+          billDirectory,
+        );
+      }
+    }
+
     await _deleteDatabaseSet(legacy);
-    await _deleteDatabaseSet(_sourcePath(databasePath));
-    await _deleteDatabaseSet(_candidatePath(databasePath));
-    await _deleteDatabaseSet('$databasePath.migration-failed');
+    await _deleteDatabaseSet(source.path);
+    await _deleteDatabaseSet(candidate.path);
+    await _deleteDatabaseSet(failed.path);
     final journal = File(_journalPath(databasePath));
     if (await journal.exists()) await journal.delete();
     final journalTemporary = File('${journal.path}.tmp');
