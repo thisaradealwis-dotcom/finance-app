@@ -9,7 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   testWidgets('saves verified bill as one expense with item rows', (tester) async {
     final draft = BillOcrDraft(
-      rawText: 'Rice 200.00\nMilk 100.00\nGrand Total 300.00',
+      rawText: 'Rice 200.00\nMilk 100.00\nDiscount 10.00\nGrand Total 290.00',
       items: const [
         BillItemDraft(
           id: 'ocr-1',
@@ -29,9 +29,17 @@ void main() {
           amountCents: 10000,
           verified: true,
         ),
+        BillItemDraft(
+          id: 'ocr-3',
+          description: 'Discount',
+          category: 'Other',
+          amountCents: -1000,
+          isAdjustment: true,
+          verified: true,
+        ),
       ],
       unresolvedLines: [],
-      billTotalCents: 30000,
+      billTotalCents: 29000,
     );
     Entry? savedEntry;
     List<BillItemRecord>? savedItems;
@@ -76,12 +84,14 @@ void main() {
 
     expect(savedEntry, isNotNull);
     expect(savedEntry!.isIncome, isFalse);
-    expect(savedEntry!.amountCents, 30000);
+    expect(savedEntry!.amountCents, 29000);
     expect(savedEntry!.billFile, 'receipt.jpg');
-    expect(savedItems, hasLength(2));
+    expect(savedItems, hasLength(3));
     expect(savedItems!.fold<int>(0, (sum, item) => sum + item.amountCents),
         savedEntry!.amountCents);
-    expect(savedItems!.map((item) => item.description), ['Rice', 'Milk']);
+    expect(savedItems!.map((item) => item.description), ['Rice', 'Milk', 'Discount']);
+    expect(savedItems!.last.amountCents, -1000);
+    expect(savedItems!.last.isAdjustment, isTrue);
     expect(savedItems!.every((item) => item.entryId == savedEntry!.id), isTrue);
   });
 }
