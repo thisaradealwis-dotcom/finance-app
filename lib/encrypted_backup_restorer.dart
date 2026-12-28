@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 
 import 'backup.dart';
 import 'backup_bundle.dart';
+import 'bill_attachment_cipher.dart';
 import 'entry.dart';
 import 'store.dart';
 
@@ -123,7 +124,25 @@ class EncryptedBackupRestorer {
   }
 
   static bool _safeName(String value) =>
-      RegExp(r'^[A-Za-z0-9._-]{1,128}$').hasMatch(value) &&
+      RegExp(r'^[A-Za-z0-9._-]{1,128}
+
+  static Future<String> _availableName(
+    Directory directory,
+    String originalName,
+  ) async {
+    final extension = p.extension(originalName);
+    final stem = p.basenameWithoutExtension(originalName);
+    for (var attempt = 0; attempt < 10; attempt++) {
+      final candidate = '$stem-restored-${newId()}$extension';
+      if (!await File(p.join(directory.path, candidate)).exists()) {
+        return candidate;
+      }
+    }
+    throw const FileSystemException('A unique attachment filename could not be allocated.');
+  }
+}
+).hasMatch(value) &&
+      value != BillAttachmentCipher.directoryMarkerFileName &&
       !value.contains('..');
 
   static Future<String> _availableName(
