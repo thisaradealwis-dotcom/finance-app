@@ -102,7 +102,9 @@ class BillTextParser {
   );
 
   static final RegExp _totalLine = RegExp(
-    r'\b(grand\s*total|net\s*total|total|amount\s*due|balance\s*due)\b',
+    r'^(?:grand\s*total|net\s*total|amount\s*due|balance\s*due|'
+    r'total(?:\s+(?:due|payable|amount))?)\s*[:\-]?\s*'
+    r'(?=(?:LKR|Rs\.?)?\s*\d)',
     caseSensitive: false,
   );
 
@@ -116,6 +118,12 @@ class BillTextParser {
   static final RegExp _quantityLine = RegExp(
     r'^(.*?)\s+(\d+(?:\.\d+)?)\s*[xX@]\s*'
     r'((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)\s+'
+    r'((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)\s*$',
+    caseSensitive: false,
+  );
+
+  static final RegExp _quantityWithoutLineTotal = RegExp(
+    r'^(.*?)\s+(\d+(?:\.\d+)?)\s*[xX@]\s*'
     r'((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)\s*$',
     caseSensitive: false,
   );
@@ -161,6 +169,13 @@ class BillTextParser {
           ));
           continue;
         }
+      }
+
+      // Do not misread a quantity × unit-price line as a single item
+      // amount when the printed line total is absent or ambiguous.
+      if (_quantityWithoutLineTotal.hasMatch(line)) {
+        unresolved.add(line);
+        continue;
       }
 
       final match = _amountAtEnd.firstMatch(line);
