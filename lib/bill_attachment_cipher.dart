@@ -112,8 +112,12 @@ class BillAttachmentCipher {
       final encrypted = await _directoryIsEncrypted(directory, databaseKey);
       if (encrypted) {
         if (hasLegacy) {
-          // Preserve both directories if they differ; do not guess which copy
-          // is authoritative or discard an attachment automatically.
+          // A missing/stale marker is rebuilt only after every active file has
+          // passed GCM authentication. Then compare the complete directory
+          // against the retained original before any cleanup is allowed.
+          if (!await _hasValidMarker(directory, databaseKey)) {
+            await _writeMarker(directory, databaseKey);
+          }
           await _validateDirectoryMatches(legacy, directory, databaseKey);
         } else {
           await _writeMarker(directory, databaseKey);
