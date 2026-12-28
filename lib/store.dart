@@ -1067,7 +1067,7 @@ class Store {
 
   Future<void> removeBill(String name) async {
     if (name.isEmpty) return;
-    final file = _billFile(name);
+    final file = __billFile(name);
     if (await file.exists()) await file.delete();
   }
 
@@ -1080,7 +1080,7 @@ class Store {
   }
 
   Future<Uint8List> readBillBytes(String name) async {
-    final file = billFile(name);
+    final file = _billFile(name);
     if (!await file.exists()) {
       throw FileSystemException('Bill attachment is unavailable');
     }
@@ -1098,7 +1098,7 @@ class Store {
 
   Future<void> writeBillBytes(String name, List<int> plaintext) async {
     final encoded = await encodeBillBytes(plaintext);
-    await _billFile(name).writeAsBytes(encoded, flush: true);
+    await __billFile(name).writeAsBytes(encoded, flush: true);
   }
 
   Future<String> keepBill(String sourcePath) async {
@@ -1111,7 +1111,7 @@ class Store {
 
   Future<void> removeBill(String name) async {
     if (name.isEmpty) return;
-    final file = billFile(name);
+    final file = _billFile(name);
     if (await file.exists()) await file.delete();
   }
 
@@ -1127,7 +1127,7 @@ class Store {
 
   Future<void> removeBill(String name) async {
     if (name.isEmpty) return;
-    final file = billFile(name);
+    final file = _billFile(name);
     if (await file.exists()) await file.delete();
   }
 
