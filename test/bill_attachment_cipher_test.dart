@@ -86,15 +86,17 @@ void main() {
 
   test('resumes activation after original directory was retained', () async {
     final directory = Directory('${temporaryDirectory.path}/bills');
+    await directory.create(recursive: true);
+    const photo = [1, 3, 5, 7, 9];
+    await File('${directory.path}/receipt.jpg').writeAsBytes(photo);
+
+    await BillAttachmentCipher.migrateDirectory(
+      directory: directory,
+      databaseKey: databaseKey,
+    );
     final legacy = Directory('${directory.path}.legacy-plaintext');
     final candidate = Directory('${directory.path}.encrypted-candidate');
-    await legacy.create(recursive: true);
-    await candidate.create(recursive: true);
-    const photo = [1, 3, 5, 7, 9];
-    await File('${legacy.path}/receipt.jpg').writeAsBytes(photo);
-    final encrypted =
-        await BillAttachmentCipher.encryptBytes(photo, databaseKey, fileName: 'receipt.jpg');
-    await File('${candidate.path}/receipt.jpg').writeAsBytes(encrypted);
+    await directory.rename(candidate.path);
 
     await BillAttachmentCipher.migrateDirectory(
       directory: directory,
@@ -115,25 +117,29 @@ void main() {
 
   test('rolls the photo directory back to its retained plaintext original', () async {
     final directory = Directory('${temporaryDirectory.path}/bills');
-    final legacy = Directory('${directory.path}.legacy-plaintext');
     await directory.create(recursive: true);
-    await legacy.create(recursive: true);
-    await File('${directory.path}/receipt.jpg').writeAsBytes(
-      await BillAttachmentCipher.encryptBytes(
-        [2, 4, 6],
-        databaseKey,
-        fileName: 'receipt.jpg',
-      ),
+    const photo = [2, 4, 6];
+    await File('${directory.path}/receipt.jpg').writeAsBytes(photo);
+
+    await BillAttachmentCipher.migrateDirectory(
+      directory: directory,
+      databaseKey: databaseKey,
     );
-    await File('${legacy.path}/receipt.jpg').writeAsBytes([2, 4, 6]);
+    final legacy = Directory('${directory.path}.legacy-plaintext');
+    expect(await legacy.exists(), isTrue);
 
-    await BillAttachmentCipher.rollbackToLegacyDirectory(directory);
+    final rolledBack = await BillAttachmentCipher.rollbackToLegacyDirectory(
+      directory,
+      databaseKey,
+    );
 
+    expect(rolledBack, isTrue);
     expect(
       await File('${directory.path}/receipt.jpg').readAsBytes(),
-      [2, 4, 6],
+      photo,
     );
     expect(await Directory('${directory.path}.encrypted-failed').exists(),
         isTrue);
   });
+
 }
