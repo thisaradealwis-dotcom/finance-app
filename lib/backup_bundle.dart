@@ -86,6 +86,9 @@ class EncryptedBackupBundle {
       encryptedEnvelope: encryptedBundle,
       recoveryPassphrase: recoveryPassphrase,
     );
+    if (clear.length > _maxBundleBytes) {
+      throw const FormatException('Backup exceeds the supported size range.');
+    }
     try {
       final decoded = jsonDecode(utf8.decode(clear));
       if (decoded is! Map<String, dynamic> ||
@@ -102,6 +105,7 @@ class EncryptedBackupBundle {
           .where((name) => name.isNotEmpty)
           .toSet();
       final files = <String, List<int>>{};
+      var totalAttachmentBytes = 0;
       for (final row in decoded['attachments'] as List) {
         if (row is! Map<String, dynamic>) {
           throw const FormatException('Backup attachment manifest is invalid.');
@@ -123,6 +127,10 @@ class EncryptedBackupBundle {
         final bytes = base64Decode(content);
         if (bytes.isEmpty || bytes.length != size || bytes.length > _maxAttachmentBytes) {
           throw const FormatException('Backup attachment size is invalid.');
+        }
+        totalAttachmentBytes += bytes.length;
+        if (totalAttachmentBytes > _maxBundleBytes) {
+          throw const FormatException('Backup attachments exceed the supported total size.');
         }
         final actualHash = await _sha256.hash(bytes);
         if (base64Encode(actualHash.bytes) != hash) {
