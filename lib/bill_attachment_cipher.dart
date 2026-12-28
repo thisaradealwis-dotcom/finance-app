@@ -108,7 +108,17 @@ class BillAttachmentCipher {
       final encrypted = await _directoryIsEncrypted(directory, databaseKey);
       if (encrypted) {
         if (hasLegacy) {
-          await _validateDirectoryMatches(legacy, directory, databaseKey);
+          try {
+            await _validateDirectoryMatches(legacy, directory, databaseKey);
+          } catch (_) {
+            // If the activated directory does not match its retained source,
+            // restore the source and repeat encryption rather than discard it.
+            await rollbackToLegacyDirectory(directory);
+            return migrateDirectory(
+              directory: directory,
+              databaseKey: databaseKey,
+            );
+          }
         }
         return;
       }
