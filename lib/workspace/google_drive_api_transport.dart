@@ -8,6 +8,12 @@ abstract interface class GoogleDriveAccessTokenProvider {
   Future<String> accessToken();
 }
 
+class GoogleDriveFilePage {
+  const GoogleDriveFilePage({required this.files, this.nextPageToken});
+  final List<Map<String, Object?>> files;
+  final String? nextPageToken;
+}
+
 class GoogleDriveApiException implements Exception {
   const GoogleDriveApiException(this.statusCode, this.message);
   final int statusCode;
@@ -35,6 +41,7 @@ class GoogleDriveApiTransport {
     String? parentFolderId,
   }) async {
     _validateName(name);
+    if (parentFolderId != null) _validateId(parentFolderId, 'parent folder ID');
     final metadata = <String, Object?>{
       'name': name,
       'mimeType': 'application/vnd.google-apps.folder',
@@ -57,7 +64,9 @@ class GoogleDriveApiTransport {
   }) async {
     _validateId(parentFolderId, 'parent folder ID');
     _validateName(name);
-    if (encryptedBytes.isEmpty) throw ArgumentError('Encrypted file cannot be empty.');
+    if (encryptedBytes.isEmpty || encryptedBytes.length > 64 * 1024 * 1024) {
+      throw ArgumentError('Encrypted file must be between 1 byte and 64 MiB.');
+    }
     final boundary = 'financeapp_${DateTime.now().microsecondsSinceEpoch}';
     final metadata = utf8.encode(jsonEncode({
       'name': name,
@@ -91,7 +100,7 @@ class GoogleDriveApiTransport {
     return _jsonObject(response.bodyBytes);
   }
 
-  Future<List<Map<String, Object?>>> listChildren({
+  Future<GoogleDriveFilePage> listChildren({
     required String folderId,
     String? pageToken,
     int pageSize = 100,
@@ -114,10 +123,15 @@ class GoogleDriveApiTransport {
     final root = _jsonObject(response.bodyBytes);
     final files = root['files'];
     if (files is! List) throw const FormatException('Drive files response is malformed.');
-    return files.map((item) {
+    final mapped = files.map((item) {
       if (item is! Map) throw const FormatException('Drive file metadata is malformed.');
       return Map<String, Object?>.from(item);
     }).toList(growable: false);
+    final nextPageToken = root['nextPageToken'];
+    if (nextPageToken != null && nextPageToken is! String) {
+      throw const FormatException('Drive page token is malformed.');
+    }
+    return GoogleDriveFilePage(files: mapped, nextPageToken: nextPageToken as String?);
   }
 
   Future<Uint8List> downloadFile(String fileId) async {
@@ -127,6 +141,9 @@ class GoogleDriveApiTransport {
       Uri.https(_baseHost, '/drive/v3/files/$fileId', {'alt': 'media'}),
       expectJson: false,
     );
+    if (response.bodyBytes.length > 64 * 1024 * 1024) {
+      throw const FormatException('Drive download exceeds the 64 MiB safety limit.');
+    }
     return response.bodyBytes;
   }
 
