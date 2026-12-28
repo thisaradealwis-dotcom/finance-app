@@ -1,6 +1,7 @@
 package com.thisara.finance_app
 
 import android.app.KeyguardManager
+import android.content.Context
 import android.database.sqlite.SQLiteDatabase as AndroidSQLiteDatabase
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -8,7 +9,6 @@ import com.thisara.finance_app.phase2.Phase2KeyManager
 import com.thisara.finance_app.phase2.Phase2SqlCipherPoc
 import net.zetetic.database.sqlcipher.SQLiteDatabase
 import org.junit.After
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
