@@ -580,7 +580,8 @@ class MainActivity : FlutterActivity() {
                 ?: throw IllegalStateException("The file could not be opened")
             // Keep statement bytes in memory only. A plaintext PDF in cache could
             // survive a crash or be exposed by a later file-system inspection.
-            output = WipingByteArrayOutputStream()
+            val bufferOutput = WipingByteArrayOutputStream()
+            output = bufferOutput
             val buffer = ByteArray(65536)
             try {
                 source.use { input ->
@@ -590,13 +591,13 @@ class MainActivity : FlutterActivity() {
                         if (count < 0) break
                         total += count
                         check(total <= 15L * 1024 * 1024) { "The file is larger than 15 MB" }
-                        output.write(buffer, 0, count)
+                        bufferOutput.write(buffer, 0, count)
                     }
                 }
             } finally {
                 buffer.fill(0)
             }
-            pickedStatementBytes = output.takeAndWipe()
+            pickedStatementBytes = bufferOutput.takeAndWipe()
             output = null
             result.success(true)
         } catch (e: Exception) {
