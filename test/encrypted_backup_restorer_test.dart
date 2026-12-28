@@ -7,7 +7,6 @@ import 'package:finance_app/encrypted_backup_restorer.dart';
 import 'package:finance_app/entry.dart';
 import 'package:finance_app/store.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sqflite_common/sqlite_api.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
