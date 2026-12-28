@@ -38,6 +38,7 @@ Approval does not waive validation gates. No live financial database has been op
 - Builds and validates a separate encrypted candidate directory before activation.
 - Uses an authenticated directory manifest and retains plaintext originals until the encrypted Store is verified.
 - Decrypts previews in memory; it does not intentionally cache plaintext previews.
+- Selected bank-statement PDFs are read into memory for parsing and wiped after import or Activity destruction; the app does not write a plaintext statement PDF into its cache directory.
 
 ### Backup and restore
 - Uses Argon2id (fixed format-v1 parameters) and AES-256-GCM for user-passphrase-protected backups.
