@@ -80,6 +80,7 @@ jobs:
             '-keep class net.sqlcipher.** { *; }' \
             '-dontwarn com.gemalto.jp2.**' \
             > android/app/proguard-rules.pro
+          python3 tool/ensure_proguard_rules.py
 
       - name: Prepare bundled offline OCR language models
         run: bash tool/prepare_ocr_assets.sh
