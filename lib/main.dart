@@ -53,7 +53,7 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
 
   Future<void> _closeStore() async {
     final store = _store;
-    if (store == null) return;
+    if (!mounted || store == null) return;
     setState(() {
       _store = null;
       _opening = true;
