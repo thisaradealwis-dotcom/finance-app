@@ -116,6 +116,7 @@ void main() {
     expect(await WorkspaceKeyRotationProtocol.verifyAcknowledgement(
       manifest: decodedManifest, envelope: decodedEnvelope,
       acknowledgement: tamperedAcknowledgement,
+      trustedOwnerSigningPublicKey: owner.signingPublicKey,
     ), isFalse);
   });
 
