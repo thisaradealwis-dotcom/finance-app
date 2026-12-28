@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:cryptography/cryptography.dart';
 
 import 'backup.dart';
+import 'bill_attachment_cipher.dart';
 import 'backup_encryption.dart';
 
 /// Complete encrypted-backup payload, including every referenced bill photo.
