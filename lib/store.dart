@@ -90,9 +90,9 @@ class Store {
     );
     try {
       final cipherVersion = await db.rawQuery('PRAGMA cipher_version');
-      final versionValue = cipherVersion.isEmpty
+      final versionValue = cipherVersion.isEmpty || cipherVersion.first.isEmpty
           ? null
-          : cipherVersion.first.values.firstOrNull;
+          : cipherVersion.first.values.first;
       if (versionValue is! String || versionValue.isEmpty) {
         throw StateError('SQLCipher is not active. The financial database remains locked.');
       }
