@@ -116,7 +116,7 @@ class BillAttachmentCipher {
         throw StateError('Conflicting bill-photo migration directories need recovery.');
       }
       await _buildCandidate(directory, candidate, databaseKey);
-      await _validateEncryptedDirectory(candidate, databaseKey);
+      await _validateDirectoryMatches(directory, candidate, databaseKey);
       await directory.rename(legacy.path);
       try {
         await candidate.rename(directory.path);
@@ -264,23 +264,6 @@ class BillAttachmentCipher {
       if (!_sameBytes(originalPlaintext, plaintext)) {
         throw StateError('Encrypted bill-photo content does not match the original.');
       }
-    }
-  }
-
-  static Future<void> _validateEncryptedDirectory(
-    Directory directory,
-    String databaseKey,
-  ) async {
-    await for (final entity in directory.list(recursive: true, followLinks: false)) {
-      if (entity is Link) {
-        throw StateError('Bill-photo storage contains an unsupported link.');
-      }
-      if (entity is! File) continue;
-      final bytes = await entity.readAsBytes();
-      if (!isEncrypted(bytes)) {
-        throw StateError('A bill photo is still stored without encryption.');
-      }
-      await decryptBytes(bytes, databaseKey);
     }
   }
 
