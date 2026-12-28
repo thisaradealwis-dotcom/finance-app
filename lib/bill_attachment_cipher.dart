@@ -171,6 +171,10 @@ class BillAttachmentCipher {
     if (!await legacy.exists()) return false;
     if (await directory.exists()) {
       try {
+        if (!await _directoryIsEncrypted(directory, databaseKey)) return false;
+        if (!await _hasValidMarker(directory, databaseKey)) {
+          await _writeMarker(directory, databaseKey);
+        }
         await _validateDirectoryMatches(legacy, directory, databaseKey);
       } catch (_) {
         // Do not discard or overwrite either copy when contents differ.
