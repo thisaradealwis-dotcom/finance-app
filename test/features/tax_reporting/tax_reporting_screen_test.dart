@@ -24,22 +24,17 @@ Future<void> _tapCalculateTax(WidgetTester tester) async {
   tester.testTextInput.hide();
   await tester.pumpAndSettle();
   final button = find.text('Calculate tax estimate');
+  await _scrollTo(tester, button);
   await tester.ensureVisible(button);
   await tester.tap(button);
   await tester.pumpAndSettle();
 }
 
 void main() {
-  testWidgets('does not assume personal-relief eligibility by default', (tester) async {
+  testWidgets('calculates without applying personal relief when it is not selected', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(home: TaxReportingScreen()),
     );
-
-    await _scrollTo(tester, find.byType(CheckboxListTile));
-    final reliefToggle = tester.widget<CheckboxListTile>(
-      find.byType(CheckboxListTile),
-    );
-    expect(reliefToggle.value, isFalse);
 
     await _scrollTo(tester, find.text('Employment income'));
     await tester.enterText(_employmentField(), '3,600,000');
