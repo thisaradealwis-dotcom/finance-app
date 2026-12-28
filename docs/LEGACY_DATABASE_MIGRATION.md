@@ -1,6 +1,6 @@
 # Legacy plaintext database migration — design and release gate
 
-Status: design approved for implementation; **not yet implemented or executed**.
+Status: copy-based migration implementation is now present in the feature branch. It has not yet passed the new Android emulator integration test and has not been run on a physical device or against production data.
 
 ## Objective
 
@@ -16,6 +16,19 @@ Upgrade an installation whose existing `finance.db` is ordinary SQLite to SQLCip
 6. Do not delete or rename bill-photo files during database migration.
 7. No financial values, row contents, passphrases, or key material may enter logs or error messages.
 8. A process death at any migration phase must leave either the original database usable or a recoverable staged migration.
+
+## Current implementation
+
+The branch now includes:
+- Plaintext SQLite header detection before creating a migration key. A database with an unknown/encrypted header and no key envelope is rejected; no replacement key is generated.
+- A persistent `migration_pending` flag in the Android Keystore envelope so the operation can resume after process death.
+- Staging copies of the database and SQLite sidecars; source integrity checking and WAL checkpointing on the staged copy only.
+- SQLCipher `ATTACH DATABASE` + `sqlcipher_export()` into a separate encrypted candidate.
+- Schema-object and table-row-count comparisons, preservation of `user_version` and `application_id`, integrity checking, foreign-key checking, and bill-photo reference validation.
+- A retained plaintext original and same-directory candidate activation. The original is removed only after the normal encrypted Store opens and passes integrity validation.
+- Android integration tests for synthetic migration success and a missing-photo failure that must leave the source untouched.
+
+These are implementation claims, not a completed validation result. The exact current PR head must pass the integration test before this design is considered proven.
 
 ## Proposed migration protocol
 
