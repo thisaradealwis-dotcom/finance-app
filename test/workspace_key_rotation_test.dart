@@ -78,11 +78,14 @@ void main() {
     );
     expect(recovered, newKey);
     expect(wrapped.encode(), isNot(contains(base64Encode(newKey))));
+    final memberKeyVault = WorkspaceKeyVault(MemorySecureValueStore());
     final acknowledgement = await WorkspaceKeyRotationProtocol.createAcknowledgement(
-      recipientVault: memberVault, recipient: member,
+      recipientVault: memberVault, recipientKeyVault: memberKeyVault, recipient: member,
       manifest: decodedManifest, envelope: decodedEnvelope,
       trustedOwnerSigningPublicKey: owner.signingPublicKey,
     );
+    expect(await memberKeyVault.activeVersion(workspace), 2);
+    expect(await memberKeyVault.readKey(workspaceId: workspace, version: 2), newKey);
     final decodedAcknowledgement =
         WorkspaceKeyRotationAcknowledgement.decode(acknowledgement.encode());
     expect(await WorkspaceKeyRotationProtocol.verifyAcknowledgement(
