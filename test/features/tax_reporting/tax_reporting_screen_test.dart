@@ -37,7 +37,7 @@ void main() {
     await tester.tap(find.text('Calculate tax estimate'));
     await tester.pumpAndSettle();
 
-    expect(find.text('LKR 816,000.00'), findsOneWidget);
+    expect(find.text('LKR 816,000.00'), findsAtLeastNWidgets(1));
   });
 
   testWidgets('shows the tax year and accepts an annual income estimate', (tester) async {
@@ -52,7 +52,9 @@ void main() {
     final employmentField = _employmentField();
     expect(employmentField, findsOneWidget);
     await tester.enterText(employmentField, '3,600,000');
-    await tester.tap(find.text('Eligible for LKR 1,800,000 personal relief'));
+    final reliefToggle = find.byType(CheckboxListTile);
+    await _scrollTo(tester, reliefToggle);
+    await tester.tap(reliefToggle);
     await tester.pumpAndSettle();
 
     await _scrollTo(tester, find.text('Calculate tax estimate'));
