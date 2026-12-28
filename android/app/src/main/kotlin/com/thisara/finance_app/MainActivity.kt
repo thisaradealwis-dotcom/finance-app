@@ -106,9 +106,8 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "availableBytes" -> {
                         try {
-                            val databaseDirectory = getDatabasePath("finance.db").parentFile
-                                ?: filesDir
-                            result.success(StatFs(databaseDirectory.absolutePath).availableBytes)
+                            // filesDir is guaranteed to exist even on a fresh install.
+                            result.success(StatFs(filesDir.absolutePath).availableBytes)
                         } catch (_: Exception) {
                             result.error(
                                 "storage_unavailable",
