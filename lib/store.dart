@@ -83,7 +83,11 @@ class Store {
         databaseKey: databaseKey,
       );
     }
-    await BillAttachmentCipher.cleanupRestoreStaging(billDir);
+    // Abandoned restore staging files are already encrypted; cleanup failure
+    // is a storage-hygiene issue, not a reason to expose or replace data.
+    try {
+      await BillAttachmentCipher.cleanupRestoreStaging(billDir);
+    } catch (_) {}
 
     final db = await openDatabase(
       databasePath,
@@ -141,14 +145,15 @@ class Store {
           throw StateError('The encrypted database failed integrity validation.');
         }
       }
-      await DatabaseKeyProvider.markInitialized();
-
-      // Do not expose the store if any retained plaintext migration copy
-      // cannot be removed after the encrypted database has been verified.
+      // Keep the native migration-pending marker until the encrypted
+      // database and every attachment have been re-validated and all retained
+      // plaintext copies have been safely retired.
       await LegacyDatabaseMigration.cleanupAfterVerifiedOpen(
         databasePath,
         billDir,
+        databaseKey,
       );
+      await DatabaseKeyProvider.markInitialized();
       return Store._(db, billDir, databaseKey: databaseKey);
     } catch (_) {
       await db.close();
