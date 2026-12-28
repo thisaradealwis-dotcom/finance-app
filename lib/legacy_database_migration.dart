@@ -32,13 +32,22 @@ class LegacyDatabaseMigration {
 
     if (await main.exists() && !await _isPlaintextSqlite(main)) {
       // The encrypted candidate may have been activated immediately before a
-      // process death. Validate it; Store.open() will then commit the key state.
+      // process death. Any remaining main-path sidecars belong to the old
+      // plaintext file because the candidate is closed before activation.
+      if (await legacy.exists()) {
+        await _moveSidecars(databasePath, legacy.path);
+      }
       await _validateEncryptedOnly(
         databasePath,
         databaseKey,
         billDirectory,
       );
       return;
+    }
+
+    if (!await main.exists() && await legacy.exists()) {
+      // Complete a sidecar move interrupted after the main database rename.
+      await _moveSidecars(databasePath, legacy.path);
     }
 
     if (await main.exists() && await legacy.exists()) {
@@ -274,7 +283,9 @@ class LegacyDatabaseMigration {
       final from = File('$source$suffix');
       if (await from.exists()) {
         final to = File('$target$suffix');
-        if (await to.exists()) await to.delete();
+        if (await to.exists()) {
+          throw StateError('Conflicting database migration sidecars need recovery.');
+        }
         await from.rename(to.path);
       }
     }
