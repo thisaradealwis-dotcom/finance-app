@@ -35,8 +35,8 @@ class LockGate extends StatefulWidget {
   });
 
   final Widget child;
-  final VoidCallback? onUnlocked;
-  final VoidCallback? onLocked;
+  final Future<void> Function()? onUnlocked;
+  final Future<void> Function()? onLocked;
 
   @override
   State<LockGate> createState() => _LockGateState();
@@ -49,6 +49,7 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
   DateTime? _leftAt;
   bool _didNotifyUnlocked = false;
   bool _deviceSecure = false;
+  bool _closingStore = false;
 
   @override
   void initState() {
@@ -73,7 +74,7 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
     if (_locked == true) {
       await _unlock();
     } else {
-      _notifyUnlocked();
+      await _notifyUnlocked();
     }
   }
 
@@ -84,17 +85,17 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
       final ok = await askUnlock();
       if (ok && mounted) {
         setState(() => _locked = false);
-        _notifyUnlocked();
+        await _notifyUnlocked();
       }
     } finally {
       _asking = false;
     }
   }
 
-  void _notifyUnlocked() {
+  Future<void> _notifyUnlocked() async {
     if (_didNotifyUnlocked) return;
     _didNotifyUnlocked = true;
-    widget.onUnlocked?.call();
+    await widget.onUnlocked?.call();
   }
 
   @override
@@ -125,7 +126,16 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
       _locked = true;
       _didNotifyUnlocked = false;
     });
-    if (wasOpen) widget.onLocked?.call();
+    if (wasOpen) {
+      setState(() => _closingStore = true);
+      try {
+        await widget.onLocked?.call();
+      } catch (_) {
+        // Keep the gate closed if the database could not be closed safely.
+        return;
+      }
+      if (mounted) setState(() => _closingStore = false);
+    }
   }
 
   @override
@@ -156,7 +166,10 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
                             ),
                           ),
                         const SizedBox(height: 12),
-                        FilledButton(onPressed: _unlock, child: const Text('Unlock')),
+                        FilledButton(
+                          onPressed: _closingStore || _asking ? null : _unlock,
+                          child: const Text('Unlock'),
+                        ),
                       ],
                     ),
             ),
