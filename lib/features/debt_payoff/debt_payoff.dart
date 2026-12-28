@@ -69,6 +69,7 @@ class DebtPayoffCalculator {
     final months=<DebtPayoffMonth>[];
     final warnings=<String>{};
     var totalInterest=0,totalPaid=0;
+    var firstMinimumTotal=0;
     String? free=debts.every((d)=>d.balanceCents==0)?firstMonth:null;
     for(var index=0;index<maxMonths&&free==null;index++){
       final active=debts.where((d)=>balances[d.id]!>0).toList();
@@ -82,6 +83,7 @@ class DebtPayoffCalculator {
         interest[d.id]=charge;due[d.id]=amountDue;required[d.id]=minimum;minimumTotal+=minimum;
         if(minimum<=charge&&amountDue>0) warnings.add(d.name+': required payment does not exceed estimated monthly interest; balance may not reduce.');
       }
+      if(index==0) firstMinimumTotal=minimumTotal;
       if(budget<minimumTotal){
         // Deterministic shortfall policy: apply the available budget to minimums
         // in due-day order, then debt ID. This identifies exactly which minimums
@@ -144,10 +146,18 @@ class DebtPayoffCalculator {
       }
       totalInterest+=monthInterest;totalPaid+=monthPaid;
       months.add(DebtPayoffMonth(month:_addMonths(firstMonth,index),lines:lines,totalInterestCents:monthInterest,totalPaymentCents:monthPaid));
-      if(balances.values.every((v)=>v==0))free=_addMonths(firstMonth,index);
+      if(balances.values.every((v)=>v==0)){
+        free=_addMonths(firstMonth,index);
+      } else if(lines.every((line)=>line.closingBalanceCents>=line.openingBalanceCents)) {
+        warnings.add('No debt balance is decreasing with the current required payments and budget. A debt-free plan cannot be calculated.');
+        break;
+      }
     }
-    if(free==null)warnings.add('Estimate exceeds 50 years. One or more debts may not be amortising or the budget may be insufficient.');
-    return DebtPayoffPlan(strategy:strategy,months:months,totalInterestCents:totalInterest,totalPaidCents:totalPaid,debtFreeMonth:free,isFeasible:true,minimumTotalCents:0,budgetShortfallCents:0,unmetDebtNames:const [],warnings:warnings.toList());
+    if(free==null){
+      warnings.add('A debt-free date was not reached within the 50-year projection. Aggregate payoff totals are withheld because the plan is not feasible.');
+      return DebtPayoffPlan(strategy:strategy,months:const [],totalInterestCents:0,totalPaidCents:0,debtFreeMonth:null,isFeasible:false,minimumTotalCents:firstMinimumTotal,budgetShortfallCents:0,unmetDebtNames:const [],warnings:warnings.toList());
+    }
+    return DebtPayoffPlan(strategy:strategy,months:months,totalInterestCents:totalInterest,totalPaidCents:totalPaid,debtFreeMonth:free,isFeasible:true,minimumTotalCents:firstMinimumTotal,budgetShortfallCents:0,unmetDebtNames:const [],warnings:warnings.toList());
   }
   /// Opening balance × annual rate ÷ 12; rounded half-up to cents.
   int _interest(int balance,int bps)=>(balance*bps+60000)~/120000;
