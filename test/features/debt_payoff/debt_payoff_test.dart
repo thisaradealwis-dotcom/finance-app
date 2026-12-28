@@ -24,6 +24,8 @@ void main(){
   expect(lines[0].closingBalanceCents,lines[0].openingBalanceCents+lines[0].interestCents-12000);
   expect(lines[1].requiredPaymentCents,10000);
   expect(lines[1].unpaidRequiredCents,7000);
+  expect(lines[0].totalPaymentCents,12000);
+  expect(lines[1].totalPaymentCents,3000);
   expect(lines[1].closingBalanceCents,lines[1].openingBalanceCents+lines[1].interestCents-3000);
 });
 test('shortfall allocation uses debt ID as tie-break for equal due days',(){
