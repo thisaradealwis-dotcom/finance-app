@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:finance_app/backup.dart';
 import 'package:finance_app/backup_bundle.dart';
+import 'package:finance_app/backup_encryption.dart';
 import 'package:finance_app/entry.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -48,7 +49,7 @@ void main() {
       recoveryPassphrase: passphrase,
     );
     expect(opened.backup.entries.single.note, 'Synthetic test record');
-    expect(opened.attachments.keys, {photoName});
+    expect(opened.attachments.keys.toSet(), {photoName});
     expect(opened.attachments[photoName], photo);
   });
 
