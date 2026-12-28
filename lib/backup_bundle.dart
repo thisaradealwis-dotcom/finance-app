@@ -148,7 +148,7 @@ class EncryptedBackupBundle {
         name == '..' ||
         name.contains('..') ||
         name.contains('/') ||
-        name.contains(r'\\')) {
+        name.contains(String.fromCharCode(92))) {
       throw const FormatException('Backup contains an unsafe attachment filename.');
     }
   }
