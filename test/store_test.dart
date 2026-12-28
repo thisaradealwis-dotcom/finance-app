@@ -512,4 +512,34 @@ void main() {
           'unit_price_cents', 'amount_cents', 'updated_at']));
   });
 
+
+  test('store backup and restore preserve verified bill item rows', () async {
+    final parent = Entry(
+      id: 'receipt-restore',
+      isIncome: false,
+      amountCents: 5000,
+      category: 'Shopping',
+      date: '2026-12-26',
+      billFile: 'restore.jpg',
+      updatedAt: 500,
+    );
+    final item = BillItemRecord(
+      id: 'receipt-restore-item',
+      entryId: parent.id,
+      description: 'Tea',
+      category: 'Food',
+      quantity: 1,
+      amountCents: 5000,
+      updatedAt: 500,
+    );
+    await store.saveBillExpense(parent, [item]);
+    final snapshot = await store.backup();
+
+    await database.delete('bill_items');
+    await store.restore(Backup.decode(snapshot.encode()));
+
+    expect((await store.billItems(parent.id)).single.toMap(),
+        containsPair('description', 'Tea'));
+  });
+
 }
