@@ -108,3 +108,6 @@ The delta envelope binds workspace, device, change ID, record ID, Lamport clock,
 Rotation now also has a signed acknowledgement primitive. A recipient signs an acknowledgement only after the exact envelope has been successfully unwrapped. The owner verifies the acknowledgement against the signed manifest, the sender-signed envelope and the exact recipient public identity. Key activation can be gated on a complete envelope-and-acknowledgement set for every device listed in the rotation manifest.
 
 This remains a protocol layer: no app screen or Drive workflow currently collects and persists these acknowledgements, and the manifest recipient list is not yet derived from a live authoritative membership query. Do not use this as an operational member-removal feature until those integrations and cross-device tests exist.
+
+
+Delta authorship is now also authenticated: every delta is signed with the author's Ed25519 device identity, and decryption requires the trusted registered sender public key. The local outbox checks the local device signing identity; the inbox rejects deltas not signed by the trusted sender key. This prevents a member holding the shared workspace AES key from impersonating another device in the delta metadata.
