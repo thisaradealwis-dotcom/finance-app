@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import 'database_key_provider.dart';
+import 'legacy_database_migration.dart';
 
 import 'backup.dart';
 import 'bill_item.dart';
@@ -46,6 +47,22 @@ class Store {
   static Future<Store> open() async {
     final databasePath = p.join(await getDatabasesPath(), 'finance.db');
     final databaseKey = await DatabaseKeyProvider.openKey();
+
+    // The bill directory is outside SQLite. Create it before migration so all
+    // referenced receipt photos can be validated without moving or rewriting
+    // any attachment.
+    final docs = await getApplicationDocumentsDirectory();
+    final billDir = Directory(p.join(docs.path, 'bills'));
+    await billDir.create(recursive: true);
+
+    if (await DatabaseKeyProvider.migrationPending()) {
+      await LegacyDatabaseMigration.migrate(
+        databasePath: databasePath,
+        databaseKey: databaseKey,
+        billDirectory: billDir,
+      );
+    }
+
     final db = await openDatabase(
       databasePath,
       password: databaseKey,
@@ -96,10 +113,20 @@ class Store {
       if (versionValue is! String || versionValue.isEmpty) {
         throw StateError('SQLCipher is not active. The financial database remains locked.');
       }
+      final integrity = await db.rawQuery('PRAGMA integrity_check');
+      if (integrity.length != 1 || integrity.first.values.first != 'ok') {
+        throw StateError('The encrypted database failed integrity validation.');
+      }
       await DatabaseKeyProvider.markInitialized();
-      final docs = await getApplicationDocumentsDirectory();
-      final billDir = Directory(p.join(docs.path, 'bills'));
-      await billDir.create(recursive: true);
+
+      // A plaintext retention copy is removed only after the encrypted store
+      // has opened and passed its runtime integrity checks.
+      try {
+        await LegacyDatabaseMigration.cleanupAfterVerifiedOpen(databasePath);
+      } catch (_) {
+        // A cleanup failure must not make a verified encrypted database
+        // inaccessible. The next successful open retries the cleanup.
+      }
       return Store._(db, billDir);
     } catch (_) {
       await db.close();
