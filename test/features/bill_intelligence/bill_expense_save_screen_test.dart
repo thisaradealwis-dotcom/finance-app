@@ -66,7 +66,11 @@ void main() {
 
     await tester.tap(find.text('Open save form'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Save verified expense'));
+    await tester.scrollUntilVisible(
+      find.text('Save verified expense'),
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.text('Save verified expense'));
     await tester.pumpAndSettle();
 
