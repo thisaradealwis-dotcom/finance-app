@@ -149,23 +149,8 @@ class EncryptedBackupBundle {
   }
 
   static void _validateFilename(String name) {
-    if (!RegExp(r'^[A-Za-z0-9._-]{1,128}
-        name == '..' ||
-        name.contains('..') ||
-        name.contains('/') ||
-        name.contains(String.fromCharCode(92))) {
-      throw const FormatException('Backup contains an unsafe attachment filename.');
-    }
-  }
-}
-
-class DecodedEncryptedBackupBundle {
-  DecodedEncryptedBackupBundle._(this.backup, this.attachments);
-
-  final Backup backup;
-  final Map<String, List<int>> attachments;
-}
-).hasMatch(name) ||
+    final end = String.fromCharCode(36);
+    if (!RegExp('^[A-Za-z0-9._-]{1,128}' + end).hasMatch(name) ||
         name == BillAttachmentCipher.directoryMarkerFileName ||
         name == '.' ||
         name == '..' ||
