@@ -87,3 +87,12 @@ The existing secure-storage adapter does not currently prove hardware-backed key
 ## Versioned workspace-key storage primitive
 
 `WorkspaceKeyVault` now stores 256-bit workspace keys through the existing platform secure-value abstraction. Each (workspace, version) key is immutable; activation verifies that the requested key exists; rotation requires a strictly increasing version and retains prior versions for historical decryption. The implementation does not claim hardware-backed protection: the Android secure-storage plugin encrypts values at rest, but hardware-backed key attestation has not been verified. A production revocation workflow must distribute the new version to all remaining members before activating it and must never expect deleting a local key to erase copies held by an offline or previously authorized device.
+
+
+## Encrypted append-only delta journal
+
+The local schema now provisions an encrypted-delta outbox, inbox and conflict-history journal. Outgoing and incoming records contain only the serialized AES-256-GCM envelope (ciphertext plus public routing/version metadata). The journal enforces workspace matching, local-device authorship for outgoing changes, immutable change IDs, idempotent receipt handling and upload/application receipts. Conflicting losing versions can be retained as encrypted envelopes with a reason for audit.
+
+The delta envelope binds workspace, device, change ID, record ID, Lamport clock, key version and creation time into AES-GCM associated data. Object names follow `{workspace_id}/{device_id}_{lamport_clock}_{change_id}.enc`. Conflict ordering uses Lamport clock, then device ID, then change ID; the losing encrypted version must be persisted in conflict history.
+
+**Still not connected to Drive:** no OAuth consent, folder selection, Drive file listing/upload/download, background scheduling, cross-device apply transaction, or two-account verification has been implemented. The journal is a local persistence primitive only. No family workspace is activated and no personal records are uploaded.
