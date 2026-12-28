@@ -58,6 +58,11 @@ void main() {
         SriLankanTaxCalculator.calculateProgressiveIncomeTaxCents(1),
         0,
       );
+      // 425 cents × 6% = 25.5 cents, rounded half-up to 26 cents.
+      expect(
+        SriLankanTaxCalculator.calculateProgressiveIncomeTaxCents(425),
+        26,
+      );
     });
   });
 
