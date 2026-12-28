@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
+import 'bill_attachment_cipher.dart';
 import 'database_key_provider.dart';
 import 'legacy_database_migration.dart';
 
@@ -130,7 +131,7 @@ class Store {
         // A cleanup failure must not make a verified encrypted database
         // inaccessible. The next successful open retries the cleanup.
       }
-      return Store._(db, billDir);
+      return Store._(db, billDir, databaseKey: databaseKey);
     } catch (_) {
       await db.close();
       rethrow;
@@ -1040,27 +1041,70 @@ class Store {
     });
   }
 
+  /// Returns the encrypted on-disk file. Do not pass it to an image decoder.
   File billFile(String name) {
     if (name.isEmpty ||
         p.basename(name) != name ||
         name.contains('..') ||
-        !RegExp(r'^[A-Za-z0-9._-]{1,128}$').hasMatch(name)) {
+        !RegExp(r'^[A-Za-z0-9._-]{1,128}
+
+  Future<void> removeBill(String name) async {
+    if (name.isEmpty) return;
+    final file = billFile(name);
+    if (await file.exists()) await file.delete();
+  }
+
+  Future<void> close() => _db.close();
+}
+).hasMatch(name)) {
       throw ArgumentError('Invalid bill attachment name');
     }
     return File(p.join(billDir.path, name));
   }
 
+  Future<Uint8List> readBillBytes(String name) async {
+    final file = billFile(name);
+    if (!await file.exists()) {
+      throw FileSystemException('Bill attachment is unavailable');
+    }
+    final stored = await file.readAsBytes();
+    final key = _databaseKey;
+    if (key == null) return Uint8List.fromList(stored);
+    return BillAttachmentCipher.decryptBytes(stored, key);
+  }
+
+  Future<Uint8List> encodeBillBytes(List<int> plaintext) async {
+    final key = _databaseKey;
+    if (key == null) return Uint8List.fromList(plaintext);
+    return BillAttachmentCipher.encryptBytes(plaintext, key);
+  }
+
+  Future<void> writeBillBytes(String name, List<int> plaintext) async {
+    final encoded = await encodeBillBytes(plaintext);
+    await billFile(name).writeAsBytes(encoded, flush: true);
+  }
+
   Future<String> keepBill(String sourcePath) async {
     final source = File(sourcePath);
     if (!await source.exists()) {
-      throw FileSystemException('Selected bill photo no longer exists', sourcePath);
+      throw FileSystemException('Selected bill photo no longer exists');
     }
     final extension = p.extension(sourcePath).toLowerCase();
-    final safeExtension = RegExp(r'^\.[a-z0-9]{1,8}$').hasMatch(extension)
+    final safeExtension = RegExp(r'^\.[a-z0-9]{1,8}
+
+  Future<void> removeBill(String name) async {
+    if (name.isEmpty) return;
+    final file = billFile(name);
+    if (await file.exists()) await file.delete();
+  }
+
+  Future<void> close() => _db.close();
+}
+).hasMatch(extension)
         ? extension
         : '.img';
     final name = '${newId()}$safeExtension';
-    await source.copy(billFile(name).path);
+    await writeBillBytes(name, await source.readAsBytes());
     return name;
   }
 
