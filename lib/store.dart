@@ -7,6 +7,7 @@ import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import 'bill_attachment_cipher.dart';
 import 'database_key_provider.dart';
+import 'database_storage.dart';
 import 'legacy_database_migration.dart';
 
 import 'backup.dart';
