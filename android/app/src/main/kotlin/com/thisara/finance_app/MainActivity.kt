@@ -481,6 +481,12 @@ class MainActivity : FlutterActivity() {
             }
             try {
                 pending.success(manager.openKey(pendingDatabaseExists))
+            } catch (error: DatabaseKeyException) {
+                pending.error(
+                    error.errorCode,
+                    "The encrypted database could not be unlocked. No replacement key was created.",
+                    null,
+                )
             } catch (_: Exception) {
                 pending.error(
                     "database_key_unavailable",
