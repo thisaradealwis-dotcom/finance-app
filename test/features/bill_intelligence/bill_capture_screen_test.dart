@@ -56,6 +56,7 @@ void main() {
           return 'private-receipt.jpg';
         },
         billPathForName: (_) => savedPhoto.path,
+        photoPreviewBuilder: (_) => const SizedBox(width: 100, height: 100),
         ocrEngine: engine,
         pickImage: (source) async {
           pickedSources.add(source);
