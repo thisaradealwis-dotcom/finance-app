@@ -39,7 +39,7 @@ void main() {
 
     final encrypted = await EncryptedBackupBundle.create(
       backup: sample(billFile: photoName),
-      billDirectory: temp,
+      readAttachment: (name) => File('${temp.path}/$name').readAsBytes(),
       recoveryPassphrase: passphrase,
     );
     expect(utf8.decode(encrypted), isNot(contains('Synthetic test record')));
@@ -57,7 +57,7 @@ void main() {
     await expectLater(
       EncryptedBackupBundle.create(
         backup: sample(billFile: 'missing.jpg'),
-        billDirectory: temp,
+        readAttachment: (name) => File('${temp.path}/$name').readAsBytes(),
         recoveryPassphrase: passphrase,
       ),
       throwsFormatException,
@@ -68,7 +68,7 @@ void main() {
     await expectLater(
       EncryptedBackupBundle.create(
         backup: sample(billFile: '../private.txt'),
-        billDirectory: temp,
+        readAttachment: (name) => File('${temp.path}/$name').readAsBytes(),
         recoveryPassphrase: passphrase,
       ),
       throwsFormatException,
@@ -106,7 +106,7 @@ void main() {
     await File('${temp.path}/$photoName').writeAsBytes([1, 2, 3, 4]);
     final encrypted = await EncryptedBackupBundle.create(
       backup: sample(billFile: photoName),
-      billDirectory: temp,
+      readAttachment: (name) => File('${temp.path}/$name').readAsBytes(),
       recoveryPassphrase: passphrase,
     );
 
