@@ -71,6 +71,11 @@ void main() {
       'workspace_id': 'workspace-a', 'member_id': 'reader-a',
       'account_id': 'account-a1',
     });
+    // Deliberately malformed cross-workspace grant; repository must reject it.
+    await db.insert('workspace_member_accounts', {
+      'workspace_id': 'workspace-a', 'member_id': 'member-a',
+      'account_id': 'account-b1',
+    });
     for (final account in ['account-a1', 'account-a2']) {
       await db.insert('financial_accounts', {
         'id': account, 'workspace_id': 'workspace-a',
@@ -97,6 +102,12 @@ void main() {
       'date': '2026-12-03', 'amount_cents': 3000, 'note': 'other workspace',
       'deleted': 0,
     });
+    await db.insert('entries', {
+      'id': 'entry-cross-account-reference', 'workspace_id': 'workspace-a',
+      'created_by_member_id': 'owner-a', 'account_id': 'account-b1',
+      'date': '2026-12-04', 'amount_cents': 3500, 'note': 'invalid cross-workspace account',
+      'deleted': 0,
+    });
   });
 
   tearDown(() async => db.close());
@@ -119,6 +130,13 @@ void main() {
         .entryById('entry-other-account'), isNull);
     expect(await repository('member-a', 'principal-member-a')
         .entryById('entry-other-workspace'), isNull);
+  });
+
+  test('cross-workspace account grants and references do not expose records', () async {
+    final memberRows = await repository('member-a', 'principal-member-a').listEntries();
+    expect(memberRows.map((row) => row['id']), isNot(contains('entry-cross-account-reference')));
+    final ownerRows = await repository('owner-a', 'principal-owner-a').listEntries();
+    expect(ownerRows.map((row) => row['id']), isNot(contains('entry-cross-account-reference')));
   });
 
   test('member can edit own record but cannot edit another member record', () async {
