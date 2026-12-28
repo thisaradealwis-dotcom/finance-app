@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'bill_item.dart';
 import 'due.dart';
 import 'entry.dart';
 import 'matching.dart';
@@ -10,9 +11,15 @@ bool backupIsOld(int lastMillis, DateTime now) =>
     now.millisecondsSinceEpoch - lastMillis > const Duration(days: 7).inMilliseconds;
 
 /// All records and bills as text, to move them to a new install or phone.
-/// Bill photos are not included.
+/// Bill photos are not included; item-level bill details are included.
 class Backup {
-  Backup(this.entries, this.dues, [this.links = const [], this.accounts = const []]);
+  Backup(
+    this.entries,
+    this.dues, [
+    this.links = const [],
+    this.accounts = const [],
+    this.billItems = const [],
+  ]);
 
   final List<Entry> entries;
   final List<Due> dues;
@@ -21,6 +28,9 @@ class Backup {
   /// Cards, loans and leases, as stored.
   final List<Map<String, Object?>> accounts;
 
+  /// Verified line items. Their parent expense records remain in [entries].
+  final List<BillItemRecord> billItems;
+
   String encode() => jsonEncode({
         'app': 'finance_app',
         'format': 1,
@@ -28,6 +38,7 @@ class Backup {
         'dues': [for (final d in dues) d.toMap()],
         'links': [for (final l in links) l.toMap()],
         'accounts': accounts,
+        'bill_items': [for (final item in billItems) item.toMap()],
       });
 
   /// Throws [FormatException] unless every row is usable and uniquely keyed.
@@ -108,7 +119,8 @@ class Backup {
         }
         dues.add(d);
       }
-      // Older backups have no statement lines.
+
+      // Older backups have no statement lines or bill item lines.
       final links = <Link>[];
       final linkIds = <String>{};
       for (final row in (data['links'] ?? const []) as List) {
@@ -124,13 +136,61 @@ class Backup {
         }
         links.add(l);
       }
+
       final accounts = <Map<String, Object?>>[];
       for (final row in (data['accounts'] ?? const []) as List) {
         final map = Map<String, Object?>.from(row as Map);
         if (map['id'] is! String || !validInt(map['updated_at'])) throw bad;
         accounts.add(map);
       }
-      return Backup(entries, dues, links, accounts);
+
+      final items = <BillItemRecord>[];
+      final itemIds = <String>{};
+      final entryById = {for (final entry in entries) entry.id: entry};
+      final itemTotals = <String, int>{};
+      for (final row in (data['bill_items'] ?? const []) as List) {
+        final map = Map<String, Object?>.from(row as Map);
+        if (map['id'] is! String ||
+            map['entry_id'] is! String ||
+            map['description'] is! String ||
+            map['category'] is! String ||
+            !validInt(map['quantity']) ||
+            !validInt(map['amount_cents']) ||
+            (map['unit_price_cents'] != null &&
+                !validInt(map['unit_price_cents'])) ||
+            !validInt(map['updated_at']) ||
+            !validFlag(map['verified']) ||
+            map['verified'] != 1 ||
+            !validFlag(map['is_adjustment'])) {
+          throw bad;
+        }
+        final item = BillItemRecord.fromMap(map);
+        final parent = entryById[item.entryId];
+        if (item.id.trim().isEmpty ||
+            !itemIds.add(item.id) ||
+            parent == null ||
+            parent.isIncome ||
+            parent.billFile.isEmpty ||
+            item.description.trim().isEmpty ||
+            item.category.trim().isEmpty ||
+            item.quantity < 1 ||
+            item.quantity > 999 ||
+            item.amountCents == 0 ||
+            (!item.isAdjustment && item.amountCents < 0) ||
+            (item.unitPriceCents != null && item.unitPriceCents! <= 0) ||
+            item.updatedAt < 0 ||
+            !item.verified) {
+          throw bad;
+        }
+        items.add(item);
+        itemTotals[item.entryId] = (itemTotals[item.entryId] ?? 0) + item.amountCents;
+      }
+      for (final entry in entries) {
+        final itemTotal = itemTotals[entry.id];
+        if (itemTotal != null && itemTotal != entry.amountCents) throw bad;
+      }
+
+      return Backup(entries, dues, links, accounts, items);
     } on TypeError {
       throw bad;
     } on FormatException {

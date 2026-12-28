@@ -41,7 +41,7 @@ Claude keeps working in the existing files. ChatGPT's features go in `lib/featur
 
 ## 5. How the app is today
 - Flutter, built only by GitHub Actions. No server, no INTERNET permission.
-- `lib/store.dart`: SQLite, schema version 10. `lib/entry.dart`: records and money (`parseCents`, `formatCents`). Money is whole cents, never `double`.
+- `lib/store.dart`: SQLite, schema version 11. The `bill_items` table stores verified receipt item lines linked to their parent expense; item amounts must sum exactly to the parent amount. `lib/entry.dart`: records and money (`parseCents`, `formatCents`). Money is whole cents, never `double`.
 - Records: `store.all()`, `store.month('YYYY-MM')`. Debts: `store.financialAccounts()` returns rows with `account_type` (creditCard, loan, lease), `name`, `outstanding_cents`, `interest_rate_bps` (may be empty), `monthly_payment_cents`, `minimum_payment_cents` (cards; may be empty), `credit_limit_cents`, `due_day`, `end_date`.
 - Screens: `lib/screens/`. Tests: `test/`. Emulator test: `tool/smoke.py`.
 - Updates must install over the old app. Never ask the user to uninstall.
@@ -52,7 +52,7 @@ Claude keeps working in the existing files. ChatGPT's features go in `lib/featur
 | 1 | SMS and Sampath statement import | Debt payoff plan | Totals match the bank; the plan uses real balances and rates |
 | 2 | Other bank statements | Tax report, 1 April to 31 March | 3 months match each bank; tax totals checked independently |
 | 3 | Email receipts (iPay, PickMe) | Salary plan | Used for one real salary |
-| 4 | Bill photo to text | Text to item lines | Items add up to the bill total; can be corrected by hand |
+| 4 | Bill photo capture and on-device OCR | Text to item lines and expense analysis | English/Sinhala OCR is offline and synthetic clean/degraded tests pass; real Sri Lankan receipts still need Product Owner validation; user can compare against the photo, correct every item, and the verified item and signed adjustment lines reconcile exactly to the parent expense total |
 | Later | Family sharing, designed together | | Stages 1 to 4 accepted first |
 
 ## 7. Stage 1 tasks
@@ -88,7 +88,7 @@ Database encryption, encrypted backup, family workspaces, key rotation, device e
 Old branches with this work stay unmerged. The app's database is **not encrypted today**; encryption and end-to-end encrypted sharing are later goals.
 
 ## 9. Safety
-- Local-first. No company-operated central financial database. No unnecessary data collection.
+- Local-first. No company-operated central financial database. No unnecessary data collection. Bill photos and OCR remain on-device; no cloud OCR or receipt upload.
 - This repository is public. Never commit passwords, OTPs, card or account numbers, keys, or real financial records. Use made-up data.
 - Never write financial details to logs.
 
