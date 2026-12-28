@@ -203,13 +203,12 @@ internal class DatabaseKeyManager(private val context: Context) {
             .setRandomizedEncryptionRequired(true)
             .setUserAuthenticationRequired(true)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            builder.setInvalidatedByBiometricEnrollment(true)
-        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            // The app authenticates with Android's device credential prompt.
+            // Do not bind the wrapping key to biometric-enrolment state.
             builder.setUserAuthenticationParameters(
                 AUTH_WINDOW_SECONDS,
-                KeyProperties.AUTH_DEVICE_CREDENTIAL or KeyProperties.AUTH_BIOMETRIC_STRONG,
+                KeyProperties.AUTH_DEVICE_CREDENTIAL,
             )
         } else {
             @Suppress("DEPRECATION")
