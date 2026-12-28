@@ -238,7 +238,7 @@ class BillAttachmentCipher {
         throw StateError('Bill-photo storage contains an unsupported link.');
       }
       if (entity is! File) continue;
-      if (p.basename(entity.path) == _markerName) continue;
+      if (p.relative(entity.path, from: directory.path) == _markerName) continue;
       final bytes = await entity.readAsBytes();
       if (!isEncrypted(bytes)) {
         allEncrypted = false;
@@ -308,10 +308,43 @@ class BillAttachmentCipher {
     }
   }
 
-  static Future<String> _markerValue(String databaseKey) async {
+  static Future<List<Map<String, Object>>> _directoryManifest(
+    Directory directory,
+  ) async {
+    final files = <Map<String, Object>>[];
+    await for (final entity in directory.list(recursive: true, followLinks: false)) {
+      if (entity is Link) {
+        throw StateError('Bill-photo storage contains an unsupported link.');
+      }
+      if (entity is! File) continue;
+      final relative = p.relative(entity.path, from: directory.path);
+      if (relative == _markerName) continue;
+      final handle = await entity.open();
+      List<int> header;
+      try {
+        header = await handle.read(_magic.length);
+      } finally {
+        await handle.close();
+      }
+      if (!isEncrypted(header)) {
+        throw StateError('A bill photo is still stored without encryption.');
+      }
+      files.add({
+        'path': relative,
+        'size': await entity.length(),
+      });
+    }
+    files.sort((a, b) => (a['path'] as String).compareTo(b['path'] as String));
+    return files;
+  }
+
+  static Future<String> _manifestMac(
+    List<Map<String, Object>> files,
+    String databaseKey,
+  ) async {
     final key = await _deriveKey(databaseKey);
     final mac = await Hmac.sha256().calculateMac(
-      utf8.encode('finance-bill-directory-encryption-v1'),
+      utf8.encode(jsonEncode(files)),
       secretKey: key,
     );
     return base64Encode(mac.bytes);
@@ -324,7 +357,18 @@ class BillAttachmentCipher {
     final marker = File(p.join(directory.path, _markerName));
     if (!await marker.exists()) return false;
     try {
-      return (await marker.readAsString()) == await _markerValue(databaseKey);
+      final decoded = jsonDecode(await marker.readAsString());
+      if (decoded is! Map<String, dynamic> || decoded['version'] != 1) {
+        return false;
+      }
+      final currentFiles = await _directoryManifest(directory);
+      final storedFiles = decoded['files'];
+      if (storedFiles is! List ||
+          jsonEncode(storedFiles) != jsonEncode(currentFiles)) {
+        return false;
+      }
+      final expectedMac = await _manifestMac(currentFiles, databaseKey);
+      return decoded['mac'] == expectedMac;
     } catch (_) {
       return false;
     }
@@ -334,9 +378,14 @@ class BillAttachmentCipher {
     Directory directory,
     String databaseKey,
   ) async {
+    final files = await _directoryManifest(directory);
     final marker = File(p.join(directory.path, _markerName));
     await marker.writeAsString(
-      await _markerValue(databaseKey),
+      jsonEncode({
+        'version': 1,
+        'files': files,
+        'mac': await _manifestMac(files, databaseKey),
+      }),
       flush: true,
     );
   }
