@@ -28,7 +28,7 @@ At the audited baseline, `Store.open()` opens `finance.db` using ordinary `sqfli
 ## Required manual device tests before go/no-go
 
 1. Record Android model, OS/API level, security patch, lock type and whether strong biometric is enrolled.
-2. With a secure device credential configured, create the POC Keystore key; authenticate through Android's device-credential prompt; wrap and unwrap a synthetic DEK; verify exact byte equality.
+2. Build/install the debug POC APK, then launch the isolated test activity with `adb shell am start -a com.thisara.finance_app.PHASE2_POC`. With a secure device credential configured, press **Authenticate and test Keystore key**; authenticate through Android's device-credential prompt; wrap and unwrap a synthetic DEK; verify the on-screen PASS result.
 3. Force-stop and restart the app; verify the key remains usable only after the required authentication event.
 4. Remove the device screen lock; verify key use fails and the POC refuses to generate a replacement key or open any encrypted database.
 5. Change the device credential; verify the exact behaviour on each supported Android version. Record whether the key remains valid or is invalidated; do not infer this from API documentation alone.
@@ -50,6 +50,6 @@ At the audited baseline, `Store.open()` opens `finance.db` using ordinary `sqfli
 ## Known limitations at this checkpoint
 
 - The POC is deliberately not integrated with the existing `sqflite` Store.
-- The automated emulator has no guaranteed configured device PIN; it validates fail-closed behaviour in that state. Authenticated key wrap/unwrap must be completed on a physical device with a secure credential and the manual test procedure above.
+- The automated emulator has no guaranteed configured device PIN; it validates fail-closed behaviour in that state. A debug-only manual test activity is excluded from release builds and exercises authenticated AES-GCM DEK wrap/unwrap after Android device-credential confirmation. Complete this test on a physical device with a secure credential.
 - Device credential changes, biometric invalidation, StrongBox availability and OEM-specific behaviour require physical-device evidence.
 - The POC does not implement recovery-passphrase wrapping, encrypted Drive backup, attachments, production key rotation or family/workspace keys.
