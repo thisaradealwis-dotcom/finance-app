@@ -1,0 +1,142 @@
+package com.thisara.finance_app
+
+import android.app.KeyguardManager
+import android.database.sqlite.SQLiteDatabase as AndroidSQLiteDatabase
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.thisara.finance_app.phase2.Phase2KeyManager
+import com.thisara.finance_app.phase2.Phase2SqlCipherPoc
+import net.zetetic.database.sqlcipher.SQLiteDatabase
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.security.SecureRandom
+
+@RunWith(AndroidJUnit4::class)
+class Phase2CryptoPocTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+
+    @After
+    fun cleanUp() {
+        Phase2SqlCipherPoc.cleanup(context)
+        Phase2KeyManager(context).deletePocKey()
+    }
+
+    @Test
+    fun sqlCipherCreatesEncryptedFileAndReopensOnlyWithCorrectKey() {
+        val opened = Phase2SqlCipherPoc.createDisposableDatabase(context)
+        val file = opened.databaseFile
+        val dek = opened.dek
+        opened.database.close()
+
+        val header = file.inputStream().use { input -> ByteArray(16).also { input.read(it) } }
+        assertFalse(
+            "Encrypted file must not expose the ordinary SQLite file signature",
+            String(header, Charsets.US_ASCII).startsWith("SQLite format 3"),
+        )
+
+        val reopened = Phase2SqlCipherPoc.openExisting(file, dek)
+        reopened.rawQuery("SELECT marker FROM poc_records", null).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("SYNTHETIC_PHASE2_ONLY", cursor.getString(0))
+        }
+        reopened.rawQuery("PRAGMA integrity_check", null).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("ok", cursor.getString(0))
+        }
+        reopened.close()
+
+        val wrongKey = ByteArray(32).also(SecureRandom()::nextBytes)
+        var rejected = false
+        try {
+            Phase2SqlCipherPoc.openExisting(file, wrongKey).close()
+        } catch (_: Exception) {
+            rejected = true
+        } finally {
+            wrongKey.fill(0)
+            dek.fill(0)
+        }
+        assertTrue("Wrong DEK must not open the encrypted database", rejected)
+    }
+
+    @Test
+    fun androidKeystoreKeyIsAuthenticationBoundOrMissingCredentialFailsClosed() {
+        val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+        val manager = Phase2KeyManager(context)
+        if (!keyguard.isDeviceSecure) {
+            var rejected = false
+            try {
+                manager.createOrLoadAuthenticationBoundKey()
+            } catch (_: IllegalStateException) {
+                rejected = true
+            }
+            assertTrue("No secure screen lock must fail closed", rejected)
+            return
+        }
+
+        val key = manager.createOrLoadAuthenticationBoundKey()
+        assertTrue("Keystore key must require recent user authentication", manager.isAuthenticationBound(key))
+    }
+
+    @Test
+    fun disposablePlaintextMigrationCopiesDataAndRollbackLeavesSourceUntouched() {
+        val directory = File(context.cacheDir, "phase2-sqlcipher-poc-migration").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        val sourceFile = File(directory, "synthetic-plaintext.db")
+        val targetFile = File(directory, "synthetic-encrypted.db")
+        val source = AndroidSQLiteDatabase.openOrCreateDatabase(sourceFile, null)
+        source.execSQL("CREATE TABLE sample (id INTEGER PRIMARY KEY, marker TEXT NOT NULL)")
+        source.execSQL("INSERT INTO sample(marker) VALUES ('SYNTHETIC_MIGRATION_ROW')")
+
+        val dek = ByteArray(32).also(SecureRandom()::nextBytes)
+        val target = SQLiteDatabase.openOrCreateDatabase(targetFile, dek, null, null, null)
+        target.beginTransaction()
+        try {
+            source.rawQuery("SELECT id, marker FROM sample", null).use { cursor ->
+                while (cursor.moveToNext()) {
+                    target.execSQL(
+                        "INSERT INTO sample(id, marker) VALUES (?, ?)",
+                        arrayOf(cursor.getInt(0), cursor.getString(1)),
+                    )
+                }
+            }
+            target.setTransactionSuccessful()
+        } finally {
+            target.endTransaction()
+        }
+        target.close()
+
+        val reopened = SQLiteDatabase.openOrCreateDatabase(targetFile, dek, null, null, null)
+        reopened.rawQuery("SELECT marker FROM sample", null).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("SYNTHETIC_MIGRATION_ROW", cursor.getString(0))
+        }
+
+        // An interrupted copy must roll back as a unit; source is never modified.
+        reopened.beginTransaction()
+        try {
+            reopened.execSQL("INSERT INTO sample(marker) VALUES ('SHOULD_ROLL_BACK')")
+        } finally {
+            reopened.endTransaction()
+        }
+        reopened.rawQuery("SELECT COUNT(*) FROM sample", null).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals(1, cursor.getInt(0))
+        }
+        source.rawQuery("SELECT COUNT(*) FROM sample", null).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals(1, cursor.getInt(0))
+        }
+        reopened.close()
+        source.close()
+        dek.fill(0)
+        directory.deleteRecursively()
+    }
+}
