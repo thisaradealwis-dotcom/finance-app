@@ -194,7 +194,7 @@ jobs:
         run: |
           GRADLE_FILE="android/app/build.gradle.kts"
           if [ ! -f "$GRADLE_FILE" ]; then GRADLE_FILE="android/app/build.gradle"; fi
-          test -n "$GRADLE_FILE"
+          test -f "$GRADLE_FILE"
           python3 - "$GRADLE_FILE" <<'PY'
           import pathlib, sys
           path = pathlib.Path(sys.argv[1])
