@@ -52,7 +52,7 @@ Claude keeps working in the existing files. ChatGPT's features go in `lib/featur
 | 1 | SMS and Sampath statement import | Debt payoff plan | Totals match the bank; the plan uses real balances and rates |
 | 2 | Other bank statements | Tax report, 1 April to 31 March | 3 months match each bank; tax totals checked independently |
 | 3 | Email receipts (iPay, PickMe) | Salary plan | Used for one real salary |
-| 4 | Bill photo capture and on-device OCR | Text to item lines and expense analysis | English/Sinhala OCR is offline and synthetic clean/degraded tests pass; real Sri Lankan receipts still need Product Owner validation; user can compare against the photo, correct every item, and the verified item lines reconcile exactly to the parent expense total |
+| 4 | Bill photo capture and on-device OCR | Text to item lines and expense analysis | English/Sinhala OCR is offline and synthetic clean/degraded tests pass; real Sri Lankan receipts still need Product Owner validation; user can compare against the photo, correct every item, and the verified item and signed adjustment lines reconcile exactly to the parent expense total |
 | Later | Family sharing, designed together | | Stages 1 to 4 accepted first |
 
 ## 7. Stage 1 tasks
