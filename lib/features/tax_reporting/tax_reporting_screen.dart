@@ -207,12 +207,12 @@ class _TaxReportingScreenState extends State<TaxReportingScreen> {
           _moneyField(
             _otherReliefs,
             'Other confirmed reliefs',
-            helper: 'Enter only reliefs you have verified are allowable.',
+            helper: 'Only deductions legally allowed against aggregate assessable income; verify eligibility.',
           ),
           _moneyField(
             _taxPaid,
             'APIT / AIT / WHT already paid',
-            helper: 'Enter income-tax credits for this year.',
+            helper: 'Only amounts legally creditable against final tax; verify AIT/WHT treatment.',
           ),
           const Divider(height: 28),
           const Text(
