@@ -41,9 +41,9 @@ void main() {
 
   test('rotation installs a newer key and activates it', () async {
     await vault.rotate(
-      workspaceId: 'family-1', newVersion: 1, newKey: List<int>.filled(32, 1));
+      workspaceId: 'family-1', newVersion: 1, newKey: List<int>.filled(32, 1), expectedDeviceIds: {'owner', 'member'}, acknowledgedDeviceIds: {'owner', 'member'});
     await vault.rotate(
-      workspaceId: 'family-1', newVersion: 2, newKey: List<int>.filled(32, 2));
+      workspaceId: 'family-1', newVersion: 2, newKey: List<int>.filled(32, 2), expectedDeviceIds: {'owner', 'member'}, acknowledgedDeviceIds: {'owner', 'member'});
     expect(await vault.activeVersion('family-1'), 2);
     expect(await vault.readKey(workspaceId: 'family-1', version: 1),
         List<int>.filled(32, 1));
@@ -53,7 +53,7 @@ void main() {
 
   test('rejects rollback, missing keys and invalid key sizes', () async {
     await vault.rotate(
-      workspaceId: 'family-1', newVersion: 2, newKey: List<int>.filled(32, 2));
+      workspaceId: 'family-1', newVersion: 2, newKey: List<int>.filled(32, 2), expectedDeviceIds: {'owner'}, acknowledgedDeviceIds: {'owner'});
     await expectLater(
       vault.rotate(
         workspaceId: 'family-1', newVersion: 1, newKey: List<int>.filled(32, 1)),
