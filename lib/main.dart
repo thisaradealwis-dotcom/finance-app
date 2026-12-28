@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'database_storage.dart';
 import 'lock.dart';
 import 'screens/app_shell.dart';
 import 'store.dart';
@@ -22,6 +23,7 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
   Store? _store;
   bool _opening = true;
   int _storeGeneration = 0;
+  String? _openError;
 
   @override
   void initState() {
@@ -33,6 +35,7 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
     if (mounted) {
       setState(() {
         _opening = true;
+        _openError = null;
       });
     }
     try {
@@ -45,10 +48,13 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
         _store = store;
         _opening = false;
       });
-    } catch (_) {
+    } catch (error) {
       if (!mounted || generation != _storeGeneration) return;
       setState(() {
         _opening = false;
+        _openError = error is InsufficientStorageException
+            ? error.userMessage
+            : 'The app could not open its encrypted records. Do not uninstall the app or clear its data. Retry, and seek technical support if the problem continues.';
       });
     }
   }
@@ -104,7 +110,8 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'The app has not intentionally deleted your records. Do not uninstall it while troubleshooting. Check available device storage and retry. If the problem continues, preserve the app installation and request technical support.',
+                          _openError ??
+                              'The app has not intentionally deleted your records. Do not uninstall it or clear its data while troubleshooting. Check your device credential and available storage, then retry. If the problem continues, preserve the app installation and request technical support.',
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 20),
