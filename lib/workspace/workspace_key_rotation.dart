@@ -518,17 +518,27 @@ class WorkspaceKeyRotationProtocol {
 
   static Future<WorkspaceKeyRotationAcknowledgement> createAcknowledgement({
     required DeviceIdentityVault recipientVault,
+    required WorkspaceKeyVault recipientKeyVault,
     required DeviceIdentity recipient,
     required WorkspaceKeyRotationManifest manifest,
     required WorkspaceRotatedKeyEnvelope envelope,
     required String trustedOwnerSigningPublicKey,
   }) async {
-    await unwrap(
+    final newWorkspaceKey = await unwrap(
       recipientVault: recipientVault,
       recipient: recipient,
       manifest: manifest,
       envelope: envelope,
       trustedOwnerSigningPublicKey: trustedOwnerSigningPublicKey,
+    );
+    // A device must durably install and activate the new key locally before
+    // it signs an acknowledgement claiming successful receipt.
+    await recipientKeyVault.rotate(
+      workspaceId: manifest.workspaceId,
+      newVersion: manifest.newKeyVersion,
+      newKey: newWorkspaceKey,
+      expectedDeviceIds: const {},
+      acknowledgedDeviceIds: const {},
     );
     final manifestDigest = await _manifestDigest(manifest);
     final envelopeDigest = base64Encode((await _sha256.hash(
