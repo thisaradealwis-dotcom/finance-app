@@ -54,8 +54,17 @@ class WorkspaceKeyVault {
   Future<void> activateVersion({
     required String workspaceId,
     required int version,
+    required Set<String> expectedDeviceIds,
+    required Set<String> acknowledgedDeviceIds,
   }) async {
-    // Verify the key exists before moving the active pointer.
+    // A key may become active only after every non-revoked member device has
+    // acknowledged receipt. The caller must derive expectedDeviceIds from the
+    // authoritative membership/device state inside its enrollment/rotation flow.
+    if (expectedDeviceIds.any((id) => id.trim().isEmpty) ||
+        acknowledgedDeviceIds.any((id) => id.trim().isEmpty) ||
+        !acknowledgedDeviceIds.containsAll(expectedDeviceIds)) {
+      throw StateError('Workspace key cannot be activated before all remaining devices acknowledge it.');
+    }
     await readKey(workspaceId: workspaceId, version: version);
     await _storage.write(_activeName(workspaceId), version.toString());
   }
@@ -80,13 +89,22 @@ class WorkspaceKeyVault {
     required String workspaceId,
     required int newVersion,
     required List<int> newKey,
+    required Set<String> expectedDeviceIds,
+    required Set<String> acknowledgedDeviceIds,
   }) async {
     final current = await activeVersion(workspaceId);
     if (current != null && newVersion <= current) {
       throw StateError('Workspace-key rotation must increase the key version.');
     }
+    // Install first; if acknowledgement validation fails the new key remains
+    // inactive and can be safely retried after missing devices acknowledge.
     await storeKey(workspaceId: workspaceId, version: newVersion, key: newKey);
-    await activateVersion(workspaceId: workspaceId, version: newVersion);
+    await activateVersion(
+      workspaceId: workspaceId,
+      version: newVersion,
+      expectedDeviceIds: expectedDeviceIds,
+      acknowledgedDeviceIds: acknowledgedDeviceIds,
+    );
   }
 
   static void _validateWorkspace(String value) {
