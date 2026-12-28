@@ -1,6 +1,6 @@
 # Production encryption implementation — staged delivery
 
-Status: first implementation slice; not production-ready.
+Status: implementation in progress; not production-ready.
 
 ## Product Owner approval
 
@@ -18,13 +18,14 @@ This branch is preparation only. It does not alter the live database, invoke a m
 - Authenticates the encrypted payload before returning plaintext.
 - Rejects unsupported KDF parameters before key derivation, limits payload size, and returns a generic authentication error for a wrong passphrase or damaged ciphertext.
 - Adds synthetic tests for round-trip, fresh salt/nonce, wrong passphrase, ciphertext tampering, unsupported KDF parameters, and passphrase length.
+- Adds a versioned backup bundle that includes all referenced bill photos, with SHA-256 checksums, safe filename validation, missing-file rejection, and bounded size limits.
+- Adds UI to create an encrypted backup in the user's chosen document location and verify an encrypted backup without changing local records.
 
 ## Not implemented yet
 
-- The new encryption primitive is not connected to `Backup.encode/decode` or the Android file chooser.
-- Bill photographs are not yet packaged with the backup.
-- Google Drive remains a user-selected Storage Access Framework destination; no app server or hidden Drive folder is planned.
-- Restore is not yet wired to a temporary database and atomic validation/swap.
+- Encrypted export is connected to the existing Android document chooser. Google Drive can be selected by the user through Android's Storage Access Framework; the app does not require an app-owned Drive folder or server.
+- Encrypted backup verification is available, but restore activation is not yet enabled. It currently validates authentication, records, attachment references and photo hashes without changing local records.
+- The current bundle is in-memory and capped at 12 MiB before encryption (5 MiB per attachment) to stay within the existing 20 MiB Android file-read limit. Streaming support and device-memory profiling are required before increasing this.
 - SQLCipher is not yet wired into `Store.open()`; production database access still uses the existing SQLite path.
 - The Android Keystore POC remains isolated in PR #18 and has not been promoted into production key management.
 - No production database has been opened, encrypted, copied, or migrated by this branch.
@@ -41,8 +42,8 @@ This branch is preparation only. It does not alter the live database, invoke a m
 ## Next implementation steps
 
 1. Integrate the SQLCipher database driver and authenticated Android Keystore key provider; keep a fail-closed migration gate for existing plaintext databases.
-2. Build a versioned archive containing the database export and bill photos, with path/size limits and per-file hashes.
-3. Encrypt the complete archive with the recovery passphrase; persist through the Android document picker to the user's selected Google Drive folder.
-4. Restore into a separate temporary encrypted database, verify authentication, archive manifest, hashes, schema, foreign keys and data invariants, then expose an explicit user-approved activation step.
+2. Add a streaming archive format and stress tests for larger record sets and attachments.
+3. Build a temporary encrypted restore database, validate schema, foreign keys, record counts, attachments and integrity, then expose an explicit activation step.
+4. Implement the production SQLCipher driver and Android Keystore key provider, with a fail-closed gate for existing plaintext databases.
 5. Add failure-injection tests for wrong key, corrupted file, missing attachment, interrupted write, low storage, process death, and restore rollback.
 6. Run CI and physical-device tests. Production migration remains a separate approval gate.
