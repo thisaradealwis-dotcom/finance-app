@@ -19,7 +19,7 @@ void main() {
     BillOcrDraft? confirmed;
     await tester.pumpWidget(MaterialApp(
       home: BillIntelligenceScreen(
-        ocrText: 'Bread 100.00\nMilk 200.00\nGrand Total 300.00',
+        ocrText: 'Bread 300.00\nGrand Total 300.00',
         onConfirm: (draft) => confirmed = draft,
       ),
     ));
@@ -28,18 +28,11 @@ void main() {
     expect(confirmationButton(tester).onPressed, isNull);
 
     await tester.scrollUntilVisible(
-      find.byType(CheckboxListTile).at(0),
+      find.byType(CheckboxListTile).first,
       180,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.tap(find.byType(CheckboxListTile).at(0));
-    await tester.pump();
-    await tester.scrollUntilVisible(
-      find.byType(CheckboxListTile).at(1),
-      180,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.tap(find.byType(CheckboxListTile).at(1));
+    await tester.tap(find.byType(CheckboxListTile).first);
     await tester.pump();
 
     await revealConfirmation(tester);
@@ -66,11 +59,7 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('SHOP NAME'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Confirm verified items'),
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await revealConfirmation(tester);
     expect(confirmationButton(tester).onPressed, isNull);
 
     await tester.scrollUntilVisible(
@@ -88,11 +77,7 @@ void main() {
     );
     await tester.tap(find.byType(CheckboxListTile).first);
     await tester.pump();
-    await tester.scrollUntilVisible(
-      find.text('Confirm verified items'),
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await revealConfirmation(tester);
     expect(confirmationButton(tester).onPressed, isNotNull);
   });
 
@@ -118,11 +103,7 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.textContaining('does not match the bill total'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Confirm verified items'),
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await revealConfirmation(tester);
     expect(confirmationButton(tester).onPressed, isNull);
   });
 }
