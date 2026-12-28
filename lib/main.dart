@@ -60,7 +60,7 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
     final store = _store;
     if (store != null) return FinanceApp(store: store);
     return MaterialApp(
-      builder: (context, child) => LockGate(child: child!),
+      builder: lockGateBuilder,
       title: 'Finance App',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(useMaterial3: true, colorSchemeSeed: const Color(0xFF087F8C)),
@@ -121,6 +121,7 @@ class FinanceApp extends StatelessWidget {
     const canvas = Color(0xFFF5F7FA);
     final scheme = ColorScheme.fromSeed(seedColor: teal, brightness: Brightness.light);
     return MaterialApp(
+      builder: lockGateBuilder,
       title: 'Finance App',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
