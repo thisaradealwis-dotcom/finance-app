@@ -46,21 +46,18 @@ internal class DatabaseKeyManager(private val context: Context) {
      * Existing plaintext finance.db files are never opened or overwritten.
      */
     fun openKey(databaseExists: Boolean): String {
-        requireDeviceCredential()
         val initialized = context.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
             .getBoolean(INITIALIZED, false)
 
-        if (!envelopeFile.exists()) {
-            if (databaseExists || initialized) {
-                throw DatabaseKeyException("legacy_database_requires_migration")
-            }
-            return createFirstKey()
+        if (!envelopeFile.exists() && (databaseExists || initialized)) {
+            throw DatabaseKeyException("legacy_database_requires_migration")
         }
-
-        if (!databaseExists && initialized) {
+        if (envelopeFile.exists() && !databaseExists && initialized) {
             throw DatabaseKeyException("database_missing")
         }
-        return unwrapExistingKey()
+
+        requireDeviceCredential()
+        return if (envelopeFile.exists()) unwrapExistingKey() else createFirstKey()
     }
 
     /** Called only after SQLCipher has opened the database successfully. */
