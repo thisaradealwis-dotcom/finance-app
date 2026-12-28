@@ -25,6 +25,7 @@ class Phase2CryptoPocTest {
     fun cleanUp() {
         Phase2SqlCipherPoc.cleanup(context)
         Phase2KeyManager(context).deletePocKey()
+        File(context.cacheDir, "phase2-sqlcipher-poc-migration").deleteRecursively()
     }
 
     @Test
@@ -97,6 +98,7 @@ class Phase2CryptoPocTest {
 
         val dek = ByteArray(32).also(SecureRandom()::nextBytes)
         val target = SQLiteDatabase.openOrCreateDatabase(targetFile, dek, null, null, null)
+        target.execSQL("CREATE TABLE sample (id INTEGER PRIMARY KEY, marker TEXT NOT NULL)")
         target.beginTransaction()
         try {
             source.rawQuery("SELECT id, marker FROM sample", null).use { cursor ->
