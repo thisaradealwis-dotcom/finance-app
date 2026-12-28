@@ -529,7 +529,7 @@ void main() {
     final columns = await database.rawQuery('PRAGMA table_info(bill_items)');
     expect(columns.map((column) => column['name']),
         containsAll(['id', 'entry_id', 'description', 'category', 'quantity',
-          'unit_price_cents', 'amount_cents', 'updated_at']));
+          'unit_price_cents', 'amount_cents', 'updated_at', 'verified']));
   });
 
 
