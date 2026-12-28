@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../backup.dart';
 import '../backup_bundle.dart';
+import '../encrypted_backup_restorer.dart';
 import '../entry.dart';
 import '../lock.dart';
 import '../export.dart';
@@ -264,6 +265,54 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> _restoreEncryptedBackup() async {
+    try {
+      final text = await openTextFile();
+      if (text == null) return;
+      final recoveryPassphrase = await _askRecoveryPassphrase(confirm: false);
+      if (recoveryPassphrase == null) return;
+      final bundle = await EncryptedBackupBundle.open(
+        encryptedBundle: utf8.encode(text),
+        recoveryPassphrase: recoveryPassphrase,
+      );
+      if (!mounted) return;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Restore encrypted backup?'),
+          content: Text(
+            'Merge ${bundle.backup.entries.length} records, '
+            '${bundle.backup.dues.length} bills, and '
+            '${bundle.attachments.length} bill photos into this phone. '
+            'Newer local records will be kept. Existing bill photos will not be overwritten.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Restore'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+      final changed = await EncryptedBackupRestorer.restore(
+        store: widget.store,
+        bundle: bundle,
+      );
+      if (!mounted) return;
+      _say('Encrypted backup merged. $changed records were added or updated.');
+      await _load();
+    } on FormatException {
+      if (mounted) _say('The passphrase is incorrect or the backup is damaged. Nothing was changed.');
+    } catch (_) {
+      if (mounted) _say('The encrypted backup could not be restored. Your existing records were kept.');
+    }
+  }
+
   Future<void> _restoreFile() async {
     try {
       final text = await openTextFile();
@@ -339,6 +388,7 @@ class _HomeScreenState extends State<HomeScreen> {
               if (choice == 'save') _saveBackup();
               if (choice == 'encrypted') _saveEncryptedBackup();
               if (choice == 'verifyEncrypted') _verifyEncryptedBackup();
+              if (choice == 'restoreEncrypted') _restoreEncryptedBackup();
               if (choice == 'open') _restoreFile();
               if (choice == 'backup') _copyBackup();
               if (choice == 'restore') _restore();
@@ -346,6 +396,7 @@ class _HomeScreenState extends State<HomeScreen> {
             itemBuilder: (_) => const [
               PopupMenuItem(value: 'encrypted', child: Text('Save encrypted backup')),
               PopupMenuItem(value: 'verifyEncrypted', child: Text('Verify encrypted backup')),
+              PopupMenuItem(value: 'restoreEncrypted', child: Text('Restore encrypted backup')),
               PopupMenuItem(value: 'save', child: Text('Save legacy plain-text backup (unsafe)')),
               PopupMenuItem(value: 'open', child: Text('Restore from a file')),
               PopupMenuItem(value: 'backup', child: Text('Copy legacy plain-text backup (unsafe)')),
