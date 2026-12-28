@@ -142,4 +142,28 @@ void main() {
     expect(item['workspace_id'], parent['workspace_id']);
     expect(item['created_by_member_id'], parent['created_by_member_id']);
   });
+  test('orphaned bill item rejects and rolls back the migration', () async {
+    await database.insert('bill_items', {
+      'id': 'orphan-item',
+      'entry_id': 'missing-parent',
+    });
+
+    await expectLater(
+      WorkspaceSchemaMigrationPoc.migrateLegacyData(
+        database: database,
+        personalWorkspaceId: 'personal-test',
+        ownerMemberId: 'owner-test',
+        createdAt: 100,
+      ),
+      throwsStateError,
+    );
+
+    final tables = await database.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'table'",
+    );
+    expect(tables.map((row) => row['name']), isNot(contains('workspaces')));
+    final columns = await database.rawQuery('PRAGMA table_info(entries)');
+    expect(columns.map((row) => row['name']), isNot(contains('workspace_id')));
+  });
+
 }
