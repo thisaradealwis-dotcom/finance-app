@@ -191,8 +191,12 @@ class WorkspaceDeltaJournal {
     required String activeWorkspaceId,
     required int retainedAtEpochMs,
     required String reason,
+    required String trustedSenderSigningPublicKey,
   }) async {
     _validateEnvelope(losingEnvelope, activeWorkspaceId);
+    if (!await losingEnvelope.verifySignature(trustedSenderSigningPublicKey)) {
+      throw StateError('Conflict history only accepts a trusted signed delta.');
+    }
     if (reason.trim().isEmpty || reason.length > 256) {
       throw ArgumentError('A concise conflict reason is required.');
     }
