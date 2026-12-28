@@ -109,7 +109,7 @@ void main() {
   testWidgets('calculates qualifying foreign service income at the IRD special rate', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: TaxReportingScreen()));
 
-    await _scrollTo(tester, find.text('Qualifying foreign-service income (gross profit)'));
+    await _scrollTo(tester, find.text('Qualifying foreign-service profit (LKR)'));
     await tester.enterText(
       find.byWidgetPredicate((widget) =>
           widget is TextField &&
@@ -134,7 +134,7 @@ void main() {
   testWidgets('requires foreign-income taxable allocation instead of silently using progressive rates', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: TaxReportingScreen()));
 
-    await _scrollTo(tester, find.text('Qualifying foreign-source income (gross)'));
+    await _scrollTo(tester, find.text('Qualifying foreign-source gains/profits (LKR)'));
     await tester.enterText(
       find.byWidgetPredicate((widget) =>
           widget is TextField &&
