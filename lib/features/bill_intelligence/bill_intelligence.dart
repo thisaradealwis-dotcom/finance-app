@@ -250,8 +250,10 @@ class BillTextParser {
             unitPriceCents: unit,
             amountCents: lineTotal,
           ));
-          continue;
+        } else {
+          unresolved.add(line);
         }
+        continue;
       }
 
       final quantityColumnMatch = _quantityColumnLine.firstMatch(line);
@@ -275,8 +277,10 @@ class BillTextParser {
             unitPriceCents: unit,
             amountCents: lineTotal,
           ));
-          continue;
+        } else {
+          unresolved.add(line);
         }
+        continue;
       }
 
       // Do not misread an incomplete quantity/unit-price row as a single
