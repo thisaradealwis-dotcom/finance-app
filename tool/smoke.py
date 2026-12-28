@@ -214,10 +214,19 @@ def app_lock():
     tap('Settings', 'settings')
     tap('App lock', 'asking to turn the lock on')
     type_in('1234')
-    see('App lock', 'lock turned on')
+    for _ in range(8):
+        nodes = re.findall(r'<node [^>]*>', screen())
+        if any('content-desc="App lock' in n and 'checked="true"' in n for n in nodes):
+            print('ok: lock turned on')
+            break
+        time.sleep(2)
+    else:
+        print(screen()[:20000])
+        fail('the lock switch did not turn on')
     start_app()
     time.sleep(4)
     if 'MONTH OVERVIEW' in screen():
+        print(screen()[:20000])
         fail('records visible while locked')
     type_in('1234')
     see('MONTH OVERVIEW', 'unlocked')
