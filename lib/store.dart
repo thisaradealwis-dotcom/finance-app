@@ -24,7 +24,7 @@ class Store {
   static Future<Store> open() async {
     final db = await openDatabase(
       p.join(await getDatabasesPath(), 'finance.db'),
-      version: 9,
+      version: 10,
       onCreate: (db, _) async {
         await db.execute('''
           CREATE TABLE entries (
@@ -47,6 +47,7 @@ class Store {
         await _addSmsIntelligence(db);
         await _addSmsPending(db);
         await _addFinancialAccounts(db);
+        await addMinimumPayment(db);
       },
       // Only adds what is missing. Existing records are never touched.
       onUpgrade: (db, _, __) async {
@@ -57,6 +58,7 @@ class Store {
         await _addSmsIntelligence(db);
         await _addSmsPending(db);
         await _addFinancialAccounts(db);
+        await addMinimumPayment(db);
       },
     );
     try {
@@ -229,6 +231,13 @@ class Store {
       )
     ''');
     await db.execute('CREATE INDEX IF NOT EXISTS idx_financial_accounts_active ON financial_accounts(active, account_type)');
+  }
+
+  /// The least a credit card asks for each month, as the user confirmed it.
+  static Future<void> addMinimumPayment(DatabaseExecutor db) async {
+    final columns = await db.rawQuery('PRAGMA table_info(financial_accounts)');
+    if (columns.any((c) => c['name'] == 'minimum_payment_cents')) return;
+    await db.execute('ALTER TABLE financial_accounts ADD COLUMN minimum_payment_cents INTEGER');
   }
 
   static Future<void> _addSmsPending(DatabaseExecutor db) async {
@@ -549,7 +558,7 @@ class Store {
       final limit = account['credit_limit_cents'];
       final statementDay = account['statement_day'];
       final dueDay = account['due_day'];
-      if (limit is! int || limit < original || outstanding > limit || statementDay is! int ||
+      if (limit is! int || limit < original || statementDay is! int ||
           statementDay < 1 || statementDay > 31 || dueDay is! int ||
           dueDay < 1 || dueDay > 31) {
         throw ArgumentError('Credit cards require a valid limit, statement day and due day');
@@ -561,6 +570,10 @@ class Store {
     if (account['monthly_payment_cents'] != null &&
         (account['monthly_payment_cents'] is! int || (account['monthly_payment_cents'] as int) < 0)) {
       throw ArgumentError('Monthly payment must be zero or greater');
+    }
+    final minimum = account['minimum_payment_cents'];
+    if (minimum != null && (minimum is! int || minimum < 0)) {
+      throw ArgumentError('Minimum payment must be zero or greater');
     }
     if (account['interest_rate_bps'] != null &&
         (account['interest_rate_bps'] is! int || (account['interest_rate_bps'] as int) < 0 || (account['interest_rate_bps'] as int) > 100000)) {

@@ -58,7 +58,8 @@ class MainActivity : FlutterActivity() {
                               "on" to settings().getBoolean("appLock", false)),
                     )
                     "set" -> {
-                        settings().edit().putBoolean("appLock", call.arguments == true).apply()
+                        // Written at once: a closed app must not forget that it is locked.
+                        settings().edit().putBoolean("appLock", call.arguments == true).commit()
                         hideInRecents()
                         result.success(null)
                     }
