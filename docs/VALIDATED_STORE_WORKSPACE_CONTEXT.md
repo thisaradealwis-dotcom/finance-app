@@ -96,3 +96,10 @@ The local schema now provisions an encrypted-delta outbox, inbox and conflict-hi
 The delta envelope binds workspace, device, change ID, record ID, Lamport clock, key version and creation time into AES-GCM associated data. Object names follow `{workspace_id}/{device_id}_{lamport_clock}_{change_id}.enc`. Conflict ordering uses Lamport clock, then device ID, then change ID; the losing encrypted version must be persisted in conflict history.
 
 **Still not connected to Drive:** no OAuth consent, folder selection, Drive file listing/upload/download, background scheduling, cross-device apply transaction, or two-account verification has been implemented. The journal is a local persistence primitive only. No family workspace is activated and no personal records are uploaded.
+
+
+## Signed key-rotation distribution primitive
+
+`WorkspaceKeyRotationProtocol` now supports an owner-signed manifest that identifies the next key version and exact recipient-device set. It creates a separate X25519/HKDF + AES-256-GCM envelope for each listed device, binds the envelope to the manifest digest and recipient identity, and signs each envelope with the owner Ed25519 key. A device omitted from the manifest cannot unwrap the new key. `WorkspaceKeyVault` stores immutable versions, requires exact acknowledgement-set coverage before activation, permits safe retry of an installed-but-inactive version, and rejects activation rollback.
+
+**Not yet integrated:** the application does not yet derive the authoritative active-device set from membership, revoke Drive access, persist rotation manifests/envelopes, collect signed acknowledgements from all remaining devices, or atomically revoke a member and start rotation. The protocol is a cryptographic primitive, not a completed member-removal workflow. Offline or previously authorized devices can still retain old keys and decrypt historical material.
