@@ -57,8 +57,7 @@ class BillItemDraft {
       );
 }
 
-/// Parsed receipt data. It is deliberately separate from [Entry] and the
-/// database: parsing never writes a financial record.
+/// Parsed receipt data, separate from the ledger and database.
 class BillOcrDraft {
   const BillOcrDraft({
     required this.rawText,
@@ -72,6 +71,7 @@ class BillOcrDraft {
   final List<String> unresolvedLines;
   final int? billTotalCents;
 
+  /// Includes negative discount rows and positive tax/charge adjustments.
   int get itemsTotalCents =>
       items.fold(0, (sum, item) => sum + item.amountCents);
 
@@ -110,11 +110,8 @@ class BillOcrDraft {
       );
 }
 
-/// Conservative, offline parser for common printed receipt layouts.
-///
-/// Purchased items are extracted separately from tax, service charges and
-/// discounts. Discounts are represented as negative adjustment rows. Lines
-/// that cannot be classified confidently remain visible for manual review.
+/// Conservative parser for common printed receipt layouts. It never writes
+/// records; uncertain lines remain visible for manual review.
 class BillTextParser {
   static final RegExp _amountAtEnd = RegExp(
     r'^(.*?)(?:\s+)(?:LKR\s*)?(?:Rs\.?\s*)?'
@@ -166,6 +163,7 @@ class BillTextParser {
     caseSensitive: false,
   );
 
+  // Format: "Rice 2 x 150.00 300.00".
   static final RegExp _quantityLine = RegExp(
     r'^(.*?)\s+(\d+(?:\.\d+)?)\s*[xX@]\s*'
     r'((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)\s+'
@@ -173,11 +171,22 @@ class BillTextParser {
     caseSensitive: false,
   );
 
+  // Format: "Rice 2 150.00 300.00".
   static final RegExp _quantityColumnLine = RegExp(
     r'^(.*?)\s+(\d+(?:\.\d+)?)\s+'
     r'((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)\s+'
-    r'((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)\s*
+    r'((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)\s*$',
+    caseSensitive: false,
+  );
+
+  static final RegExp _quantityWithoutLineTotal = RegExp(
     r'^(.*?)\s+(\d+(?:\.\d+)?)\s*[xX@]\s*'
+    r'((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)\s*$',
+    caseSensitive: false,
+  );
+
+  static final RegExp _quantityColumnWithoutLineTotal = RegExp(
+    r'^(.*?)\s+(\d+(?:\.\d+)?)\s+'
     r'((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)\s*$',
     caseSensitive: false,
   );
@@ -283,284 +292,8 @@ class BillTextParser {
         continue;
       }
 
-      // Do not misread an incomplete quantity/unit-price row as a single
-      // item amount when the printed line total is absent or ambiguous.
       if (_quantityWithoutLineTotal.hasMatch(line) ||
           _quantityColumnWithoutLineTotal.hasMatch(line)) {
-        unresolved.add(line);
-        continue;
-      }
-
-      final match = _amountAtEnd.firstMatch(line);
-      if (match != null) {
-        final description = match.group(1)!.trim();
-        final amount = parseCents(match.group(2)!);
-        if (description.isNotEmpty && amount != null && amount > 0) {
-          items.add(BillItemDraft(
-            id: 'ocr-$lineNumber',
-            description: description,
-            amountCents: amount,
-          ));
-          continue;
-        }
-      }
-
-      unresolved.add(line);
-    }
-
-    return BillOcrDraft(
-      rawText: rawText,
-      items: List.unmodifiable(items),
-      unresolvedLines: List.unmodifiable(unresolved),
-      billTotalCents: total,
-    );
-  }
-
-  int? _lastAmount(String line) {
-    final matches = RegExp(
-      r'(?:LKR\s*|Rs\.?\s*)?'
-      r'((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)',
-      caseSensitive: false,
-    ).allMatches(line);
-    if (matches.isEmpty) return null;
-    return parseCents(matches.last.group(1)!);
-  }
-}
-
-/// Parses an optional leading minus sign for receipt discounts/adjustments.
-int? parseSignedCents(String value) {
-  final trimmed = value.trim();
-  if (trimmed.startsWith('-')) {
-    final amount = parseCents(trimmed.substring(1));
-    return amount == null ? null : -amount;
-  }
-  if (trimmed.startsWith('+')) {
-    return parseCents(trimmed.substring(1));
-  }
-  return parseCents(trimmed);
-}
-,
-    caseSensitive: false,
-  );
-
-  static final RegExp _quantityColumnWithoutLineTotal = RegExp(
-    r'^(.*?)\s+(\d+(?:\.\d+)?)\s+'
-    r'((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)\s*
-    r'^(.*?)\s+(\d+(?:\.\d+)?)\s*[xX@]\s*'
-    r'((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)\s*$',
-    caseSensitive: false,
-  );
-
-  BillOcrDraft parse(String rawText) {
-    final items = <BillItemDraft>[];
-    final unresolved = <String>[];
-    int? total;
-    var lineNumber = 0;
-
-    for (final original in rawText.split(RegExp(r'\r?\n'))) {
-      lineNumber++;
-      final line = original.trim().replaceAll(RegExp(r'\s+'), ' ');
-      if (line.isEmpty) continue;
-
-      if (_totalLine.hasMatch(line)) {
-        final amount = _lastAmount(line);
-        if (amount != null) total = amount;
-        continue;
-      }
-
-      if (_subtotalLine.hasMatch(line)) continue;
-
-      if (_adjustmentLine.hasMatch(line)) {
-        final match = _amountAtEnd.firstMatch(line);
-        if (match != null) {
-          final description = match.group(1)!.trim();
-          final amount = parseCents(match.group(2)!);
-          if (description.isNotEmpty && amount != null) {
-            if (amount == 0) continue;
-            final discount = _discountLine.hasMatch(line);
-            items.add(BillItemDraft(
-              id: 'ocr-$lineNumber',
-              description: description,
-              amountCents: discount ? -amount : amount,
-              isAdjustment: true,
-            ));
-            continue;
-          }
-        }
-        unresolved.add(line);
-        continue;
-      }
-
-      if (_nonItemLine.hasMatch(line) ||
-          _dateOnlyLine.hasMatch(line) ||
-          _timeOnlyLine.hasMatch(line)) {
-        continue;
-      }
-
-      final quantityMatch = _quantityLine.firstMatch(line);
-      if (quantityMatch != null) {
-        final description = quantityMatch.group(1)!.trim();
-        final quantity = double.tryParse(quantityMatch.group(2)!);
-        final unit = parseCents(quantityMatch.group(3)!);
-        final lineTotal = parseCents(quantityMatch.group(4)!);
-        if (description.isNotEmpty &&
-            quantity != null &&
-            quantity > 0 &&
-            quantity == quantity.roundToDouble() &&
-            unit != null &&
-            lineTotal != null &&
-            lineTotal > 0 &&
-            quantity <= 999) {
-          items.add(BillItemDraft(
-            id: 'ocr-$lineNumber',
-            description: description,
-            quantity: quantity.toInt(),
-            unitPriceCents: unit,
-            amountCents: lineTotal,
-          ));
-          continue;
-        }
-      }
-
-      // Do not misread a quantity × unit-price line as a single item amount
-      // when the printed line total is absent or ambiguous.
-      if (_quantityWithoutLineTotal.hasMatch(line)) {
-        unresolved.add(line);
-        continue;
-      }
-
-      final match = _amountAtEnd.firstMatch(line);
-      if (match != null) {
-        final description = match.group(1)!.trim();
-        final amount = parseCents(match.group(2)!);
-        if (description.isNotEmpty && amount != null && amount > 0) {
-          items.add(BillItemDraft(
-            id: 'ocr-$lineNumber',
-            description: description,
-            amountCents: amount,
-          ));
-          continue;
-        }
-      }
-
-      unresolved.add(line);
-    }
-
-    return BillOcrDraft(
-      rawText: rawText,
-      items: List.unmodifiable(items),
-      unresolvedLines: List.unmodifiable(unresolved),
-      billTotalCents: total,
-    );
-  }
-
-  int? _lastAmount(String line) {
-    final matches = RegExp(
-      r'(?:LKR\s*|Rs\.?\s*)?'
-      r'((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)',
-      caseSensitive: false,
-    ).allMatches(line);
-    if (matches.isEmpty) return null;
-    return parseCents(matches.last.group(1)!);
-  }
-}
-
-/// Parses an optional leading minus sign for receipt discounts/adjustments.
-int? parseSignedCents(String value) {
-  final trimmed = value.trim();
-  if (trimmed.startsWith('-')) {
-    final amount = parseCents(trimmed.substring(1));
-    return amount == null ? null : -amount;
-  }
-  if (trimmed.startsWith('+')) {
-    return parseCents(trimmed.substring(1));
-  }
-  return parseCents(trimmed);
-}
-,
-    caseSensitive: false,
-  );
-
-  static final RegExp _quantityWithoutLineTotal = RegExp(
-    r'^(.*?)\s+(\d+(?:\.\d+)?)\s*[xX@]\s*'
-    r'((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)\s*$',
-    caseSensitive: false,
-  );
-
-  BillOcrDraft parse(String rawText) {
-    final items = <BillItemDraft>[];
-    final unresolved = <String>[];
-    int? total;
-    var lineNumber = 0;
-
-    for (final original in rawText.split(RegExp(r'\r?\n'))) {
-      lineNumber++;
-      final line = original.trim().replaceAll(RegExp(r'\s+'), ' ');
-      if (line.isEmpty) continue;
-
-      if (_totalLine.hasMatch(line)) {
-        final amount = _lastAmount(line);
-        if (amount != null) total = amount;
-        continue;
-      }
-
-      if (_subtotalLine.hasMatch(line)) continue;
-
-      if (_adjustmentLine.hasMatch(line)) {
-        final match = _amountAtEnd.firstMatch(line);
-        if (match != null) {
-          final description = match.group(1)!.trim();
-          final amount = parseCents(match.group(2)!);
-          if (description.isNotEmpty && amount != null) {
-            if (amount == 0) continue;
-            final discount = _discountLine.hasMatch(line);
-            items.add(BillItemDraft(
-              id: 'ocr-$lineNumber',
-              description: description,
-              amountCents: discount ? -amount : amount,
-              isAdjustment: true,
-            ));
-            continue;
-          }
-        }
-        unresolved.add(line);
-        continue;
-      }
-
-      if (_nonItemLine.hasMatch(line) ||
-          _dateOnlyLine.hasMatch(line) ||
-          _timeOnlyLine.hasMatch(line)) {
-        continue;
-      }
-
-      final quantityMatch = _quantityLine.firstMatch(line);
-      if (quantityMatch != null) {
-        final description = quantityMatch.group(1)!.trim();
-        final quantity = double.tryParse(quantityMatch.group(2)!);
-        final unit = parseCents(quantityMatch.group(3)!);
-        final lineTotal = parseCents(quantityMatch.group(4)!);
-        if (description.isNotEmpty &&
-            quantity != null &&
-            quantity > 0 &&
-            quantity == quantity.roundToDouble() &&
-            unit != null &&
-            lineTotal != null &&
-            lineTotal > 0 &&
-            quantity <= 999) {
-          items.add(BillItemDraft(
-            id: 'ocr-$lineNumber',
-            description: description,
-            quantity: quantity.toInt(),
-            unitPriceCents: unit,
-            amountCents: lineTotal,
-          ));
-          continue;
-        }
-      }
-
-      // Do not misread a quantity × unit-price line as a single item amount
-      // when the printed line total is absent or ambiguous.
-      if (_quantityWithoutLineTotal.hasMatch(line)) {
         unresolved.add(line);
         continue;
       }
