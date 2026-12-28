@@ -342,6 +342,14 @@ class WorkspaceAccessPolicy {
     required int now,
   }) {
     if (workspace.type != WorkspaceType.shared) return false;
+    // Do not honour an invite after its issuer has lost invitation authority.
+    if (!canInvite(
+      workspace: workspace,
+      memberId: invitation.invitedByMemberId,
+      invitedRole: invitation.role,
+    )) {
+      return false;
+    }
     final existing = workspace.memberByPrincipalDigest(recipientPrincipalDigest);
     return invitation.canBeAccepted(
       workspaceId: workspace.workspaceId,
