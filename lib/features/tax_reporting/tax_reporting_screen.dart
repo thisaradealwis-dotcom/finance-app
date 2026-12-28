@@ -24,7 +24,7 @@ class _TaxReportingScreenState extends State<TaxReportingScreen> {
   final _capitalGainsTaxPaid = TextEditingController(text: '0');
 
   int _yearStart = 2026;
-  bool _eligibleForPersonalRelief = true;
+  bool _eligibleForPersonalRelief = false;
   SriLankanTaxReportResult? _result;
   String? _error;
 
@@ -211,8 +211,8 @@ class _TaxReportingScreenState extends State<TaxReportingScreen> {
           ),
           _moneyField(
             _taxPaid,
-            'APIT / AIT / WHT already paid',
-            helper: 'Only amounts legally creditable against final tax; verify AIT/WHT treatment.',
+            'APIT / non-final AIT or WHT tax credits',
+            helper: 'Enter only credits supported by certificates. Do not include final withholding tax (final WHT).',
           ),
           const Divider(height: 28),
           const Text(
