@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:cryptography/cryptography.dart';
 
 import 'device_identity_vault.dart';
+import 'workspace_key_vault.dart';
 
 class WorkspaceKeyRotationRecipient {
   const WorkspaceKeyRotationRecipient({
@@ -624,6 +625,45 @@ class WorkspaceKeyRotationProtocol {
     } catch (_) {
       return false;
     }
+  }
+
+  /// Activates an installed key only after every device in the signed
+  /// manifest has a valid signed acknowledgement for its exact envelope.
+  static Future<void> activateAfterAcknowledgements({
+    required WorkspaceKeyVault keyVault,
+    required WorkspaceKeyRotationManifest manifest,
+    required Map<String, WorkspaceRotatedKeyEnvelope> envelopesByDevice,
+    required Map<String, WorkspaceKeyRotationAcknowledgement> acknowledgementsByDevice,
+  }) async {
+    if (!await verifyManifest(manifest)) {
+      throw StateError('Cannot activate a key from an invalid rotation manifest.');
+    }
+    final expected = manifest.recipients.map((r) => r.deviceId).toSet();
+    if (envelopesByDevice.keys.toSet().length != expected.length ||
+        acknowledgementsByDevice.keys.toSet().length != expected.length ||
+        !envelopesByDevice.keys.toSet().containsAll(expected) ||
+        !acknowledgementsByDevice.keys.toSet().containsAll(expected)) {
+      throw StateError('Every remaining device must have one envelope and one acknowledgement.');
+    }
+    for (final deviceId in expected) {
+      final envelope = envelopesByDevice[deviceId]!;
+      final acknowledgement = acknowledgementsByDevice[deviceId]!;
+      if (envelope.recipientDeviceId != deviceId ||
+          acknowledgement.deviceId != deviceId ||
+          !await verifyAcknowledgement(
+            manifest: manifest,
+            envelope: envelope,
+            acknowledgement: acknowledgement,
+          )) {
+        throw StateError('A remaining device has not validly acknowledged the new key.');
+      }
+    }
+    await keyVault.activateVersion(
+      workspaceId: manifest.workspaceId,
+      version: manifest.newKeyVersion,
+      expectedDeviceIds: expected,
+      acknowledgedDeviceIds: acknowledgementsByDevice.keys.toSet(),
+    );
   }
 
   static bool _manifestContains(
