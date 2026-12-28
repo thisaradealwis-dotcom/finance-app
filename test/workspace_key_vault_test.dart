@@ -84,6 +84,11 @@ void main() {
     );
     expect(await vault.activeVersion('family-1'), 1);
     expect(await vault.readKey(workspaceId: 'family-1', version: 2), List<int>.filled(32, 2));
+    await vault.rotate(
+      workspaceId: 'family-1', newVersion: 2, newKey: List<int>.filled(32, 2),
+      expectedDeviceIds: {'owner', 'member'}, acknowledgedDeviceIds: {'owner', 'member'},
+    );
+    expect(await vault.activeVersion('family-1'), 2);
   });
 
   test('detects malformed stored key and active version pointer', () async {
