@@ -3,6 +3,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:finance_app/features/debt_payoff/debt_payoff.dart';
 import 'package:finance_app/features/debt_payoff/debt_payoff_screen.dart';
 
+Future<void> _tapCalculate(WidgetTester tester) async {
+  tester.testTextInput.hide();
+  await tester.pumpAndSettle();
+  final button = find.text('Calculate both plans');
+  await tester.ensureVisible(button);
+  await tester.tap(button);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('shows missing rate, minimum payment and due day', (tester) async {
     await tester.pumpWidget(MaterialApp(
@@ -21,8 +30,7 @@ void main() {
     ));
 
     await tester.enterText(find.byType(TextField).first, '200.00');
-    await tester.tap(find.text('Calculate both plans'));
-    await tester.pumpAndSettle();
+    await _tapCalculate(tester);
 
     expect(
       find.textContaining('Missing rates: Test card'),
