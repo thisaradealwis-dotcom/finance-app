@@ -66,7 +66,7 @@ void main() {
     expect(pickedSources, [ImageSource.gallery]);
     expect(savedSources, [sourcePhoto.path]);
     expect(engine.imagePath, savedPhoto.path);
-    expect(engine.language, BillOcrLanguage.english);
+    expect(engine.language, BillOcrLanguage.englishAndSinhala);
     expect(await File(engine.imagePath!).exists(), isTrue);
     expect(find.text('Bill photo saved privately'), findsOneWidget);
 
