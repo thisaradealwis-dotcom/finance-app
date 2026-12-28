@@ -31,7 +31,7 @@ class Store {
           CREATE TABLE entries (
             id TEXT PRIMARY KEY,
             is_income INTEGER NOT NULL CHECK (is_income IN (0, 1)),
-            amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+            amount_cents INTEGER NOT NULL CHECK (amount_cents != 0),
             category TEXT NOT NULL,
             date TEXT NOT NULL,
             note TEXT NOT NULL,
@@ -107,7 +107,8 @@ class Store {
         unit_price_cents INTEGER,
         amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
         updated_at INTEGER NOT NULL,
-        verified INTEGER NOT NULL CHECK (verified = 1)
+        verified INTEGER NOT NULL CHECK (verified = 1),
+        is_adjustment INTEGER NOT NULL CHECK (is_adjustment IN (0, 1))
       )
     ''');
     await db.execute(
@@ -772,7 +773,8 @@ class Store {
         item.category.trim().isEmpty ||
         item.quantity < 1 ||
         item.quantity > 999 ||
-        item.amountCents <= 0 ||
+        item.amountCents == 0 ||
+        (!item.isAdjustment && item.amountCents < 0) ||
         (item.unitPriceCents != null && item.unitPriceCents! <= 0) ||
         item.updatedAt < 0 ||
         !item.verified) {
