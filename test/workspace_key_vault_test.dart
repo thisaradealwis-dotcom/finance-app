@@ -56,7 +56,7 @@ void main() {
       workspaceId: 'family-1', newVersion: 2, newKey: List<int>.filled(32, 2), expectedDeviceIds: {'owner'}, acknowledgedDeviceIds: {'owner'});
     await expectLater(
       vault.rotate(
-        workspaceId: 'family-1', newVersion: 1, newKey: List<int>.filled(32, 1)),
+        workspaceId: 'family-1', newVersion: 1, newKey: List<int>.filled(32, 1), expectedDeviceIds: {'owner'}, acknowledgedDeviceIds: {'owner'}),
       throwsStateError,
     );
     await expectLater(
@@ -67,6 +67,23 @@ void main() {
       vault.storeKey(workspaceId: 'family-1', version: 3, key: [1, 2]),
       throwsArgumentError,
     );
+  });
+
+
+  test('does not activate a rotated key until every remaining device acknowledges', () async {
+    await vault.rotate(
+      workspaceId: 'family-1', newVersion: 1, newKey: List<int>.filled(32, 1),
+      expectedDeviceIds: {'owner'}, acknowledgedDeviceIds: {'owner'},
+    );
+    await expectLater(
+      vault.rotate(
+        workspaceId: 'family-1', newVersion: 2, newKey: List<int>.filled(32, 2),
+        expectedDeviceIds: {'owner', 'member'}, acknowledgedDeviceIds: {'owner'},
+      ),
+      throwsStateError,
+    );
+    expect(await vault.activeVersion('family-1'), 1);
+    expect(await vault.readKey(workspaceId: 'family-1', version: 2), List<int>.filled(32, 2));
   });
 
   test('detects malformed stored key and active version pointer', () async {
