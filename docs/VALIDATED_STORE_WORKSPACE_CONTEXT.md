@@ -111,3 +111,10 @@ This remains a protocol layer: no app screen or Drive workflow currently collect
 
 
 Delta authorship is now also authenticated: every delta is signed with the author's Ed25519 device identity, and decryption requires the trusted registered sender public key. The local outbox checks the local device signing identity; the inbox rejects deltas not signed by the trusted sender key. This prevents a member holding the shared workspace AES key from impersonating another device in the delta metadata.
+
+
+## Direct Google Drive REST transport
+
+A Drive v3 transport primitive now supports app-created folder creation, bounded multipart upload of encrypted blobs, paginated folder listing, bounded download, folder writer permission creation and permission revocation. It accepts short-lived access tokens from an injected provider; it does not persist OAuth credentials or send data to a company-operated server.
+
+**Not yet operational in the app:** Google Sign-In consent/account selection, Drive Picker selection for shared folders, token refresh/revocation lifecycle, storage of folder/permission IDs, sync scheduling, outbox upload/inbox download/apply orchestration, retry/backoff, and two-account tests. The intended least-privilege scope is `drive.file`; because shared folders selected by another account may not be visible to this app without Picker authorization, this must be tested on two independent Google accounts before enabling sharing. No Drive uploads are currently initiated by the app.
