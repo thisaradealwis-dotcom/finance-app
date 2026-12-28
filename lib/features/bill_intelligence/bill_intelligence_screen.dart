@@ -39,10 +39,11 @@ class _BillIntelligenceScreenState extends State<BillIntelligenceScreen> {
   }
 
   void _addItem() {
+    final id = 'manual-${DateTime.now().microsecondsSinceEpoch}';
     setState(() {
       _draft = _draft.copyWith(items: [
         ..._draft.items,
-        const BillItemDraft(description: '', amountCents: 0),
+        BillItemDraft(id: id, description: '', amountCents: 0),
       ]);
     });
   }
@@ -50,6 +51,11 @@ class _BillIntelligenceScreenState extends State<BillIntelligenceScreen> {
   void _removeItem(int index) {
     final items = [..._draft.items]..removeAt(index);
     setState(() => _draft = _draft.copyWith(items: items));
+  }
+
+  void _dismissUnresolvedLine(String line) {
+    final lines = [..._draft.unresolvedLines]..remove(line);
+    setState(() => _draft = _draft.copyWith(unresolvedLines: lines));
   }
 
   void _setBillTotal(String value) {
@@ -94,7 +100,6 @@ class _BillIntelligenceScreenState extends State<BillIntelligenceScreen> {
           ),
           const Divider(),
           TextFormField(
-            key: ValueKey('bill-total-${_draft.billTotalCents}'),
             initialValue: _draft.billTotalCents == null
                 ? ''
                 : formatCents(_draft.billTotalCents!),
@@ -122,17 +127,19 @@ class _BillIntelligenceScreenState extends State<BillIntelligenceScreen> {
             const SizedBox(height: 16),
             const Text('Lines needing manual attention',
                 style: TextStyle(fontWeight: FontWeight.bold)),
-            const Text('These OCR lines were not converted into items. Check the photo and add any purchased items above.'),
+            const Text('Check each line against the photo. Add purchased items, '
+                'or mark the line as non-item text such as a store heading.'),
             for (final line in _draft.unresolvedLines)
               ListTile(
                 dense: true,
                 leading: const Icon(Icons.warning_amber),
                 title: Text(line),
+                trailing: IconButton(
+                  tooltip: 'Mark as non-item text',
+                  icon: const Icon(Icons.check_circle_outline),
+                  onPressed: () => _dismissUnresolvedLine(line),
+                ),
               ),
-            const Text(
-              'Confirm only after checking that none of these lines is a missing purchased item.',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
           ],
           const SizedBox(height: 20),
           FilledButton(
@@ -143,8 +150,8 @@ class _BillIntelligenceScreenState extends State<BillIntelligenceScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Confirmation requires every item to be marked checked, no '
-            'unresolved OCR lines, and an exact match with the bill total.',
+            'Confirmation requires every item to be checked, all uncertain '
+            'lines reviewed, and an exact match with the bill total.',
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ],
@@ -154,14 +161,13 @@ class _BillIntelligenceScreenState extends State<BillIntelligenceScreen> {
 
   Widget _itemCard(int index, BillItemDraft item) {
     return Card(
-      key: ValueKey('bill-item-$index'),
+      key: ValueKey(item.id),
       margin: const EdgeInsets.only(bottom: 10),
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
           children: [
             TextFormField(
-              key: ValueKey('item-description-$index-${item.description}'),
               initialValue: item.description,
               decoration: InputDecoration(
                 labelText: 'Item ${index + 1}',
@@ -178,7 +184,6 @@ class _BillIntelligenceScreenState extends State<BillIntelligenceScreen> {
             ),
             const SizedBox(height: 8),
             TextFormField(
-              key: ValueKey('item-amount-$index-${item.amountCents}'),
               initialValue: item.amountCents > 0
                   ? formatCents(item.amountCents)
                   : '',
@@ -186,14 +191,13 @@ class _BillIntelligenceScreenState extends State<BillIntelligenceScreen> {
               decoration: const InputDecoration(labelText: 'Line total (LKR)'),
               onChanged: (value) {
                 final cents = parseCents(value);
-                if (cents != null) {
-                  _replaceItem(index, item.copyWith(
-                    amountCents: cents,
+                _replaceItem(
+                  index,
+                  item.copyWith(
+                    amountCents: cents ?? item.amountCents,
                     verified: false,
-                  ));
-                } else {
-                  _replaceItem(index, item.copyWith(verified: false));
-                }
+                  ),
+                );
               },
             ),
             CheckboxListTile(
