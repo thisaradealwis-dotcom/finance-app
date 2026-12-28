@@ -47,4 +47,23 @@ test('shortfall allocation uses debt ID as tie-break for equal due days',(){
  test('half-cent monthly interest rounds up to one cent',(){final r=calc.calculate(debts:[card(balance:1,rate:60000,min:1)],monthlyBudgetCents:1,firstMonth:'2027-01');expect(r.avalanche!.months.first.totalInterestCents,1);});
  test('zero balance does not require rate or minimum',(){final r=calc.calculate(debts:[card(balance:0,rate:null,min:null)],monthlyBudgetCents:0,firstMonth:'2027-01');expect(r.needsInput,isFalse);expect(r.avalanche!.debtFreeMonth,'2027-01');});
  test('rejects duplicate IDs, negative balances and invalid month',(){expect(()=>calc.calculate(debts:[card(),card()],monthlyBudgetCents:1,firstMonth:'2027-01'),throwsArgumentError);expect(()=>calc.calculate(debts:[card(balance:-1)],monthlyBudgetCents:1,firstMonth:'2027-01'),throwsArgumentError);expect(()=>calc.calculate(debts:[card()],monthlyBudgetCents:1,firstMonth:'2027-13'),throwsArgumentError);});
+
+ test('non-amortising debt is infeasible and withholds misleading totals',(){
+  final r=calc.calculate(debts:[card(balance:50000000,rate:2800,min:100000)],monthlyBudgetCents:100000,firstMonth:'2027-01');
+  final plan=r.avalanche!;
+  expect(plan.isFeasible,isFalse);
+  expect(plan.debtFreeMonth,isNull);
+  expect(plan.minimumTotalCents,100000);
+  expect(plan.budgetShortfallCents,0);
+  expect(plan.months,isEmpty);
+  expect(plan.totalInterestCents,0);
+  expect(plan.totalPaidCents,0);
+  expect(plan.warnings.join(' '),contains('No debt balance is decreasing'));
+ });
+ test('feasible plan reports its actual first-month required minimum total',(){
+  final r=calc.calculate(debts:[card(balance:100000,rate:2400,min:10000)],monthlyBudgetCents:10000,firstMonth:'2027-01');
+  expect(r.avalanche!.isFeasible,isTrue);
+  expect(r.avalanche!.minimumTotalCents,10000);
+  expect(r.avalanche!.debtFreeMonth,isNotNull);
+ });
 }
