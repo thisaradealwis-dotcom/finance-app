@@ -2,7 +2,9 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_sqlcipher/sqflite.dart';
+
+import 'database_key_provider.dart';
 
 import 'backup.dart';
 import 'bill_item.dart';
@@ -42,8 +44,11 @@ class Store {
   final Directory billDir;
 
   static Future<Store> open() async {
+    final databasePath = p.join(await getDatabasesPath(), 'finance.db');
+    final databaseKey = await DatabaseKeyProvider.openKey();
     final db = await openDatabase(
-      p.join(await getDatabasesPath(), 'finance.db'),
+      databasePath,
+      password: databaseKey,
       version: 11,
       onCreate: (db, _) async {
         await db.execute('''
@@ -84,6 +89,7 @@ class Store {
       },
     );
     try {
+      await DatabaseKeyProvider.markInitialized();
       final docs = await getApplicationDocumentsDirectory();
       final billDir = Directory(p.join(docs.path, 'bills'));
       await billDir.create(recursive: true);
