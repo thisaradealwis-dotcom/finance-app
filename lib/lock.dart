@@ -217,7 +217,7 @@ class _AppLockSwitchState extends State<AppLockSwitch> {
   Widget build(BuildContext context) => SwitchListTile(
         title: const Text('App lock'),
         subtitle: Text(_secure
-            ? 'Ask for your phone PIN or fingerprint to open the app.'
+            ? 'Ask for your phone PIN, pattern, or password to open the app.'
             : 'Set a screen lock on your phone first.'),
         value: _on && _secure,
         onChanged: _secure ? _change : null,
