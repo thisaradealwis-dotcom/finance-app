@@ -103,7 +103,12 @@ internal class DatabaseKeyManager(private val context: Context) {
         return try {
             database.inputStream().use { input ->
                 val header = ByteArray(16)
-                if (input.read(header) != 16) return false
+                var offset = 0
+                while (offset < header.size) {
+                    val count = input.read(header, offset, header.size - offset)
+                    if (count <= 0) return false
+                    offset += count
+                }
                 header.contentEquals("SQLite format 3\u0000".toByteArray(Charsets.US_ASCII))
             }
         } catch (_: Exception) {
