@@ -28,14 +28,15 @@ At the audited baseline, `Store.open()` opens `finance.db` using ordinary `sqfli
 ## Required manual device tests before go/no-go
 
 1. Record Android model, OS/API level, security patch, lock type and whether strong biometric is enrolled.
-2. Build/install the debug POC APK, then launch the isolated test activity with `adb shell am start -a com.thisara.finance_app.PHASE2_POC`. With a secure device credential configured, press **Authenticate and test Keystore key**; authenticate through Android's device-credential prompt; wrap and unwrap a synthetic DEK; verify the on-screen PASS result. Use **Simulate missing Keystore key** to prove a lost alias is not silently regenerated; use **Reset POC envelope and POC key** only to restart the disposable experiment.
-3. Force-stop and restart the app; verify the key remains usable only after the required authentication event.
-4. Remove the device screen lock; verify key use fails and the POC refuses to generate a replacement key or open any encrypted database.
-5. Change the device credential; verify the exact behaviour on each supported Android version. Record whether the key remains valid or is invalidated; do not infer this from API documentation alone.
-6. Enrol a new biometric; verify the configured invalidation behaviour.
-7. Reboot and repeat authentication/key use.
-8. Test unavailable/invalidated Keystore states; verify no plaintext fallback and no automatic key regeneration.
-9. Repeat on at least one API 23–29 device/emulator and API 30+ device/emulator where available. API 23 is the SQLCipher Android minimum; this is not yet the app's supported-device decision.
+2. Download the `phase2-poc-debug-apk` artifact and install it. It uses the separate package ID `com.thisara.finance_app.poc`, so it has its own app data directory and cannot open the normal app's database. Open **Phase 2 Crypto POC** from the app drawer. With a secure device credential configured, press **Authenticate and test Keystore key**; authenticate through Android's device-credential prompt; wrap and unwrap a synthetic DEK; verify the on-screen PASS result. Use **Simulate missing Keystore key** to prove a lost alias is not silently regenerated; use **Reset POC envelope and POC key** only to restart the disposable experiment.
+3. If the launcher entry is unavailable, use `adb shell am start -a com.thisara.finance_app.PHASE2_POC` to open the isolated test activity.
+4. Force-stop and restart the POC app; verify the key remains usable only after the required authentication event.
+5. Remove the device screen lock; verify key use fails and the POC refuses to generate a replacement key or open any encrypted database.
+6. Change the device credential; verify the exact behaviour on each supported Android version. Record whether the key remains valid or is invalidated; do not infer this from API documentation alone.
+7. Enrol a new biometric; verify the configured invalidation behaviour.
+8. Reboot and repeat authentication/key use.
+9. Test unavailable/invalidated Keystore states; verify no plaintext fallback and no automatic key regeneration.
+10. Repeat on at least one API 23–29 device/emulator and API 30+ device/emulator where available. API 23 is the SQLCipher Android minimum; this is not yet the app's supported-device decision.
 
 ## Acceptance gates
 
