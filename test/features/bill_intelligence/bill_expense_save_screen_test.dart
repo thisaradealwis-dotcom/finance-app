@@ -66,6 +66,7 @@ void main() {
 
     await tester.tap(find.text('Open save form'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Save verified expense'));
     await tester.tap(find.text('Save verified expense'));
     await tester.pumpAndSettle();
 
