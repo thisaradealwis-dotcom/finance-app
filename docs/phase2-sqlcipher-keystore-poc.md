@@ -21,14 +21,14 @@ At the audited baseline, `Store.open()` opens `finance.db` using ordinary `sqfli
 ## Implemented in this branch
 
 - `Phase2SqlCipherPoc`: creates an isolated encrypted database under cache.
-- `Phase2KeyManager`: creates/loads a device-authentication-bound Keystore key and exposes AES-GCM DEK wrap/unwrap operations.
+- `Phase2KeyManager`: creates/loads a device-authentication-bound Keystore key and exposes AES-GCM DEK wrap/unwrap operations. A non-secret provisioned marker prevents silent replacement if the Keystore alias disappears; only an explicit debug POC reset clears it.
 - Android instrumentation tests: encrypted file signature, correct-key reopen, wrong-key rejection, integrity check, Keystore authentication requirement or missing-credential fail-closed behaviour, and synthetic migration/rollback.
 - Separate CI workflow: builds a disposable Android host and runs the instrumentation tests on API 34 emulator. It does not use production signing secrets or publish an APK.
 
 ## Required manual device tests before go/no-go
 
 1. Record Android model, OS/API level, security patch, lock type and whether strong biometric is enrolled.
-2. Build/install the debug POC APK, then launch the isolated test activity with `adb shell am start -a com.thisara.finance_app.PHASE2_POC`. With a secure device credential configured, press **Authenticate and test Keystore key**; authenticate through Android's device-credential prompt; wrap and unwrap a synthetic DEK; verify the on-screen PASS result.
+2. Build/install the debug POC APK, then launch the isolated test activity with `adb shell am start -a com.thisara.finance_app.PHASE2_POC`. With a secure device credential configured, press **Authenticate and test Keystore key**; authenticate through Android's device-credential prompt; wrap and unwrap a synthetic DEK; verify the on-screen PASS result. Use **Simulate missing Keystore key** to prove a lost alias is not silently regenerated; use **Reset POC envelope and POC key** only to restart the disposable experiment.
 3. Force-stop and restart the app; verify the key remains usable only after the required authentication event.
 4. Remove the device screen lock; verify key use fails and the POC refuses to generate a replacement key or open any encrypted database.
 5. Change the device credential; verify the exact behaviour on each supported Android version. Record whether the key remains valid or is invalidated; do not infer this from API documentation alone.
