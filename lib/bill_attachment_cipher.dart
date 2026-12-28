@@ -188,6 +188,16 @@ class BillAttachmentCipher {
     await legacy.rename(directory.path);
   }
 
+  /// Refreshes the authenticated file manifest after a normal attachment
+  /// write/delete. If no marker exists (e.g. a test Store), it is a no-op.
+  static Future<void> refreshDirectoryMarkerIfPresent(
+    Directory directory,
+    String databaseKey,
+  ) async {
+    if (!await File(p.join(directory.path, _markerName)).exists()) return;
+    await _writeMarker(directory, databaseKey);
+  }
+
   static Future<void> cleanupLegacyDirectory(Directory directory) async {
     final legacy = Directory('${directory.path}.legacy-plaintext');
     final candidate = Directory('${directory.path}.encrypted-candidate');
