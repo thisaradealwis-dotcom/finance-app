@@ -64,7 +64,10 @@ class GoogleDriveApiTransport {
   }) async {
     _validateId(parentFolderId, 'parent folder ID');
     _validateName(name);
-    if (!RegExp(r'^[A-Za-z0-9.+-]+/[A-Za-z0-9.+-]+ || encryptedBytes.length > 64 * 1024 * 1024) {
+    if (!RegExp(r'^[A-Za-z0-9.+-]+/[A-Za-z0-9.+-]+$').hasMatch(mimeType)) {
+      throw ArgumentError('Drive MIME type is invalid.');
+    }
+    if (encryptedBytes.isEmpty || encryptedBytes.length > 64 * 1024 * 1024) {
       throw ArgumentError('Encrypted file must be between 1 byte and 64 MiB.');
     }
     final boundary = 'financeapp_${DateTime.now().microsecondsSinceEpoch}';
