@@ -140,6 +140,19 @@ void main() {
     expect(result.losingVersion, local);
   });
 
+
+  test('same immutable change ID cannot carry conflicting payloads', () {
+    const first = WorkspaceDeltaVersion(
+      recordId: 'r1', deviceId: 'device-a', lamportClock: 8,
+      changeId: 'same-change', payload: [1, 2],
+    );
+    const duplicate = WorkspaceDeltaVersion(
+      recordId: 'r1', deviceId: 'device-a', lamportClock: 8,
+      changeId: 'same-change', payload: [9, 9],
+    );
+    expect(() => WorkspaceConflictResolver.resolve(first, duplicate), throwsStateError);
+  });
+
   test('different record IDs cannot be merged', () {
     const a = WorkspaceDeltaVersion(
       recordId: 'r1', deviceId: 'a', lamportClock: 1, changeId: 'c1', payload: [1],
