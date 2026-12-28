@@ -52,7 +52,9 @@ internal class DatabaseKeyManager(private val context: Context) {
         if (!envelopeFile.exists() && (databaseExists || initialized)) {
             throw DatabaseKeyException("legacy_database_requires_migration")
         }
-        if (envelopeFile.exists() && !databaseExists && initialized) {
+        if (envelopeFile.exists() && !databaseExists &&
+            (initialized || envelopeInitialized())
+        ) {
             throw DatabaseKeyException("database_missing")
         }
 
@@ -63,12 +65,28 @@ internal class DatabaseKeyManager(private val context: Context) {
     /** Called only after SQLCipher has opened the database successfully. */
     fun markInitialized() {
         check(envelopeFile.exists()) { "Database key envelope is missing." }
+        val envelope = JSONObject(envelopeFile.readText(Charsets.UTF_8))
+        check(envelope.optString("magic") == ENVELOPE_MAGIC)
+        check(envelope.optInt("version") == ENVELOPE_VERSION)
+        envelope.put("initialized", true)
+        writeEnvelopeAtomically(envelope.toString())
         check(
             context.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
                 .edit()
                 .putBoolean(INITIALIZED, true)
                 .commit()
         ) { "Could not persist database initialization state." }
+    }
+
+    private fun envelopeInitialized(): Boolean {
+        return try {
+            val envelope = JSONObject(envelopeFile.readText(Charsets.UTF_8))
+            check(envelope.optString("magic") == ENVELOPE_MAGIC)
+            check(envelope.optInt("version") == ENVELOPE_VERSION)
+            envelope.optBoolean("initialized", false)
+        } catch (error: Exception) {
+            throw IllegalStateException("The database key envelope is invalid.", error)
+        }
     }
 
     private fun createFirstKey(): String {
@@ -86,6 +104,7 @@ internal class DatabaseKeyManager(private val context: Context) {
             val envelope = JSONObject()
                 .put("magic", ENVELOPE_MAGIC)
                 .put("version", ENVELOPE_VERSION)
+                .put("initialized", false)
                 .put("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
                 .put("ciphertext", Base64.encodeToString(ciphertext, Base64.NO_WRAP))
                 .toString()
