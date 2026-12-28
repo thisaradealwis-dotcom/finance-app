@@ -66,6 +66,10 @@ class WorkspaceKeyVault {
         acknowledgedDeviceIds.length != expectedDeviceIds.length) {
       throw StateError('Workspace key cannot be activated before all remaining devices acknowledge it.');
     }
+    final current = await activeVersion(workspaceId);
+    if (current != null && version < current) {
+      throw StateError('Workspace-key activation cannot roll back to an older version.');
+    }
     await readKey(workspaceId: workspaceId, version: version);
     await _storage.write(_activeName(workspaceId), version.toString());
   }
