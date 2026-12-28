@@ -76,6 +76,31 @@ void main() {
     );
     expect(recovered, newKey);
     expect(wrapped.encode(), isNot(contains(base64Encode(newKey))));
+    final acknowledgement = await WorkspaceKeyRotationProtocol.createAcknowledgement(
+      recipientVault: memberVault, recipient: member,
+      manifest: decodedManifest, envelope: decodedEnvelope,
+    );
+    final decodedAcknowledgement =
+        WorkspaceKeyRotationAcknowledgement.decode(acknowledgement.encode());
+    expect(await WorkspaceKeyRotationProtocol.verifyAcknowledgement(
+      manifest: decodedManifest, envelope: decodedEnvelope,
+      acknowledgement: decodedAcknowledgement,
+    ), isTrue);
+    final tamperedAcknowledgement = WorkspaceKeyRotationAcknowledgement(
+      version: acknowledgement.version,
+      workspaceId: acknowledgement.workspaceId,
+      rotationId: acknowledgement.rotationId,
+      keyVersion: acknowledgement.keyVersion,
+      manifestDigest: acknowledgement.manifestDigest,
+      envelopeDigest: acknowledgement.envelopeDigest,
+      deviceId: removedId,
+      acknowledgedAtEpochMs: acknowledgement.acknowledgedAtEpochMs,
+      signature: acknowledgement.signature,
+    );
+    expect(await WorkspaceKeyRotationProtocol.verifyAcknowledgement(
+      manifest: decodedManifest, envelope: decodedEnvelope,
+      acknowledgement: tamperedAcknowledgement,
+    ), isFalse);
   });
 
   test('removed device excluded from signed recipient list cannot decrypt', () async {
@@ -114,6 +139,7 @@ void main() {
   test('malformed rotation serialization is rejected', () {
     expect(() => WorkspaceKeyRotationManifest.decode('{bad'), throwsFormatException);
     expect(() => WorkspaceRotatedKeyEnvelope.decode('{bad'), throwsFormatException);
+    expect(() => WorkspaceKeyRotationAcknowledgement.decode('{bad'), throwsFormatException);
   });
 
   test('duplicate recipients, non-incrementing version and invalid keys are rejected', () async {
