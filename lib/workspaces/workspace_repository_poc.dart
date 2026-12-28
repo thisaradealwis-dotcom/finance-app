@@ -6,8 +6,6 @@ import 'package:sqflite/sqflite.dart';
 /// resolver. This POC does not implement that resolver and must not be wired
 /// into Store.open() or production screens. Membership is re-read from the
 /// database for every operation, including inside write transactions.
-enum WorkspacePocRole { owner, admin, member, readOnly }
-
 class WorkspacePocSession {
   const WorkspacePocSession({
     required this.workspaceId,
@@ -70,48 +68,53 @@ class WorkspaceRepositoryPoc {
   }
 
   Future<List<Map<String, Object?>>> listEntries() async {
-    final member = await _membership(_database);
-    final role = member['role'];
-    if (role == 'owner') {
-      return _database.query(
-        'entries',
-        where: 'workspace_id = ? AND deleted = 0',
-        whereArgs: [_session.workspaceId],
-        orderBy: 'date DESC, id',
+    // Keep membership, grants and data reads in one transaction so a
+    // concurrent revocation cannot split the authorisation check from the read.
+    return _database.transaction((txn) async {
+      final member = await _membership(txn);
+      if (member['role'] == 'owner') {
+        return txn.query(
+          'entries',
+          where: 'workspace_id = ? AND deleted = 0',
+          whereArgs: [_session.workspaceId],
+          orderBy: 'date DESC, id',
+        );
+      }
+
+      final grants = await txn.query(
+        'workspace_member_accounts',
+        columns: ['account_id'],
+        where: 'workspace_id = ? AND member_id = ?',
+        whereArgs: [_session.workspaceId, _session.memberId],
       );
-    }
+      final accountIds = grants.map((row) => row['account_id'] as String).toList();
+      if (accountIds.isEmpty) return [];
 
-    final grants = await _database.query(
-      'workspace_member_accounts',
-      columns: ['account_id'],
-      where: 'workspace_id = ? AND member_id = ?',
-      whereArgs: [_session.workspaceId, _session.memberId],
-    );
-    final accountIds = grants.map((row) => row['account_id'] as String).toList();
-    if (accountIds.isEmpty) return [];
-
-    final placeholders = List.filled(accountIds.length, '?').join(', ');
-    return _database.rawQuery(
-      'SELECT * FROM entries WHERE workspace_id = ? AND deleted = 0 '
-      'AND account_id IN ($placeholders) ORDER BY date DESC, id',
-      [_session.workspaceId, ...accountIds],
-    );
+      final placeholders = List.filled(accountIds.length, '?').join(', ');
+      return txn.rawQuery(
+        'SELECT * FROM entries WHERE workspace_id = ? AND deleted = 0 '
+        'AND account_id IN ($placeholders) ORDER BY date DESC, id',
+        [_session.workspaceId, ...accountIds],
+      );
+    });
   }
 
   Future<Map<String, Object?>?> entryById(String id) async {
     if (id.trim().isEmpty) return null;
-    final member = await _membership(_database);
-    final rows = await _database.query(
-      'entries',
-      where: 'id = ? AND workspace_id = ? AND deleted = 0',
-      whereArgs: [id, _session.workspaceId],
-      limit: 1,
-    );
-    if (rows.isEmpty ||
-        !await _canSeeAccount(_database, member, rows.single['account_id'] as String?)) {
-      return null;
-    }
-    return rows.single;
+    return _database.transaction((txn) async {
+      final member = await _membership(txn);
+      final rows = await txn.query(
+        'entries',
+        where: 'id = ? AND workspace_id = ? AND deleted = 0',
+        whereArgs: [id, _session.workspaceId],
+        limit: 1,
+      );
+      if (rows.isEmpty ||
+          !await _canSeeAccount(txn, member, rows.single['account_id'] as String?)) {
+        return null;
+      }
+      return rows.single;
+    });
   }
 
   /// Workspace and creator are derived from the verified session, never input.
