@@ -89,7 +89,10 @@ class _EntryFormState extends State<EntryForm> {
       try {
         await source.delete();
       } catch (_) {
-        // Best-effort cleanup; the application never copies this path to bills/.
+        if (mounted) {
+          _showError('Could not securely remove the temporary photo. Please retry.');
+        }
+        return;
       }
       if (mounted) {
         setState(() {
