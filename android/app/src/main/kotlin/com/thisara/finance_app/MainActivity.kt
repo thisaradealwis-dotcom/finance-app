@@ -81,6 +81,17 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "openKey" -> requestDatabaseKey(result)
+                    "migrationPending" -> {
+                        try {
+                            result.success(DatabaseKeyManager(applicationContext).isMigrationPending())
+                        } catch (_: Exception) {
+                            result.error(
+                                "database_key_unavailable",
+                                "Secure database migration state is unavailable.",
+                                null,
+                            )
+                        }
+                    }
                     "markInitialized" -> {
                         try {
                             DatabaseKeyManager(applicationContext).markInitialized()
