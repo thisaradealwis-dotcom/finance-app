@@ -73,6 +73,8 @@ void main() {
     await tester.tap(find.text('Review extracted items'));
     await tester.pumpAndSettle();
     expect(find.text('Review bill items'), findsOneWidget);
+    expect(find.text('Original bill photo — pinch to zoom'), findsOneWidget);
+    expect(find.byType(InteractiveViewer), findsOneWidget);
 
     await tester.tap(find.byType(CheckboxListTile).first);
     await tester.pump();
