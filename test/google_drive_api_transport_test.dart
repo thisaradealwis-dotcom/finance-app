@@ -33,6 +33,7 @@ void main() {
         expect(request.url.queryParameters['q'], contains("'folder-1' in parents"));
         return http.Response(jsonEncode({
           'files': [{'id': 'file-1', 'name': 'device_1_change.enc'}],
+          'nextPageToken': 'next-page-token',
         }), 200);
       }
       if (request.url.path == '/drive/v3/files/file-1' && request.url.queryParameters['alt'] == 'media') {
@@ -67,8 +68,9 @@ void main() {
     expect(uploaded['id'], 'file-1');
 
     final children = await transport.listChildren(folderId: 'folder-1');
-    expect(children, hasLength(1));
-    expect(children.single['id'], 'file-1');
+    expect(children.files, hasLength(1));
+    expect(children.files.single['id'], 'file-1');
+    expect(children.nextPageToken, 'next-page-token');
 
     expect(await transport.downloadFile('file-1'), [9, 8, 7]);
 
