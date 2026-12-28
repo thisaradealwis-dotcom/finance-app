@@ -26,6 +26,18 @@ class DatabaseKeyProvider {
     }
   }
 
+  /// True while a legacy plaintext database is being migrated. The native
+  /// envelope keeps this state across process death so migration can resume.
+  static Future<bool> migrationPending() async {
+    try {
+      return await _channel.invokeMethod<bool>('migrationPending') ?? false;
+    } on PlatformException {
+      throw StateError('Secure database migration state is unavailable.');
+    } on MissingPluginException {
+      throw StateError('Secure database migration is unavailable on this build.');
+    }
+  }
+
   /// Persisted only after SQLCipher successfully opens the database.
   static Future<void> markInitialized() async {
     try {
