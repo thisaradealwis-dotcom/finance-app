@@ -1,0 +1,95 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:finance_app/features/bill_intelligence/bill_intelligence.dart';
+
+void main() {
+  group('BillTextParser', () {
+    test('extracts item descriptions, LKR amounts and grand total', () {
+      final draft = BillTextParser().parse('''
+Fresh milk 450.00
+Bread 220.00
+Grand Total 670.00
+''');
+
+      expect(draft.items, hasLength(2));
+      expect(draft.items[0].description, 'Fresh milk');
+      expect(draft.items[0].amountCents, 45000);
+      expect(draft.items[1].amountCents, 22000);
+      expect(draft.billTotalCents, 67000);
+      expect(draft.itemsTotalCents, 67000);
+      expect(draft.allItemsVerified, isFalse);
+      expect(draft.canConfirm, isFalse);
+    });
+
+    test('extracts quantity, unit price and line total', () {
+      final draft = BillTextParser().parse('''
+Rice 2 x 150.00 300.00
+Grand Total 300.00
+''');
+
+      expect(draft.items, hasLength(1));
+      expect(draft.items.single.quantity, 2);
+      expect(draft.items.single.unitPriceCents, 15000);
+      expect(draft.items.single.amountCents, 30000);
+    });
+
+    test('does not turn tax, discount or subtotal into purchased items', () {
+      final draft = BillTextParser().parse('''
+Tea 180.00
+Subtotal 180.00
+Discount 10.00
+VAT 0.00
+Grand Total 170.00
+''');
+
+      expect(draft.items, hasLength(1));
+      expect(draft.items.single.description, 'Tea');
+      expect(draft.billTotalCents, 17000);
+    });
+
+    test('retains uncertain lines for manual review', () {
+      final draft = BillTextParser().parse('''
+STORE NAME
+Eggs 650.00
+Grand Total 650.00
+''');
+
+      expect(draft.unresolvedLines, ['STORE NAME']);
+      expect(draft.canConfirm, isFalse);
+    });
+
+    test('supports comma-grouped amounts and currency labels', () {
+      final draft = BillTextParser().parse('''
+Chicken Rs. 1,250.50
+Grand Total LKR 1,250.50
+''');
+
+      expect(draft.items.single.amountCents, 125050);
+      expect(draft.billTotalCents, 125050);
+    });
+
+    test('confirmation requires valid, verified items and exact total', () {
+      final parsed = BillTextParser().parse('''
+Soap 100.00
+Grand Total 100.00
+''');
+      final checked = parsed.copyWith(items: [
+        parsed.items.single.copyWith(verified: true),
+      ]);
+
+      expect(checked.canConfirm, isTrue);
+      expect(
+        checked.copyWith(billTotalCents: 10100).canConfirm,
+        isFalse,
+      );
+      expect(
+        checked.copyWith(items: [
+          parsed.items.single.copyWith(
+            description: '',
+            verified: true,
+          ),
+        ]).canConfirm,
+        isFalse,
+      );
+    });
+  });
+}
