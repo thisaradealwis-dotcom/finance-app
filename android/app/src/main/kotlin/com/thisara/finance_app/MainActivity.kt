@@ -28,7 +28,6 @@ import io.flutter.embedding.android.FlutterActivity
 import java.util.concurrent.TimeUnit
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
-import java.io.File
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 
