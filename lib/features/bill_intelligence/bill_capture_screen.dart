@@ -93,24 +93,31 @@ class _BillCaptureScreenState extends State<BillCaptureScreen> {
       if (!mounted) return;
       setState(() => _billFileName = fileName);
 
-      final text = await widget.ocrEngine.recognize(
-        imagePath: widget.billPathForName(fileName),
-        language: _language,
-      );
-      if (!mounted) return;
-      setState(() {
-        _recognizedText = text;
-        _busy = false;
-      });
-      if (text.trim().isEmpty) {
-        setState(() => _error =
-            'No readable text was found. Try a clearer photo or enter the text manually.');
+      try {
+        final text = await widget.ocrEngine.recognize(
+          imagePath: widget.billPathForName(fileName),
+          language: _language,
+        );
+        if (!mounted) return;
+        setState(() {
+          _recognizedText = text;
+          _busy = false;
+          if (text.trim().isEmpty) {
+            _error = 'No readable text was found. Try a clearer photo or enter the text manually.';
+          }
+        });
+      } catch (_) {
+        if (!mounted) return;
+        setState(() {
+          _busy = false;
+          _error = 'The photo was saved privately, but OCR failed. You can retry or enter text manually.';
+        });
       }
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = 'Could not scan this bill. The photo is kept locally; you can retry or enter text manually.';
+        _error = 'Could not save the bill photo privately. Check available storage and try again.';
       });
     }
   }
