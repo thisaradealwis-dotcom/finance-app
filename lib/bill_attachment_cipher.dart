@@ -106,41 +106,19 @@ class BillAttachmentCipher {
     if (await directory.exists()) {
       final hasLegacy = await legacy.exists();
       if (!hasLegacy && await _hasValidMarker(directory, databaseKey)) return;
-      bool encrypted;
-      try {
-        encrypted = await _directoryIsEncrypted(directory, databaseKey);
-      } catch (_) {
-        if (!hasLegacy) rethrow;
-        await rollbackToLegacyDirectory(directory);
-        return migrateDirectory(
-          directory: directory,
-          databaseKey: databaseKey,
-        );
-      }
+      final encrypted = await _directoryIsEncrypted(directory, databaseKey);
       if (encrypted) {
         if (hasLegacy) {
-          try {
-            await _validateDirectoryMatches(legacy, directory, databaseKey);
-          } catch (_) {
-            // If the activated directory does not match its retained source,
-            // restore the source and repeat encryption rather than discard it.
-            await rollbackToLegacyDirectory(directory);
-            return migrateDirectory(
-              directory: directory,
-              databaseKey: databaseKey,
-            );
-          }
+          // Preserve both directories if they differ; do not guess which copy
+          // is authoritative or discard an attachment automatically.
+          await _validateDirectoryMatches(legacy, directory, databaseKey);
         } else {
           await _writeMarker(directory, databaseKey);
         }
         return;
       }
       if (hasLegacy) {
-        await rollbackToLegacyDirectory(directory);
-        return migrateDirectory(
-          directory: directory,
-          databaseKey: databaseKey,
-        );
+        throw StateError('Conflicting bill-photo migration directories need manual recovery.');
       }
       await _buildCandidate(directory, candidate, databaseKey);
       await _validateDirectoryMatches(directory, candidate, databaseKey);
@@ -177,15 +155,25 @@ class BillAttachmentCipher {
     await directory.create(recursive: true);
   }
 
-  static Future<void> rollbackToLegacyDirectory(Directory directory) async {
+  static Future<bool> rollbackToLegacyDirectory(
+    Directory directory,
+    String databaseKey,
+  ) async {
     final legacy = Directory('${directory.path}.legacy-plaintext');
     final failed = Directory('${directory.path}.encrypted-failed');
-    if (!await legacy.exists()) return;
+    if (!await legacy.exists()) return false;
     if (await directory.exists()) {
+      try {
+        await _validateDirectoryMatches(legacy, directory, databaseKey);
+      } catch (_) {
+        // Do not discard or overwrite either copy when contents differ.
+        return false;
+      }
       if (await failed.exists()) await failed.delete(recursive: true);
       await directory.rename(failed.path);
     }
     await legacy.rename(directory.path);
+    return true;
   }
 
   /// Refreshes the authenticated file manifest after a normal attachment
