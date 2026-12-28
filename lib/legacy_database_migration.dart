@@ -79,9 +79,10 @@ class LegacyDatabaseMigration {
       final sourceSnapshot = await _snapshot(sourceDb);
       await _validateBillReferences(sourceDb, billDirectory);
 
+      final quotedPath = candidate.path.replaceAll("'", "''");
+      final quotedKey = databaseKey.replaceAll("'", "''");
       await sourceDb.execute(
-        'ATTACH DATABASE ? AS encrypted KEY ?',
-        [candidate.path, databaseKey],
+        "ATTACH DATABASE '$quotedPath' AS encrypted KEY '$quotedKey'",
       );
       await sourceDb.rawQuery("SELECT sqlcipher_export('encrypted')");
       await sourceDb.execute('DETACH DATABASE encrypted');
@@ -152,6 +153,8 @@ class LegacyDatabaseMigration {
   ) async {
     final db = await openDatabase(path, password: key);
     try {
+      await db.execute('PRAGMA user_version = ${expected.userVersion}');
+      await db.execute('PRAGMA application_id = ${expected.applicationId}');
       final cipher = await db.rawQuery('PRAGMA cipher_version');
       if (cipher.isEmpty || cipher.first.values.first is! String ||
           (cipher.first.values.first as String).isEmpty) {
@@ -227,7 +230,10 @@ class LegacyDatabaseMigration {
       final rows = await db.rawQuery('SELECT COUNT(*) AS row_count FROM $quoted');
       counts[table] = rows.single['row_count'] as int;
     }
-    return _DatabaseSnapshot(objects, counts);
+    final userVersion = (await db.rawQuery('PRAGMA user_version')).single.values.first as int;
+    final applicationId =
+        (await db.rawQuery('PRAGMA application_id')).single.values.first as int;
+    return _DatabaseSnapshot(objects, counts, userVersion, applicationId);
   }
 
   static Future<void> _validateBillReferences(
@@ -311,13 +317,24 @@ class LegacyDatabaseMigration {
 }
 
 class _DatabaseSnapshot {
-  const _DatabaseSnapshot(this.objects, this.counts);
+  const _DatabaseSnapshot(
+    this.objects,
+    this.counts,
+    this.userVersion,
+    this.applicationId,
+  );
 
   final List<Map<String, Object?>> objects;
   final Map<String, int> counts;
+  final int userVersion;
+  final int applicationId;
 
   bool matches(_DatabaseSnapshot other) {
-    if (counts.length != other.counts.length) return false;
+    if (userVersion != other.userVersion ||
+        applicationId != other.applicationId ||
+        counts.length != other.counts.length) {
+      return false;
+    }
     for (final entry in counts.entries) {
       if (other.counts[entry.key] != entry.value) return false;
     }
