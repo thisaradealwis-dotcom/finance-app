@@ -173,15 +173,28 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   }
 }
 
-class ReportsScreen extends StatelessWidget {
+class ReportsScreen extends StatefulWidget {
   const ReportsScreen({super.key, required this.store});
   final Store store;
+
+  @override
+  State<ReportsScreen> createState() => _ReportsScreenState();
+}
+
+class _ReportsScreenState extends State<ReportsScreen> {
+  DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
+  late Future<List<Entry>> _all = widget.store.all();
+
+  void _move(int step) => setState(() {
+        _month = DateTime(_month.year, _month.month + step);
+        _all = widget.store.all();
+      });
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Reports & analytics')),
     body: FutureBuilder<List<Entry>>(
-      future: store.all(),
+      future: _all,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
@@ -189,7 +202,19 @@ class ReportsScreen extends StatelessWidget {
         if (snapshot.hasError) return Center(child: Text('Could not load reports: ${snapshot.error}'));
         final entries = (snapshot.data ?? []).where((e) => !e.deleted).toList();
         final now = DateTime.now();
-        final key = '${now.year}-${now.month.toString().padLeft(2, '0')}';
+        final current = _month.year == now.year && _month.month == now.month;
+        final key = formatDate(_month).substring(0, 7);
+        final before = formatDate(DateTime(_month.year, _month.month - 1)).substring(0, 7);
+        var earlierIncome = 0;
+        var earlierExpenses = 0;
+        for (final e in entries.where((e) => e.date.startsWith(before))) {
+          if (e.isIncome) {
+            earlierIncome += e.amountCents;
+          } else {
+            earlierExpenses += e.amountCents;
+          }
+        }
+        String change(int cents) => '${cents > 0 ? '+' : cents < 0 ? '-' : ''}${_money(cents.abs())}';
         final monthRows = entries.where((e) => e.date.startsWith(key)).toList();
         var income = 0;
         var expenses = 0;
@@ -204,9 +229,21 @@ class ReportsScreen extends StatelessWidget {
         }
         final sorted = categories.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
         final maxValue = sorted.isEmpty ? 1 : sorted.first.value;
-        return ListView(
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onHorizontalDragEnd: (details) {
+            final speed = details.primaryVelocity ?? 0;
+            if (speed.abs() > 250) _move(speed < 0 ? 1 : -1);
+          },
+          child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            Row(children: [
+              IconButton(tooltip: 'Previous month', onPressed: () => _move(-1), icon: const Icon(Icons.chevron_left_rounded)),
+              Expanded(child: Text(key, textAlign: TextAlign.center,
+                style: const TextStyle(fontWeight: FontWeight.w800, color: _ink))),
+              IconButton(tooltip: 'Next month', onPressed: () => _move(1), icon: const Icon(Icons.chevron_right_rounded)),
+            ]),
             Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
@@ -214,7 +251,7 @@ class ReportsScreen extends StatelessWidget {
                 borderRadius: BorderRadius.circular(22),
               ),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('THIS MONTH', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+                Text(current ? 'THIS MONTH' : 'MONTH $key', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
                 const SizedBox(height: 8),
                 Text(_money(income - expenses), style: const TextStyle(color: Colors.white, fontSize: 27, fontWeight: FontWeight.w800)),
                 const Text('Recorded net cash flow', style: TextStyle(color: Colors.white70)),
@@ -225,6 +262,13 @@ class ReportsScreen extends StatelessWidget {
                 ]),
               ]),
             ),
+            const SizedBox(height: 8),
+            Card(child: ListTile(
+              title: Text('Compared with $before'),
+              subtitle: Text(earlierIncome == 0 && earlierExpenses == 0
+                  ? 'No records for that month.'
+                  : 'Income ${change(income - earlierIncome)}, spending ${change(expenses - earlierExpenses)}'),
+            )),
             const SizedBox(height: 18),
             const Text('Expense breakdown', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: _ink)),
             const SizedBox(height: 8),
@@ -261,7 +305,7 @@ class ReportsScreen extends StatelessWidget {
             const Text('These reports use transactions saved in this app. They are not bank-verified balances and do not include unrecorded cash, assets or liabilities.',
               style: TextStyle(color: _muted, fontSize: 12, height: 1.45)),
           ],
-        );
+        ));
       },
     ),
   );

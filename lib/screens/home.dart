@@ -225,7 +225,13 @@ class _HomeScreenState extends State<HomeScreen> {
         label: const Text('Add record'),
       ),
       body: SafeArea(
-        child: Column(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onHorizontalDragEnd: (details) {
+            final speed = details.primaryVelocity ?? 0;
+            if (speed.abs() > 250) _moveMonth(speed < 0 ? 1 : -1);
+          },
+          child: Column(
           children: [
             if (!_loading && _entries.isNotEmpty && backupIsOld(_lastBackup, DateTime.now()))
               ListTile(
@@ -337,7 +343,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
             ),
           ],
-        ),
+        )),
       ),
     );
   }
