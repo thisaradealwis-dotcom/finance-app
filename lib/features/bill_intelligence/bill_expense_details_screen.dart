@@ -68,7 +68,7 @@ class BillExpenseDetailsScreen extends StatelessWidget {
                       contentPadding: EdgeInsets.zero,
                       title: Text(item.description),
                       subtitle: Text(
-                        '${item.category} · Qty ${item.quantity}'
+                        '${item.isAdjustment ? 'Adjustment' : item.category} · Qty ${item.quantity}'
                         '${item.unitPriceCents == null ? '' : ' · LKR ${formatCents(item.unitPriceCents!)} each'}',
                       ),
                       trailing: Text('LKR ${formatCents(item.amountCents)}'),
