@@ -58,6 +58,7 @@ class LegacyDatabaseMigration {
           await main.rename(failed.path);
           await legacy.rename(databasePath);
           await _moveSidecars(legacy.path, databasePath);
+          await BillAttachmentCipher.rollbackToLegacyDirectory(billDirectory);
           rethrow;
         }
       } else {
@@ -67,10 +68,18 @@ class LegacyDatabaseMigration {
           billDirectory,
         );
       }
-      await BillAttachmentCipher.migrateDirectory(
-        directory: billDirectory,
-        databaseKey: databaseKey,
-      );
+      try {
+        await BillAttachmentCipher.migrateDirectory(
+          directory: billDirectory,
+          databaseKey: databaseKey,
+        );
+      } catch (_) {
+        if (await legacy.exists()) {
+          await _rollbackActivatedDatabase(databasePath);
+        }
+        await BillAttachmentCipher.rollbackToLegacyDirectory(billDirectory);
+        rethrow;
+      }
       return;
     }
 
@@ -162,10 +171,27 @@ class LegacyDatabaseMigration {
       rethrow;
     }
 
-    await BillAttachmentCipher.migrateDirectory(
-      directory: billDirectory,
-      databaseKey: databaseKey,
-    );
+    try {
+      await BillAttachmentCipher.migrateDirectory(
+        directory: billDirectory,
+        databaseKey: databaseKey,
+      );
+    } catch (_) {
+      await _rollbackActivatedDatabase(databasePath);
+      await BillAttachmentCipher.rollbackToLegacyDirectory(billDirectory);
+      rethrow;
+    }
+  }
+
+  static Future<void> _rollbackActivatedDatabase(String databasePath) async {
+    final main = File(databasePath);
+    final legacy = File(legacyPath(databasePath));
+    if (!await main.exists() || !await legacy.exists()) return;
+    final failed = File('$databasePath.migration-failed');
+    await _deleteDatabaseSet(failed.path);
+    await main.rename(failed.path);
+    await legacy.rename(databasePath);
+    await _moveSidecars(legacy.path, databasePath);
   }
 
   /// Called only after Store.open() successfully opens the encrypted database
