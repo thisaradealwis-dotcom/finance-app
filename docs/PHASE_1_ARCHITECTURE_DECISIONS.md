@@ -77,6 +77,8 @@ Phase 1 is complete as a design/planning phase. Proof-of-concept builds, package
 
 ### 4.4 Background SMS processing
 
+A more detailed, design-only worker boundary and encrypted staging proposal is maintained in [`docs/ENCRYPTED_SMS_STAGING_DESIGN.md`](ENCRYPTED_SMS_STAGING_DESIGN.md). It is not implemented and does not authorise Phase 2.
+
 - Retain explicit user-triggered and user-scheduled scans only. No SMS-arrival-triggered reading.
 - Do not give a background worker unrestricted access to the primary financial database.
 - Preferred boundary: a narrowly scoped encrypted ingestion staging queue with its own restricted key and schema; the worker may append candidate evidence only. The foreground app, after authentication, validates and imports evidence into the primary encrypted store through the shared transaction contract.
