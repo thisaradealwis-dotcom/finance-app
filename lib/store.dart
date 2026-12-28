@@ -75,6 +75,7 @@ class Store {
         databasePath: databasePath,
         databaseKey: databaseKey,
         billDirectory: billDir,
+        availableBytesProvider: DatabaseStorage.availableBytes,
       );
     } else {
       // Also catches legacy/orphaned photo files if the database was
