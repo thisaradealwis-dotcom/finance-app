@@ -30,7 +30,7 @@ void main() {
     invited = await invitedVault.getOrCreate(deviceId: invitedDeviceId);
   });
 
-  Future<(DeviceEnrollmentOffer, DeviceEnrollmentAcceptance)> enrollment() async {
+  Future<(DeviceEnrollmentOffer, DeviceEnrollmentAcceptance, String)> enrollment() async {
     final now = DateTime.now().toUtc();
     final offer = await DeviceEnrollmentProtocol.createOffer(
       vault: ownerVault, inviter: owner, workspaceId: workspaceId,
@@ -40,30 +40,31 @@ void main() {
       vault: invitedVault, acceptingDevice: invited, offer: offer,
       now: now.add(const Duration(seconds: 10)),
     );
-    return (offer, acceptance);
+    final fingerprint = await DeviceEnrollmentProtocol.pairingFingerprint(workspaceId: workspaceId, invitationId: invitationId, first: owner, second: invited);
+    return (offer, acceptance, fingerprint);
   }
 
   test('workspace key is wrapped and recovered only by the addressed device', () async {
-    final (offer, acceptance) = await enrollment();
+    final (offer, acceptance, fingerprint) = await enrollment();
     final workspaceKey = List<int>.generate(32, (i) => (i * 7 + 19) % 256);
     final envelope = await WorkspaceKeyDistribution.wrap(
       senderVault: ownerVault, sender: owner, recipient: invited,
       workspaceId: workspaceId, invitationId: invitationId,
       workspaceKeyVersion: 1, workspaceKey: workspaceKey,
-      offer: offer, acceptance: acceptance, ownerApprovedFingerprint: true,
+      offer: offer, acceptance: acceptance, confirmedPairingFingerprint: fingerprint,
     );
     final encoded = envelope.encode();
     expect(encoded, isNot(contains(workspaceKey.toString())));
     final decoded = WorkspaceKeyEnvelope.decode(encoded);
     final recovered = await WorkspaceKeyDistribution.unwrap(
       recipientVault: invitedVault, recipient: invited, envelope: decoded,
-      offer: offer, acceptance: acceptance, ownerApprovedFingerprint: true,
+      offer: offer, acceptance: acceptance, confirmedPairingFingerprint: fingerprint,
     );
     expect(recovered, workspaceKey);
   });
 
   test('key wrapping refuses invalid acceptance or missing owner approval', () async {
-    final (offer, acceptance) = await enrollment();
+    final (offer, acceptance, fingerprint) = await enrollment();
     final key = List<int>.filled(32, 7);
     final movedAcceptance = DeviceEnrollmentAcceptance(
       version: acceptance.version, workspaceId: acceptance.workspaceId,
@@ -79,7 +80,7 @@ void main() {
         senderVault: ownerVault, sender: owner, recipient: invited,
         workspaceId: workspaceId, invitationId: invitationId,
         workspaceKeyVersion: 1, workspaceKey: key, offer: offer,
-        acceptance: movedAcceptance, ownerApprovedFingerprint: true,
+        acceptance: movedAcceptance, confirmedPairingFingerprint: fingerprint,
       ),
       throwsStateError,
     );
@@ -88,19 +89,19 @@ void main() {
         senderVault: ownerVault, sender: owner, recipient: invited,
         workspaceId: workspaceId, invitationId: invitationId,
         workspaceKeyVersion: 1, workspaceKey: key, offer: offer,
-        acceptance: acceptance, ownerApprovedFingerprint: false,
+        acceptance: acceptance, confirmedPairingFingerprint: '00000000000000000000',
       ),
       throwsStateError,
     );
   });
 
   test('tampered ciphertext and wrong recipient are rejected', () async {
-    final (offer, acceptance) = await enrollment();
+    final (offer, acceptance, fingerprint) = await enrollment();
     final envelope = await WorkspaceKeyDistribution.wrap(
       senderVault: ownerVault, sender: owner, recipient: invited,
       workspaceId: workspaceId, invitationId: invitationId,
       workspaceKeyVersion: 2, workspaceKey: List<int>.filled(32, 42),
-      offer: offer, acceptance: acceptance, ownerApprovedFingerprint: true,
+      offer: offer, acceptance: acceptance, confirmedPairingFingerprint: fingerprint,
     );
     final tampered = WorkspaceKeyEnvelope(
       version: envelope.version, workspaceId: envelope.workspaceId,
@@ -117,26 +118,26 @@ void main() {
     await expectLater(
       WorkspaceKeyDistribution.unwrap(
         recipientVault: invitedVault, recipient: invited, envelope: tampered,
-        offer: offer, acceptance: acceptance, ownerApprovedFingerprint: true,
+        offer: offer, acceptance: acceptance, confirmedPairingFingerprint: fingerprint,
       ),
       throwsStateError,
     );
     await expectLater(
       WorkspaceKeyDistribution.unwrap(
         recipientVault: ownerVault, recipient: owner, envelope: envelope,
-        offer: offer, acceptance: acceptance, ownerApprovedFingerprint: true,
+        offer: offer, acceptance: acceptance, confirmedPairingFingerprint: fingerprint,
       ),
       throwsStateError,
     );
   });
 
   test('wrong invitation context cannot derive the same wrapping key', () async {
-    final (offer, acceptance) = await enrollment();
+    final (offer, acceptance, fingerprint) = await enrollment();
     final envelope = await WorkspaceKeyDistribution.wrap(
       senderVault: ownerVault, sender: owner, recipient: invited,
       workspaceId: workspaceId, invitationId: invitationId,
       workspaceKeyVersion: 1, workspaceKey: List<int>.filled(32, 9),
-      offer: offer, acceptance: acceptance, ownerApprovedFingerprint: true,
+      offer: offer, acceptance: acceptance, confirmedPairingFingerprint: fingerprint,
     );
     final moved = WorkspaceKeyEnvelope(
       version: envelope.version, workspaceId: envelope.workspaceId,
@@ -152,21 +153,21 @@ void main() {
     await expectLater(
       WorkspaceKeyDistribution.unwrap(
         recipientVault: invitedVault, recipient: invited, envelope: moved,
-        offer: offer, acceptance: acceptance, ownerApprovedFingerprint: true,
+        offer: offer, acceptance: acceptance, confirmedPairingFingerprint: fingerprint,
       ),
       throwsStateError,
     );
   });
 
   test('malformed envelope and non-256-bit key are rejected', () async {
-    final (offer, acceptance) = await enrollment();
+    final (offer, acceptance, fingerprint) = await enrollment();
     expect(() => WorkspaceKeyEnvelope.decode('{bad json'), throwsFormatException);
     await expectLater(
       WorkspaceKeyDistribution.wrap(
         senderVault: ownerVault, sender: owner, recipient: invited,
         workspaceId: workspaceId, invitationId: invitationId,
         workspaceKeyVersion: 1, workspaceKey: [1, 2, 3],
-        offer: offer, acceptance: acceptance, ownerApprovedFingerprint: true,
+        offer: offer, acceptance: acceptance, confirmedPairingFingerprint: fingerprint,
       ),
       throwsArgumentError,
     );
