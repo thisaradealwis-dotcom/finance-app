@@ -68,7 +68,7 @@ jobs:
       - name: Keep SQLCipher classes during Android shrinking
         run: |
           mkdir -p android/app
-          printf '%s\\n' '-keep class net.sqlcipher.** { *; }' > android/app/proguard-rules.pro
+          printf '%s\n' '-keep class net.sqlcipher.** { *; }' > android/app/proguard-rules.pro
 
       - name: Prepare bundled offline OCR language models
         run: bash tool/prepare_ocr_assets.sh
