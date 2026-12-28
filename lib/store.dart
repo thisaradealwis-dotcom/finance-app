@@ -753,7 +753,9 @@ class Store {
         );
         if (parentRows.isEmpty ||
             parentRows.first['deleted'] == 1 ||
-            parentRows.first['amount_cents'] != itemTotals[item.entryId]) {
+            parentRows.first['amount_cents'] != itemTotals[item.entryId] ||
+            (parentRows.first['updated_at'] as int) >
+                backupEntries[item.entryId]!.updatedAt) {
           continue;
         }
         await merge('bill_items', item.toMap());
