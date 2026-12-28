@@ -11,24 +11,36 @@ class TaxIncomeAmounts {
     this.businessProfitCents = 0,
     this.investmentIncomeCents = 0,
     this.otherAssessableIncomeCents = 0,
+    this.foreignServiceIncomeCents = 0,
+    this.foreignSourceIncomeCents = 0,
   });
 
   final int employmentCents;
   final int businessProfitCents;
   final int investmentIncomeCents;
   final int otherAssessableIncomeCents;
+  /// Gross qualifying service-export profits, received in foreign currency
+  /// and remitted through a bank to Sri Lanka.
+  final int foreignServiceIncomeCents;
+  /// Gross qualifying foreign-source gains/profits, earned in foreign currency
+  /// and remitted through a bank to Sri Lanka.
+  final int foreignSourceIncomeCents;
 
   int get totalCents =>
       employmentCents +
       businessProfitCents +
       investmentIncomeCents +
-      otherAssessableIncomeCents;
+      otherAssessableIncomeCents +
+      foreignServiceIncomeCents +
+      foreignSourceIncomeCents;
 
   void validate() {
     if (employmentCents < 0 ||
         businessProfitCents < 0 ||
         investmentIncomeCents < 0 ||
-        otherAssessableIncomeCents < 0) {
+        otherAssessableIncomeCents < 0 ||
+        foreignServiceIncomeCents < 0 ||
+        foreignSourceIncomeCents < 0) {
       throw ArgumentError('Income amounts cannot be negative.');
     }
   }
@@ -56,6 +68,8 @@ class SriLankanTaxReportInput {
     this.apitAndOtherIncomeTaxPaidCents = 0,
     this.capitalGains = const [],
     this.capitalGainsTaxPaidCents = 0,
+    this.taxableForeignServiceIncomeCents,
+    this.taxableForeignSourceIncomeCents,
   });
 
   /// 2025 represents Y/A 2025/2026 (1 Apr 2025–31 Mar 2026).
@@ -77,6 +91,12 @@ class SriLankanTaxReportInput {
   /// Gains already checked and entered as taxable investment-asset gains.
   final List<TaxableCapitalGain> capitalGains;
   final int capitalGainsTaxPaidCents;
+
+  /// User-confirmed taxable portions after reliefs, matching the foreign
+  /// service/foreign-source special-rate classification in IRD Schedule 8.
+  /// Nullable so a missing classification cannot silently default to normal rates.
+  final int? taxableForeignServiceIncomeCents;
+  final int? taxableForeignSourceIncomeCents;
 }
 
 class SriLankanTaxReportResult {
@@ -87,6 +107,10 @@ class SriLankanTaxReportResult {
     required this.otherReliefsCents,
     required this.taxableIncomeCents,
     required this.incomeTaxCents,
+    required this.normalRateTaxableIncomeCents,
+    required this.specialRateTaxableIncomeCents,
+    required this.normalRateIncomeTaxCents,
+    required this.specialRateIncomeTaxCents,
     required this.capitalGainsBeforeRateChangeCents,
     required this.capitalGainsAfterRateChangeCents,
     required this.capitalGainsTaxCents,
@@ -100,6 +124,10 @@ class SriLankanTaxReportResult {
   final int otherReliefsCents;
   final int taxableIncomeCents;
   final int incomeTaxCents;
+  final int normalRateTaxableIncomeCents;
+  final int specialRateTaxableIncomeCents;
+  final int normalRateIncomeTaxCents;
+  final int specialRateIncomeTaxCents;
   final int capitalGainsBeforeRateChangeCents;
   final int capitalGainsAfterRateChangeCents;
   final int capitalGainsTaxCents;
@@ -170,7 +198,39 @@ class SriLankanTaxCalculator {
         input.eligibleForPersonalRelief ? personalReliefCents : 0;
     final totalReliefs = personalRelief + input.otherReliefsCents;
     final taxable = assessable > totalReliefs ? assessable - totalReliefs : 0;
-    final incomeTax = calculateProgressiveIncomeTaxCents(taxable);
+
+    final taxableForeignService = input.taxableForeignServiceIncomeCents;
+    final taxableForeignSource = input.taxableForeignSourceIncomeCents;
+    if ((input.income.foreignServiceIncomeCents > 0 &&
+            taxableForeignService == null) ||
+        (input.income.foreignSourceIncomeCents > 0 &&
+            taxableForeignSource == null)) {
+      throw ArgumentError(
+        'Confirm the taxable foreign-service and foreign-source amounts after reliefs. '
+        'Do not assume the full gross amount is taxable.',
+      );
+    }
+    final foreignServiceTaxable = taxableForeignService ?? 0;
+    final foreignSourceTaxable = taxableForeignSource ?? 0;
+    if (foreignServiceTaxable < 0 || foreignSourceTaxable < 0) {
+      throw ArgumentError('Special-rate taxable income cannot be negative.');
+    }
+    if (foreignServiceTaxable > input.income.foreignServiceIncomeCents ||
+        foreignSourceTaxable > input.income.foreignSourceIncomeCents) {
+      throw ArgumentError(
+        'Special-rate taxable income cannot exceed its qualifying gross income.',
+      );
+    }
+    final specialTaxable = foreignServiceTaxable + foreignSourceTaxable;
+    if (specialTaxable > taxable) {
+      throw ArgumentError(
+        'Foreign special-rate taxable income cannot exceed total taxable income after reliefs.',
+      );
+    }
+    final normalTaxable = taxable - specialTaxable;
+    final normalIncomeTax = calculateProgressiveIncomeTaxCents(normalTaxable);
+    final specialIncomeTax = calculateForeignIncomeTaxCents(specialTaxable);
+    final incomeTax = normalIncomeTax + specialIncomeTax;
 
     var gainsBefore = 0;
     var gainsAfter = 0;
@@ -207,12 +267,31 @@ class SriLankanTaxCalculator {
       otherReliefsCents: input.otherReliefsCents,
       taxableIncomeCents: taxable,
       incomeTaxCents: incomeTax,
+      normalRateTaxableIncomeCents: normalTaxable,
+      specialRateTaxableIncomeCents: specialTaxable,
+      normalRateIncomeTaxCents: normalIncomeTax,
+      specialRateIncomeTaxCents: specialIncomeTax,
       capitalGainsBeforeRateChangeCents: gainsBefore,
       capitalGainsAfterRateChangeCents: gainsAfter,
       capitalGainsTaxCents: capitalGainsTax,
       incomeTaxPaidCents: input.apitAndOtherIncomeTaxPaidCents,
       capitalGainsTaxPaidCents: input.capitalGainsTaxPaidCents,
     );
+  }
+
+  /// IRD special rate for qualifying foreign service and foreign-source income:
+  /// first LKR 1,000,000 at 6%, balance at 15% (maximum rate).
+  /// The two qualifying categories share this taxable-income band.
+  static int calculateForeignIncomeTaxCents(int taxableIncomeCents) {
+    if (taxableIncomeCents < 0) {
+      throw ArgumentError.value(taxableIncomeCents, 'taxableIncomeCents');
+    }
+    const firstBandCents = 100000000; // LKR 1,000,000
+    final first = taxableIncomeCents < firstBandCents
+        ? taxableIncomeCents
+        : firstBandCents;
+    final balance = taxableIncomeCents - first;
+    return _percentageHalfUp(first, 600) + _percentageHalfUp(balance, 1500);
   }
 
   static int _percentageHalfUp(int amountCents, int rateBasisPoints) {
