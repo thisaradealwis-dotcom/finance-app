@@ -189,7 +189,11 @@ class _TaxReportingScreenState extends State<TaxReportingScreen> {
           const SizedBox(height: 12),
           _moneyField(_employment, 'Employment income'),
           _moneyField(_business, 'Business profit'),
-          _moneyField(_investment, 'Investment income'),
+          _moneyField(
+            _investment,
+            'Investment income',
+            helper: 'Enter gross assessable investment income only where it is taxable in your circumstances. Exclude income subject to final withholding tax; do not deduct non-final AIT/WHT here—enter eligible credits separately below.',
+          ),
           _moneyField(
             _other,
             'Other assessable income',
