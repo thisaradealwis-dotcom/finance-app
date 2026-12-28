@@ -18,16 +18,18 @@ permissions:
 
 jobs:
   build:
+    # PR code is untrusted; build jobs must never receive repository write access.
     permissions:
-      contents: write
+      contents: read
     runs-on: ubuntu-latest
     # Lets the signing secrets be limited to main in the repository settings.
-    environment: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_release && github.ref == 'refs/heads/main' && 'release' || '' }}
+    environment: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_release == true && github.ref == 'refs/heads/main' && 'release' || '' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       # See AGENTS.md: a feature branch may only add to its own folders.
       - name: Check the boundaries of a feature branch
@@ -108,26 +110,23 @@ jobs:
 
       - name: Sign the APK
         id: sign
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_release
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_release == true
         env:
-          GH_TOKEN: ${{ github.token }}
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
+          test -n "$KEYSTORE_BASE64" || { echo "Production signing keystore is unavailable"; exit 1; }
+          test -n "$KEYSTORE_PASSWORD" || { echo "Production signing password is unavailable"; exit 1; }
           cp build/app/outputs/flutter-apk/app-release.apk finance-app.apk
           echo "Permissions in this APK:"
           "$(ls "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)" dump permissions finance-app.apk
-          TITLE="THROWAWAY test build ${{ github.run_number }}"
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
-            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/key.jks"
-            APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
-            "$APKSIGNER" sign --ks "$RUNNER_TEMP/key.jks" --ks-key-alias finance \
-              --ks-pass env:KEYSTORE_PASSWORD finance-app.apk
-            "$APKSIGNER" verify --print-certs finance-app.apk
-            rm -f "$RUNNER_TEMP/key.jks"
-            TITLE="Signed build ${{ github.run_number }}"
-          fi
-          echo "$TITLE" > "$RUNNER_TEMP/title"
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/key.jks"
+          APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
+          "$APKSIGNER" sign --ks "$RUNNER_TEMP/key.jks" --ks-key-alias finance \
+            --ks-pass env:KEYSTORE_PASSWORD finance-app.apk
+          "$APKSIGNER" verify --print-certs finance-app.apk
+          rm -f "$RUNNER_TEMP/key.jks"
+          echo "Signed build ${{ github.run_number }}" > release-title.txt
 
       - name: Get an older build to test updating over
         if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
@@ -174,12 +173,42 @@ jobs:
             flutter test integration_test/legacy_database_migration_test.dart -d emulator-5554
             python3 tool/smoke.py "$(ls finance-app.apk 2>/dev/null || echo build/app/outputs/flutter-apk/app-release.apk)" $(ls older-*.apk 2>/dev/null)
 
+      # PR APKs use a disposable key and are available only as short-lived test artifacts.
+      - name: Upload PR test APK
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: finance-app-pr-${{ github.event.pull_request.number }}-run-${{ github.run_number }}
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload signed release APK for publishing
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_release == true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: finance-app-release-${{ github.run_number }}
+          path: |
+            finance-app.apk
+            release-title.txt
+          if-no-files-found: error
+
+  publish:
+    # A successful build does not publish; publication requires a deliberate manual dispatch.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_release == true
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: finance-app-release-${{ github.run_number }}
       - name: Publish the APK
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TITLE="$(cat "$RUNNER_TEMP/title")"
+          TITLE="$(cat release-title.txt)"
           gh release create "build-${{ github.run_number }}" finance-app.apk \
             --title "$TITLE" \
             --notes "Built from ${{ github.sha }}" \
