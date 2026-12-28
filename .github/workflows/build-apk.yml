@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish a GitHub prerelease after a successful build"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -173,7 +179,8 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    # A successful push builds an APK for testing; publication requires a deliberate manual dispatch.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish == true
     needs: build
     runs-on: ubuntu-latest
     permissions:
