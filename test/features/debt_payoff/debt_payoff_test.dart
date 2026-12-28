@@ -5,7 +5,37 @@ void main(){
  PayoffDebt card({String id='c',String name='Card',int balance=100000,int? rate=2400,int? min=10000,int? due=10})=>PayoffDebt(id:id,name:name,kind:DebtKind.creditCard,balanceCents:balance,annualRateBps:rate,minimumPaymentCents:min,dueDay:due);
  test('missing rate, minimum and due day are requested',(){final r=calc.calculate(debts:[card(rate:null,min:null,due:null)],monthlyBudgetCents:20000,firstMonth:'2027-01');expect(r.needsInput,isTrue);expect(r.missingRateDebtNames,['Card']);expect(r.missingPaymentDebtNames,['Card']);expect(r.missingDueDayDebtNames,['Card']);});
  test('avalanche targets highest rate; snowball targets smallest balance',(){final r=calc.calculate(debts:[card(id:'low',name:'Low',balance:50000,rate:1200,min:5000),card(id:'high',name:'High',rate:3600,min:5000)],monthlyBudgetCents:30000,firstMonth:'2027-01');expect(r.avalanche!.months.first.lines.singleWhere((x)=>x.debtId=='high').extraPaymentCents,20000);expect(r.avalanche!.months.first.lines.singleWhere((x)=>x.debtId=='high').dueDay,10);expect(r.snowball!.months.first.lines.singleWhere((x)=>x.debtId=='low').extraPaymentCents,20000);expect(r.avalanche!.debtFreeMonth,isNotNull);expect(r.avalanche!.totalPaidCents,150000+r.avalanche!.totalInterestCents);});
- test('budget below minimums reports shortfall and debts',(){final r=calc.calculate(debts:[card(min:12000),card(id:'b',name:'Other',min:10000)],monthlyBudgetCents:15000,firstMonth:'2027-01');expect(r.avalanche!.isFeasible,isFalse);expect(r.avalanche!.minimumTotalCents,22000);expect(r.avalanche!.budgetShortfallCents,7000);expect(r.avalanche!.unmetDebtNames,containsAll(['Card','Other']));});
+ test('shortfall identifies only minimum payments left unpaid and shows allocation',(){
+  final r=calc.calculate(debts:[
+    card(id:'later',name:'Later due',min:10000,due:20),
+    card(id:'earlier',name:'Earlier due',min:12000,due:10),
+  ],monthlyBudgetCents:15000,firstMonth:'2027-01');
+  final plan=r.avalanche!;
+  expect(plan.isFeasible,isFalse);
+  expect(plan.minimumTotalCents,22000);
+  expect(plan.budgetShortfallCents,7000);
+  expect(plan.unmetDebtNames,['Later due']);
+  expect(plan.months,hasLength(1));
+  expect(plan.months.single.totalPaymentCents,15000);
+  final lines=plan.months.single.lines;
+  expect(lines.map((x)=>x.debtName).toList(),['Earlier due','Later due']);
+  expect(lines[0].requiredPaymentCents,12000);
+  expect(lines[0].unpaidRequiredCents,0);
+  expect(lines[0].closingBalanceCents,lines[0].openingBalanceCents+lines[0].interestCents-12000);
+  expect(lines[1].requiredPaymentCents,10000);
+  expect(lines[1].unpaidRequiredCents,7000);
+  expect(lines[1].closingBalanceCents,lines[1].openingBalanceCents+lines[1].interestCents-3000);
+});
+test('shortfall allocation uses debt ID as tie-break for equal due days',(){
+  final r=calc.calculate(debts:[
+    card(id:'b',name:'B',min:10000,due:10),
+    card(id:'a',name:'A',min:10000,due:10),
+  ],monthlyBudgetCents:10000,firstMonth:'2027-01');
+  final lines=r.avalanche!.months.single.lines;
+  expect(lines.map((x)=>x.debtId).toList(),['a','b']);
+  expect(lines.map((x)=>x.unpaidRequiredCents).toList(),[0,10000]);
+  expect(r.avalanche!.unmetDebtNames,['B']);
+});
  test('payment equal to interest warns and leaves balance unchanged',(){final r=calc.calculate(debts:[card(balance:120000,rate:10000,min:10000)],monthlyBudgetCents:10000,firstMonth:'2027-01');expect(r.avalanche!.warnings.join(),contains('may not reduce'));expect(r.avalanche!.months.first.lines.single.closingBalanceCents,120000);});
  test('payment below interest grows balance and warns',(){final r=calc.calculate(debts:[card(balance:120000,rate:24000,min:10000)],monthlyBudgetCents:10000,firstMonth:'2027-01');expect(r.avalanche!.months.first.lines.single.closingBalanceCents,greaterThan(120000));expect(r.avalanche!.warnings,isNotEmpty);});
  test('last partial payment is capped exactly',(){final r=calc.calculate(debts:[card(balance:1000,rate:0,min:300)],monthlyBudgetCents:5000,firstMonth:'2027-01');expect(r.avalanche!.debtFreeMonth,'2027-01');expect(r.avalanche!.months.single.totalPaymentCents,1000);expect(r.avalanche!.totalPaidCents,1000);});
