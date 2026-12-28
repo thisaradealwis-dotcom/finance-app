@@ -179,7 +179,7 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.textContaining('Smallest balance first has no feasible debt-free result'), findsOneWidget);
-    expect(find.textContaining('Aggregate interest and total-payment figures are withheld.'), findsOneWidget);
+    expect(find.textContaining('Aggregate interest and total-payment figures are withheld.'), findsNWidgets(2));
     expect(find.textContaining('Estimated interest:'), findsNothing);
     expect(find.textContaining('Total paid:'), findsNothing);
   });
