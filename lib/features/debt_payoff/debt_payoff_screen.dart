@@ -35,7 +35,7 @@ class _DebtPayoffScreenState extends State<DebtPayoffScreen>{
   void calculate(){
     final available=parseCents(budget.text);
     if(available==null){
-      setState(()=>error='Enter a valid total monthly debt repayment budget.');
+      setState(() { error='Enter a valid total monthly debt repayment budget.'; result=null; });
       return;
     }
     final confirmed=<PayoffDebt>[];
@@ -47,17 +47,17 @@ class _DebtPayoffScreenState extends State<DebtPayoffScreen>{
 
       final rate=rateText.isEmpty?null:double.tryParse(rateText);
       if(rateText.isNotEmpty&&(rate==null||!rate.isFinite||rate<0||rate>1000)){
-        setState(()=>error='Enter a valid annual interest rate (0–1,000%) for '+d.name+'.');
+        setState(() { error='Enter a valid annual interest rate (0–1,000%) for '+d.name+'.'; result=null; });
         return;
       }
       final amount=paymentText.isEmpty?null:parseCents(paymentText);
       if(paymentText.isNotEmpty&&amount==null){
-        setState(()=>error='Enter a valid required monthly payment for '+d.name+'.');
+        setState(() { error='Enter a valid required monthly payment for '+d.name+'.'; result=null; });
         return;
       }
       final dueDay=dueText.isEmpty?null:int.tryParse(dueText);
       if(dueText.isNotEmpty&&(dueDay==null||dueDay<1||dueDay>31)){
-        setState(()=>error='Enter a valid due day from 1 to 31 for '+d.name+'.');
+        setState(() { error='Enter a valid due day from 1 to 31 for '+d.name+'.'; result=null; });
         return;
       }
       confirmed.add(PayoffDebt(
@@ -83,7 +83,7 @@ class _DebtPayoffScreenState extends State<DebtPayoffScreen>{
         widget.onConfirmDebts(List.unmodifiable(confirmed));
       }
     }on ArgumentError catch(e){
-      setState(()=>error=e.message.toString());
+      setState(() { error=e.message.toString(); result=null; });
     }
   }
 
