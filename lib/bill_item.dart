@@ -8,6 +8,7 @@ class BillItemRecord {
     required this.quantity,
     required this.amountCents,
     required this.updatedAt,
+    required this.verified,
     this.unitPriceCents,
   });
 
@@ -19,6 +20,7 @@ class BillItemRecord {
   final int amountCents;
   final int? unitPriceCents;
   final int updatedAt;
+  final bool verified;
 
   Map<String, Object?> toMap() => {
         'id': id,
@@ -29,6 +31,7 @@ class BillItemRecord {
         'unit_price_cents': unitPriceCents,
         'amount_cents': amountCents,
         'updated_at': updatedAt,
+        'verified': verified ? 1 : 0,
       };
 
   factory BillItemRecord.fromMap(Map<String, Object?> map) => BillItemRecord(
@@ -40,5 +43,6 @@ class BillItemRecord {
         unitPriceCents: (map['unit_price_cents'] as num?)?.toInt(),
         amountCents: (map['amount_cents'] as num).toInt(),
         updatedAt: (map['updated_at'] as num).toInt(),
+        verified: (map['verified'] as num).toInt() == 1,
       );
 }
