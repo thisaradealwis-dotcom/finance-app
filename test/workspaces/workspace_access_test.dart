@@ -167,6 +167,49 @@ void main() {
     ), isFalse);
   });
 
+  test('revoked members can rejoin only through a fresh invitation', () {
+    final priorMembership = WorkspaceMember(
+      memberId: 'old-member', principalDigest: 'p-new',
+      role: WorkspaceRole.member, joinedAt: 90, revokedAt: 120,
+      visibleAccountIds: {'a'},
+    );
+    final w = workspace(members: [owner(), priorMembership]);
+    expect(policy.canAcceptInvitation(
+      workspace: w, invitation: invitation(),
+      recipientPrincipalDigest: 'p-new', now: 150,
+    ), isTrue);
+  });
+
+  test('invitation cannot be accepted after inviter loses authority', () {
+    final revokedInviter = WorkspaceMember(
+      memberId: 'admin', principalDigest: 'p-admin',
+      role: WorkspaceRole.admin, joinedAt: 2, revokedAt: 120,
+      visibleAccountIds: {'a'},
+    );
+    final w = workspace(members: [owner(), revokedInviter]);
+    final invite = WorkspaceInvitation(
+      invitationId: 'admin-invite', workspaceId: 'w1',
+      invitedByMemberId: 'admin', recipientPrincipalDigest: 'p-new',
+      role: WorkspaceRole.member, createdAt: 100, expiresAt: 200,
+    );
+    expect(policy.canAcceptInvitation(
+      workspace: w, invitation: invite,
+      recipientPrincipalDigest: 'p-new', now: 150,
+    ), isFalse);
+  });
+
+  test('admin cannot issue an admin invitation even if invite is presented', () {
+    final invite = WorkspaceInvitation(
+      invitationId: 'admin-invite', workspaceId: 'w1',
+      invitedByMemberId: 'admin', recipientPrincipalDigest: 'p-new',
+      role: WorkspaceRole.admin, createdAt: 100, expiresAt: 200,
+    );
+    expect(policy.canAcceptInvitation(
+      workspace: workspace(), invitation: invite,
+      recipientPrincipalDigest: 'p-new', now: 150,
+    ), isFalse);
+  });
+
   test('invitation cannot be replayed by an existing member or used in personal workspace', () {
     final existing = workspace(members: [
       owner(),
