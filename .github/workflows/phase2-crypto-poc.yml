@@ -1,0 +1,60 @@
+name: Phase 2 SQLCipher and Keystore POC
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'android/app/src/main/kotlin/com/thisara/finance_app/phase2/**'
+      - 'android/app/src/androidTest/**'
+      - 'tool/phase2/**'
+      - '.github/workflows/phase2-crypto-poc.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-crypto-poc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          flutter-version: '3.50.4'
+          cache: true
+
+      # The main repository intentionally generates its Android Gradle project in CI.
+      - name: Generate disposable Android host project
+        run: flutter create --platforms=android --org com.thisara --project-name finance_app .
+
+      - name: Add POC-only SQLCipher and instrumentation dependencies
+        run: bash tool/phase2/prepare_android_project.sh
+
+      - name: Resolve Flutter packages
+        run: flutter pub get
+
+      - name: Build debug host APK
+        run: flutter build apk --debug
+
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run SQLCipher and Keystore instrumentation tests
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          script: cd android && ./gradlew connectedDebugAndroidTest --stacktrace
