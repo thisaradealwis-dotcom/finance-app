@@ -20,6 +20,21 @@ class WorkspaceKeyRotationRecipient {
     'encryption_public_key': encryptionPublicKey,
     'signing_public_key': signingPublicKey,
   };
+
+  factory WorkspaceKeyRotationRecipient.fromJson(Object? value) {
+    if (value is! Map) throw const FormatException('Rotation recipient is malformed.');
+    final map = Map<String, Object?>.from(value);
+    if (map['device_id'] is! String ||
+        map['encryption_public_key'] is! String ||
+        map['signing_public_key'] is! String) {
+      throw const FormatException('Rotation recipient fields are malformed.');
+    }
+    return WorkspaceKeyRotationRecipient(
+      deviceId: map['device_id'] as String,
+      encryptionPublicKey: map['encryption_public_key'] as String,
+      signingPublicKey: map['signing_public_key'] as String,
+    );
+  }
 }
 
 /// Owner-signed statement of the new key version and the exact recipient set.
@@ -65,6 +80,83 @@ class WorkspaceKeyRotationManifest {
 
   Map<String, Object?> toJson() => {...unsignedJson(), 'signature': signature};
   String encode() => jsonEncode(toJson());
+
+  factory WorkspaceRotatedKeyEnvelope.decode(String encoded) {
+    try {
+      final value = jsonDecode(encoded);
+      if (value is! Map) throw const FormatException();
+      final map = Map<String, Object?>.from(value);
+      const fields = [
+        'workspace_id', 'rotation_id', 'manifest_digest', 'sender_device_id',
+        'sender_encryption_public_key', 'sender_signing_public_key',
+        'recipient_device_id', 'recipient_encryption_public_key',
+        'recipient_signing_public_key', 'nonce', 'ciphertext', 'mac', 'signature',
+      ];
+      if (map['version'] is! int || map['key_version'] is! int ||
+          fields.any((field) => map[field] is! String)) {
+        throw const FormatException();
+      }
+      final result = WorkspaceRotatedKeyEnvelope(
+        version: map['version'] as int,
+        workspaceId: map['workspace_id'] as String,
+        rotationId: map['rotation_id'] as String,
+        keyVersion: map['key_version'] as int,
+        manifestDigest: map['manifest_digest'] as String,
+        senderDeviceId: map['sender_device_id'] as String,
+        senderEncryptionPublicKey: map['sender_encryption_public_key'] as String,
+        senderSigningPublicKey: map['sender_signing_public_key'] as String,
+        recipientDeviceId: map['recipient_device_id'] as String,
+        recipientEncryptionPublicKey: map['recipient_encryption_public_key'] as String,
+        recipientSigningPublicKey: map['recipient_signing_public_key'] as String,
+        nonce: map['nonce'] as String,
+        ciphertext: map['ciphertext'] as String,
+        mac: map['mac'] as String,
+        signature: map['signature'] as String,
+      );
+      WorkspaceKeyRotationProtocol.validateEnvelopeShape(result);
+      return result;
+    } on FormatException {
+      rethrow;
+    } catch (_) {
+      throw const FormatException('Malformed rotated workspace-key envelope.');
+    }
+  }
+
+  factory WorkspaceKeyRotationManifest.decode(String encoded) {
+    try {
+      final value = jsonDecode(encoded);
+      if (value is! Map) throw const FormatException();
+      final map = Map<String, Object?>.from(value);
+      final rawRecipients = map['recipients'];
+      if (rawRecipients is! List || map['version'] is! int ||
+          map['workspace_id'] is! String || map['rotation_id'] is! String ||
+          map['previous_key_version'] is! int || map['new_key_version'] is! int ||
+          map['created_at_epoch_ms'] is! int || map['sender_device_id'] is! String ||
+          map['sender_encryption_public_key'] is! String ||
+          map['sender_signing_public_key'] is! String || map['signature'] is! String) {
+        throw const FormatException();
+      }
+      final result = WorkspaceKeyRotationManifest(
+        version: map['version'] as int,
+        workspaceId: map['workspace_id'] as String,
+        rotationId: map['rotation_id'] as String,
+        previousKeyVersion: map['previous_key_version'] as int,
+        newKeyVersion: map['new_key_version'] as int,
+        createdAtEpochMs: map['created_at_epoch_ms'] as int,
+        senderDeviceId: map['sender_device_id'] as String,
+        senderEncryptionPublicKey: map['sender_encryption_public_key'] as String,
+        senderSigningPublicKey: map['sender_signing_public_key'] as String,
+        recipients: List.unmodifiable(rawRecipients.map(WorkspaceKeyRotationRecipient.fromJson)),
+        signature: map['signature'] as String,
+      );
+      WorkspaceKeyRotationProtocol.validateManifestShape(result);
+      return result;
+    } on FormatException {
+      rethrow;
+    } catch (_) {
+      throw const FormatException('Malformed workspace-key rotation manifest.');
+    }
+  }
 }
 
 class WorkspaceRotatedKeyEnvelope {
@@ -181,6 +273,52 @@ class WorkspaceKeyRotationProtocol {
       recipients: unsigned.recipients,
       signature: base64Encode(signature),
     );
+  }
+
+  static void validateManifestShape(WorkspaceKeyRotationManifest manifest) {
+    if (manifest.version != protocolVersion || manifest.createdAtEpochMs < 1 ||
+        !_validPublicKey(manifest.senderEncryptionPublicKey) ||
+        !_validPublicKey(manifest.senderSigningPublicKey) ||
+        manifest.signature.isEmpty) {
+      throw const FormatException('Rotation manifest metadata is invalid.');
+    }
+    _validateManifestFields(
+      manifest.workspaceId, manifest.rotationId,
+      manifest.previousKeyVersion, manifest.newKeyVersion, manifest.recipients,
+    );
+    final sorted = [...manifest.recipients]
+      ..sort((a, b) => a.deviceId.compareTo(b.deviceId));
+    if (manifest.recipients.any((r) => r.deviceId == manifest.senderDeviceId) ||
+        jsonEncode(sorted.map((r) => r.toJson()).toList()) !=
+        jsonEncode(manifest.recipients.map((r) => r.toJson()).toList())) {
+      throw const FormatException('Rotation recipient list is invalid.');
+    }
+    _decodeLength(manifest.signature, 64, 'manifest signature');
+  }
+
+  static void validateEnvelopeShape(WorkspaceRotatedKeyEnvelope envelope) {
+    if (envelope.version != protocolVersion || envelope.keyVersion < 2 ||
+        envelope.workspaceId.isEmpty || envelope.rotationId.isEmpty ||
+        envelope.manifestDigest.isEmpty || envelope.senderDeviceId.isEmpty ||
+        envelope.recipientDeviceId.isEmpty ||
+        !_validPublicKey(envelope.senderEncryptionPublicKey) ||
+        !_validPublicKey(envelope.senderSigningPublicKey) ||
+        !_validPublicKey(envelope.recipientEncryptionPublicKey) ||
+        !_validPublicKey(envelope.recipientSigningPublicKey)) {
+      throw const FormatException('Rotated key envelope metadata is invalid.');
+    }
+    _decodeLength(envelope.nonce, 12, 'AES-GCM nonce');
+    _decodeLength(envelope.mac, 16, 'AES-GCM tag');
+    _decodeLength(envelope.signature, 64, 'envelope signature');
+    _decodeLength(envelope.ciphertext, 32, 'workspace-key ciphertext');
+  }
+
+  static void _decodeLength(String value, int length, String label) {
+    try {
+      if (base64Decode(value).length != length) throw const FormatException();
+    } catch (_) {
+      throw FormatException('$label is malformed.');
+    }
   }
 
   static Future<bool> verifyManifest(WorkspaceKeyRotationManifest manifest) async {
