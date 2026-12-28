@@ -28,7 +28,7 @@ Approval does not waive validation gates. No live financial database has been op
 - Uses SQLCipher ATTACH + sqlcipher_export() to create a separate encrypted candidate.
 - Compares schema objects, table row counts, bounded per-table SHA-256 content digests, user_version and application_id.
 - Runs integrity and foreign-key checks, validates safe bill-photo references, and preserves records whose photo was already missing before migration.
-- Preserves the original database and sidecars until the encrypted Store has reopened and passed validation.
+- Preserves the original database and sidecars until the encrypted Store has reopened, passed validation, and the encrypted database has been revalidated against the retained plaintext snapshot immediately before cleanup. The migration-pending marker is cleared only after cleanup succeeds.
 - Uses restartable migration state and recovery paths for interrupted activation.
 
 ### Bill-photo encryption
