@@ -143,3 +143,27 @@ Until then, keep the current personal finance workflow operational and keep shar
 7. Enable shared-workspace UI only after the repository, cryptographic and recovery gates pass.
 
 **Non-goal of this document:** it does not implement a migration, turn on shared workspaces, change the current database, or authorise a release.
+
+
+## 9. Current application call-site inventory (main at commit `b2b8785f5e86abfbcca9ac74d0a9376f15f1c430`)
+
+A source inspection of the current Dart application identified the following direct Store consumers. This is a migration inventory, not proof that every call is a security leak today; it identifies the places that must be moved behind the scoped repository before shared workspaces are enabled.
+
+| Area / file | Current Store usage | Required workspace treatment |
+|---|---|---|
+| `lib/screens/home.dart` | month/all, whole-store backup and restore | Scope dashboard and aggregates; backup/restore must require explicit workspace |
+| `lib/screens/entry_form.dart` | links/all, save/delete, bill attachment file access | Scope entry, link and attachment operations; bind creator and account from trusted context |
+| `lib/screens/dues_screen.dart` | unpaid dues, save dues | Scope due list and all due mutations |
+| `lib/screens/financial_accounts_screen.dart` | list/save/archive financial accounts | Enforce workspace membership and account visibility |
+| `lib/screens/statement_screen.dart` | all entries/links, import plan/apply, due creation, link matching/undo | Scope candidate selection, import validation, matching and atomic linked writes |
+| `lib/screens/sms_screen.dart` | all IDs/entries/links, imported entry batches and dues; SMS settings/audit | Keep raw SMS parsing/settings device-local; scope only reviewed financial records written to ledger |
+| `lib/screens/complete_modules.dart` | all entries, delete and derived views | Scope records before rendering, calculations or mutation |
+| `lib/screens/feature_screens.dart` | all entries for feature summaries | Scope every derived total, insight and list |
+| `lib/reminders.dart` | unpaid dues | Reminder scheduling must use the active authorised workspace and avoid cross-workspace notification leakage |
+| `lib/main.dart`, `lib/screens/app_shell.dart` | open and pass the raw Store to screens | Replace raw Store exposure with an authenticated session/repository facade; screens must not receive unrestricted database access |
+
+### Migration sequencing implication
+
+This inventory shows that workspace enforcement is cross-cutting, not a single-screen change. A partial migration that scopes only the main transaction list would still leave possible cross-workspace disclosure through dashboard totals, reminders, statement matching, SMS imports, debt/tax/feature calculations, attachments, and backup/restore.
+
+The implementation should therefore introduce a scoped repository/session interface and migrate all listed call sites as one controlled feature boundary. During the transition, shared-workspace mode remains disabled. Existing personal mode must retain its current behaviour through an explicit personal-workspace context, not through a global unscoped fallback.
