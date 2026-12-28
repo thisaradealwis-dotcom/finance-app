@@ -28,7 +28,8 @@ import io.flutter.embedding.android.FlutterActivity
 import java.util.concurrent.TimeUnit
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
-import java.io.File
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 
 /** Reads SMS and statement files when the Dart side asks for it. */
 class MainActivity : FlutterActivity() {
@@ -52,6 +53,13 @@ class MainActivity : FlutterActivity() {
     private var pendingDatabaseKeyManager: DatabaseKeyManager? = null
     private var pendingDatabaseExists = false
     private var lastDeviceAuthenticationAt = 0L
+    // Statement PDFs are kept only in memory; never write plaintext statements to cache.
+    private var pickedStatementBytes: ByteArray? = null
+
+    override fun onDestroy() {
+        forgetPickedStatement()
+        super.onDestroy()
+    }
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
@@ -159,7 +167,7 @@ class MainActivity : FlutterActivity() {
                     "pick" -> pick(result)
                     "text" -> text(call.argument<String>("password") ?: "", result)
                     "forget" -> {
-                        picked().delete()
+                        forgetPickedStatement()
                         result.success(null)
                     }
                     else -> result.notImplemented()
@@ -365,8 +373,11 @@ class MainActivity : FlutterActivity() {
         (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
     }
 
-    /** A private copy of the chosen statement, removed after it is read. */
-    private fun picked() = File(cacheDir, "statement.pdf")
+    /** Wipes the in-memory statement after import or when the activity closes. */
+    private fun forgetPickedStatement() {
+        pickedStatementBytes?.fill(0)
+        pickedStatementBytes = null
+    }
 
     /** Android's own file chooser, so no storage permission is needed. */
     private fun pick(result: MethodChannel.Result) {
@@ -566,22 +577,25 @@ class MainActivity : FlutterActivity() {
         try {
             val source = contentResolver.openInputStream(uri)
                 ?: throw IllegalStateException("The file could not be opened")
-            // A statement is small. A huge file would exhaust the phone's memory.
+            // Keep statement bytes in memory only. A plaintext PDF in cache could
+            // survive a crash or be exposed by a later file-system inspection.
+            val output = ByteArrayOutputStream()
             source.use { input ->
-                picked().outputStream().use { output ->
-                    val buffer = ByteArray(65536)
-                    var total = 0L
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        total += count
-                        check(total <= 15L * 1024 * 1024) { "The file is larger than 15 MB" }
-                        output.write(buffer, 0, count)
-                    }
+                val buffer = ByteArray(65536)
+                var total = 0L
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    check(total <= 15L * 1024 * 1024) { "The file is larger than 15 MB" }
+                    output.write(buffer, 0, count)
                 }
             }
+            forgetPickedStatement()
+            pickedStatementBytes = output.toByteArray()
             result.success(true)
         } catch (e: Exception) {
+            forgetPickedStatement()
             result.error("failed", e.message, null)
         }
     }
@@ -590,14 +604,16 @@ class MainActivity : FlutterActivity() {
     private fun text(password: String, result: MethodChannel.Result) {
         Thread {
             try {
-                val text = PDDocument.load(picked(), password).use { document ->
+                val statement = pickedStatementBytes
+                    ?: throw IllegalStateException("No statement is selected")
+                val text = PDDocument.load(ByteArrayInputStream(statement), password).use { document ->
                     PDFTextStripper().apply { sortByPosition = true }.getText(document)
                 }
                 runOnUiThread { result.success(text) }
             } catch (e: InvalidPasswordException) {
                 runOnUiThread { result.error("password", "Password needed", null) }
             } catch (e: Throwable) {
-                runOnUiThread { result.error("failed", e.message, null) }
+                runOnUiThread { result.error("failed", "The statement could not be read.", null) }
             }
         }.start()
     }
