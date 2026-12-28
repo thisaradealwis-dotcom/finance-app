@@ -175,6 +175,7 @@ class _TaxReportingScreenState extends State<TaxReportingScreen> {
               if (value == null) return;
               setState(() {
                 _yearStart = value;
+                if (value == 2025) _capitalGainsAfter.clear();
                 _result = null;
               });
             },
@@ -226,12 +227,15 @@ class _TaxReportingScreenState extends State<TaxReportingScreen> {
           const SizedBox(height: 12),
           _moneyField(
             _capitalGainsBefore,
-            'Taxable gains realised before 3 June 2026',
+            _yearStart == 2026
+                ? 'Taxable gains realised before 3 June 2026'
+                : 'Taxable gains realised during 2025/2026',
           ),
-          _moneyField(
-            _capitalGainsAfter,
-            'Taxable gains realised on / after 3 June 2026',
-          ),
+          if (_yearStart == 2026)
+            _moneyField(
+              _capitalGainsAfter,
+              'Taxable gains realised on / after 3 June 2026',
+            ),
           _moneyField(_capitalGainsTaxPaid, 'Capital gains tax already paid'),
           const SizedBox(height: 8),
           FilledButton(
