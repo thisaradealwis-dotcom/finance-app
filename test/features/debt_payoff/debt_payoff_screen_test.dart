@@ -64,8 +64,7 @@ void main() {
     ));
 
     await tester.enterText(find.byType(TextField).first, '200.00');
-    await tester.tap(find.text('Calculate both plans'));
-    await tester.pumpAndSettle();
+    await _tapCalculate(tester);
 
     expect(find.text('Highest interest first'), findsOneWidget);
     await tester.scrollUntilVisible(
@@ -103,13 +102,11 @@ void main() {
 
     final budgetField = find.byType(TextField).first;
     await tester.enterText(budgetField, '200.00');
-    await tester.tap(find.text('Calculate both plans'));
-    await tester.pumpAndSettle();
+    await _tapCalculate(tester);
     expect(find.text('Highest interest first'), findsOneWidget);
 
     await tester.enterText(budgetField, 'not money');
-    await tester.tap(find.text('Calculate both plans'));
-    await tester.pumpAndSettle();
+    await _tapCalculate(tester);
 
     expect(find.text('Highest interest first'), findsNothing);
     expect(find.text('Enter a valid total monthly debt repayment budget.'),
@@ -137,8 +134,7 @@ void main() {
     ));
 
     await tester.enterText(find.byType(TextField).first, '50.00');
-    await tester.tap(find.text('Calculate both plans'));
-    await tester.pumpAndSettle();
+    await _tapCalculate(tester);
 
     expect(find.text('Highest interest first is not feasible'), findsOneWidget);
     await tester.scrollUntilVisible(
@@ -176,8 +172,7 @@ void main() {
     ));
 
     await tester.enterText(find.byType(TextField).first, '1000.00');
-    await tester.tap(find.text('Calculate both plans'));
-    await tester.pumpAndSettle();
+    await _tapCalculate(tester);
 
     expect(find.textContaining('Highest interest first has no feasible debt-free result'), findsOneWidget);
     expect(find.textContaining('Aggregate interest and total-payment figures are withheld.'), findsOneWidget);
