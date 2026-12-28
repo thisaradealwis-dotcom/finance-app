@@ -76,8 +76,14 @@ void main() {
     expect(find.text('Original bill photo — pinch to zoom'), findsOneWidget);
     expect(find.byType(InteractiveViewer), findsOneWidget);
 
+    await tester.ensureVisible(find.byType(CheckboxListTile).first);
     await tester.tap(find.byType(CheckboxListTile).first);
     await tester.pump();
+    await tester.scrollUntilVisible(
+      find.text('Confirm verified items'),
+      220,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.text('Confirm verified items'));
     await tester.pumpAndSettle();
 
