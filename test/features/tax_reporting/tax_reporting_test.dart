@@ -189,9 +189,9 @@ void main() {
       expect(result.taxableIncomeCents, 400000000);
       expect(result.normalRateTaxableIncomeCents, 200000000);
       expect(result.specialRateTaxableIncomeCents, 200000000);
-      expect(result.normalRateIncomeTaxCents, 15000000);
+      expect(result.normalRateIncomeTaxCents, 27000000);
       expect(result.specialRateIncomeTaxCents, 21000000);
-      expect(result.incomeTaxCents, 36000000);
+      expect(result.incomeTaxCents, 48000000);
     });
 
     test('requires explicit post-relief classification for qualifying foreign income', () {
