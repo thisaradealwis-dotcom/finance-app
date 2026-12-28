@@ -214,14 +214,25 @@ class WorkspaceSchemaMigrationPoc {
         );
       }
 
+      final orphanBillItems = await txn.rawQuery('''
+        SELECT COUNT(*) AS count
+        FROM bill_items b
+        LEFT JOIN entries e ON e.id = b.entry_id
+        WHERE e.id IS NULL
+      ''');
+      if ((orphanBillItems.single['count'] as int) != 0) {
+        throw StateError('Bill item has no parent entry');
+      }
+
       final crossWorkspaceBillItems = await txn.rawQuery('''
         SELECT COUNT(*) AS count
         FROM bill_items b
         JOIN entries e ON e.id = b.entry_id
         WHERE b.workspace_id != e.workspace_id
+           OR b.created_by_member_id != e.created_by_member_id
       ''');
       if ((crossWorkspaceBillItems.single['count'] as int) != 0) {
-        throw StateError('Bill item workspace does not match its parent entry');
+        throw StateError('Bill item workspace or creator does not match its parent entry');
       }
     });
   }
