@@ -80,6 +80,7 @@ jobs:
             '-keep class net.sqlcipher.** { *; }' \
             '-dontwarn com.gemalto.jp2.**' \
             > android/app/proguard-rules.pro
+          python3 tool/ensure_proguard_rules.py
 
       - name: Prepare bundled offline OCR language models
         run: bash tool/prepare_ocr_assets.sh
@@ -167,8 +168,8 @@ jobs:
           APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
           for apk in build/app/outputs/flutter-apk/app-release.apk older-*.apk; do
             test -f "$apk"
-            "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias smoke-test \
-              --ks-pass pass:smoke-test --key-pass pass:smoke-test "$apk"
+            "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias qa-smoke \
+              --ks-pass pass:qa-smoke --key-pass pass:qa-smoke "$apk"
             "$APKSIGNER" verify "$apk"
           done
           rm -f "$KEYSTORE"
