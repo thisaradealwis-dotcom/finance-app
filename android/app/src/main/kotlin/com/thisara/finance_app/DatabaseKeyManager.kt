@@ -50,8 +50,17 @@ internal class DatabaseKeyManager(private val context: Context) {
         val initialized = context.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
             .getBoolean(INITIALIZED, false)
 
-        if (!envelopeFile.exists() && (databaseExists || initialized)) {
-            throw DatabaseKeyException("legacy_database_requires_migration")
+        if (!envelopeFile.exists() && initialized) {
+            throw DatabaseKeyException("database_key_unavailable")
+        }
+        if (!envelopeFile.exists() && databaseExists) {
+            if (!isPlaintextLegacyDatabase()) {
+                // An encrypted database with a missing envelope must never receive
+                // a replacement key.
+                throw DatabaseKeyException("database_key_unavailable")
+            }
+            requireDeviceCredential()
+            return createKey(migrationPending = true)
         }
         if (envelopeFile.exists() && !databaseExists &&
             (initialized || envelopeInitialized())
@@ -70,6 +79,7 @@ internal class DatabaseKeyManager(private val context: Context) {
         check(envelope.optString("magic") == ENVELOPE_MAGIC)
         check(envelope.optInt("version") == ENVELOPE_VERSION)
         envelope.put("initialized", true)
+        envelope.put("migration_pending", false)
         writeEnvelopeAtomically(envelope.toString())
         check(
             context.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
@@ -77,6 +87,28 @@ internal class DatabaseKeyManager(private val context: Context) {
                 .putBoolean(INITIALIZED, true)
                 .commit()
         ) { "Could not persist database initialization state." }
+    }
+
+    fun isMigrationPending(): Boolean {
+        if (!envelopeFile.exists()) return false
+        val envelope = JSONObject(envelopeFile.readText(Charsets.UTF_8))
+        check(envelope.optString("magic") == ENVELOPE_MAGIC)
+        check(envelope.optInt("version") == ENVELOPE_VERSION)
+        return envelope.optBoolean("migration_pending", false)
+    }
+
+    private fun isPlaintextLegacyDatabase(): Boolean {
+        val database = context.getDatabasePath("finance.db")
+        if (!database.isFile || database.length() < 16L) return false
+        return try {
+            database.inputStream().use { input ->
+                val header = ByteArray(16)
+                if (input.read(header) != 16) return false
+                header.contentEquals("SQLite format 3\u0000".toByteArray(Charsets.US_ASCII))
+            }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun envelopeInitialized(): Boolean {
@@ -90,10 +122,13 @@ internal class DatabaseKeyManager(private val context: Context) {
         }
     }
 
-    private fun createFirstKey(): String {
+    private fun createFirstKey(): String = createKey(migrationPending = false)
+
+    private fun createKey(migrationPending: Boolean): String {
         val store = keyStore()
-        // An alias without an envelope can only be an interrupted first setup;
-        // no database has been initialized, so it is safe to replace.
+        // No active envelope exists. A stale alias can only be an interrupted
+        // first setup; encrypted databases without an envelope are rejected
+        // before this method is reached.
         if (store.containsAlias(KEY_ALIAS)) store.deleteEntry(KEY_ALIAS)
 
         val dek = ByteArray(32).also(SecureRandom()::nextBytes)
@@ -106,6 +141,7 @@ internal class DatabaseKeyManager(private val context: Context) {
                 .put("magic", ENVELOPE_MAGIC)
                 .put("version", ENVELOPE_VERSION)
                 .put("initialized", false)
+                .put("migration_pending", migrationPending)
                 .put("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
                 .put("ciphertext", Base64.encodeToString(ciphertext, Base64.NO_WRAP))
                 .toString()
