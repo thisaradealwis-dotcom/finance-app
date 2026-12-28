@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - 'android/app/src/main/kotlin/com/thisara/finance_app/phase2/**'
+      - 'android/app/src/debug/**'
       - 'android/app/src/androidTest/**'
       - 'tool/phase2/**'
       - '.github/workflows/phase2-crypto-poc.yml'
