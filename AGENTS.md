@@ -29,6 +29,8 @@ These are starting duties. They can change if both partners and the Product Owne
 6. The next stage starts only after the Product Owner accepts the current one.
 7. The review is written on the pull request before merging. Both partners use the same GitHub account, so start it with "Review by Claude" or "Review by ChatGPT".
 
+8. The Product Owner presses Merge, after the build is green and the other partner's review is written. While the partners disagree, nothing is merged and the database stays as it is.
+
 ## 4. Where code goes
 | Branch | May change |
 |---|---|
@@ -58,6 +60,7 @@ Claude keeps working in the existing files. ChatGPT's features go in `lib/featur
 1. Get the Product Owner's phone results for SMS reading and one Sampath statement.
 2. For each wrong or missed line: add a test with made-up data in the same layout, then fix.
 3. Done when the statement total and line count match the PDF and no SMS creates a wrong record.
+4. Support debt payoff: add the menu entry, pass the stored debts to its screen, and save the minimum payment and rate the user confirms (a database change, tested by install over the old app).
 
 ### ChatGPT: debt payoff (`feature/debt_payoff`)
 **Input:** list of debts (name, balance, yearly rate, minimum monthly payment, due day) and the money available each month. The screen receives the list; it does not read the database itself. The user must be able to enter or confirm minimum payments, especially for credit cards. Do not assume that a generic monthly instalment is a credit-card minimum payment.
