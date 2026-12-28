@@ -418,6 +418,7 @@ void main() {
         unitPriceCents: 10000,
         amountCents: 20000,
         updatedAt: 100,
+      verified: true,
       ),
       BillItemRecord(
         id: 'receipt-1-b',
@@ -428,6 +429,7 @@ void main() {
         unitPriceCents: 10000,
         amountCents: 10000,
         updatedAt: 100,
+      verified: true,
       ),
     ];
 
@@ -461,6 +463,7 @@ void main() {
       quantity: 1,
       amountCents: 15000,
       updatedAt: 100,
+      verified: true,
     );
     await store.saveBillExpense(parent, [item]);
 
@@ -494,6 +497,7 @@ void main() {
       quantity: 1,
       amountCents: 12500,
       updatedAt: 100,
+      verified: true,
     );
     final backup = Backup([parent], [], const [], const [], [item]);
     final restored = Backup.decode(backup.encode());
@@ -531,6 +535,7 @@ void main() {
       quantity: 1,
       amountCents: 5000,
       updatedAt: 500,
+      verified: true,
     );
     await store.saveBillExpense(parent, [item]);
     final snapshot = await store.backup();
