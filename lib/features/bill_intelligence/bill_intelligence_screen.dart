@@ -242,14 +242,17 @@ class _BillIntelligenceScreenState extends State<BillIntelligenceScreen> {
                     decoration: const InputDecoration(labelText: 'Quantity'),
                     onChanged: (value) {
                       final quantity = int.tryParse(value);
-                      if (quantity != null && quantity > 0 && quantity <= 999) {
-                        _replaceItem(
-                          index,
-                          item.copyWith(quantity: quantity, verified: false),
-                        );
-                      } else {
-                        _replaceItem(index, item.copyWith(verified: false));
-                      }
+                      final valid = quantity != null &&
+                          quantity > 0 &&
+                          quantity <= 999;
+                      _replaceItem(
+                        index,
+                        item.copyWith(
+                          quantity: valid ? quantity : item.quantity,
+                          quantityValid: valid,
+                          verified: false,
+                        ),
+                      );
                     },
                   ),
                 ),
@@ -262,12 +265,15 @@ class _BillIntelligenceScreenState extends State<BillIntelligenceScreen> {
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     decoration: const InputDecoration(labelText: 'Unit price (LKR)'),
                     onChanged: (value) {
+                      final empty = value.trim().isEmpty;
                       final cents = parseCents(value);
+                      final valid = empty || (cents != null && cents > 0);
                       _replaceItem(
                         index,
                         item.copyWith(
-                          unitPriceCents: cents,
-                          clearUnitPrice: value.trim().isEmpty,
+                          unitPriceCents: valid ? cents : item.unitPriceCents,
+                          clearUnitPrice: empty,
+                          unitPriceValid: valid,
                           verified: false,
                         ),
                       );
@@ -285,10 +291,12 @@ class _BillIntelligenceScreenState extends State<BillIntelligenceScreen> {
               decoration: const InputDecoration(labelText: 'Line total (LKR)'),
               onChanged: (value) {
                 final cents = parseCents(value);
+                final valid = cents != null && cents > 0;
                 _replaceItem(
                   index,
                   item.copyWith(
-                    amountCents: cents ?? item.amountCents,
+                    amountCents: valid ? cents : item.amountCents,
+                    amountValid: valid,
                     verified: false,
                   ),
                 );
