@@ -140,7 +140,7 @@ jobs:
           APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
           for apk in build/app/outputs/flutter-apk/app-release.apk older-*.apk; do
             test -f "$apk"
-            "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias smoke-test \
+            "$APKSIGNER" sign --force --ks "$KEYSTORE" --ks-key-alias smoke-test \
               --ks-pass pass:smoke-test --key-pass pass:smoke-test "$apk"
             "$APKSIGNER" verify "$apk"
           done
