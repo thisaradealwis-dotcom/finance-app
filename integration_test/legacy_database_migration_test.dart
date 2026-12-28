@@ -162,7 +162,7 @@ void main() {
     expect(await photo.exists(), isTrue);
   });
 
-  test('does not alter the source when a referenced receipt is missing', () async {
+  test('preserves a missing legacy photo reference without blocking migration', () async {
     final databasePath = '${temporaryDirectory.path}/finance.db';
     final billDirectory = Directory('${temporaryDirectory.path}/bills');
     await billDirectory.create(recursive: true);
@@ -184,27 +184,36 @@ void main() {
     );
     await legacy.close();
 
-    await expectLater(
-      LegacyDatabaseMigration.migrate(
-        databasePath: databasePath,
-        databaseKey: databaseKey,
-        billDirectory: billDirectory,
-      ),
-      throwsStateError,
+    await LegacyDatabaseMigration.migrate(
+      databasePath: databasePath,
+      databaseKey: databaseKey,
+      billDirectory: billDirectory,
     );
 
-    final original = File(databasePath);
-    expect(await original.exists(), isTrue);
-    expect(await File(LegacyDatabaseMigration.legacyPath(databasePath)).exists(),
-        isFalse);
-    final handle = await original.open();
+    final encrypted = await openDatabase(
+      databasePath,
+      password: databaseKey,
+    );
     try {
+      final rows = await encrypted.query('entries');
+      expect(rows, hasLength(1));
+      expect(rows.single['bill_file'], 'missing-receipt.jpg');
+      expect(await encrypted.rawQuery('PRAGMA cipher_version'), isNotEmpty);
       expect(
-        String.fromCharCodes(await handle.read(16)),
-        'SQLite format 3\u0000',
+        (await encrypted.rawQuery('PRAGMA integrity_check')).single.values.first,
+        'ok',
       );
     } finally {
-      await handle.close();
+      await encrypted.close();
     }
+
+    expect(await File(databasePath).exists(), isTrue);
+    expect(
+      await File(LegacyDatabaseMigration.legacyPath(databasePath)).exists(),
+      isTrue,
+    );
+    expect(await File('${billDirectory.path}/missing-receipt.jpg').exists(),
+        isFalse);
   });
+
 }
