@@ -1,6 +1,6 @@
 # Production encryption implementation — status and release gates
 
-Status: implementation is present in PR #24. It is not yet approved for merge or production migration because exact-head automated validation and physical-device testing remain incomplete.
+Status: implementation is present in PR #24. The Product Owner has approved the eventual merge and encryption migration. The branch is not yet technically ready for either action because exact-head automated validation and physical-device testing remain incomplete.
 
 ## Product Owner approval
 
@@ -27,7 +27,7 @@ Approval does not waive validation gates. No live financial database has been op
 - Copies the source database and SQLite sidecars to staging; the original is not opened with the production key or modified during export.
 - Uses SQLCipher ATTACH + sqlcipher_export() to create a separate encrypted candidate.
 - Compares schema objects, table row counts, bounded per-table SHA-256 content digests, user_version and application_id.
-- Runs integrity and foreign-key checks and validates every bill-photo reference.
+- Runs integrity and foreign-key checks, validates safe bill-photo references, and preserves records whose photo was already missing before migration.
 - Preserves the original database and sidecars until the encrypted Store has reopened and passed validation.
 - Uses restartable migration state and recovery paths for interrupted activation.
 
@@ -57,6 +57,13 @@ Approval does not waive validation gates. No live financial database has been op
 - Interrupted restore can leave unreferenced encrypted photo files. This does not create committed records pointing to missing files, but orphan cleanup and failure-injection coverage remain required.
 - Existing app-lock and SQLCipher authentication lifecycles must be verified together, including device credential removal and app background/resume.
 - Android manifest, dependency ABI/size, release shrinking/ProGuard, and network/data-flow behavior must be checked on the exact release candidate.
+
+
+## Dependency and platform review
+
+- `sqflite_sqlcipher` is pinned at 3.4.1 in the dependency lockfile. Pub.dev lists the package as MIT-licensed and documents SQLCipher 4.x, Android minimum SDK 21, and the required `net.sqlcipher.**` ProGuard keep rule.
+- The package uploader is marked unverified on pub.dev. This is a supply-chain risk, not a reason to ignore source review: the exact resolved package, native Android implementation, transitive SQLCipher/OpenSSL binaries, ABI coverage, and release APK contents must be reviewed before production release.
+- The build workflow generates the documented ProGuard rule and verifies `PRAGMA cipher_version` at runtime.
 
 ## Validation still required
 
