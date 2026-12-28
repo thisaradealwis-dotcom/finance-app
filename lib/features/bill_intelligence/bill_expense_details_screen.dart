@@ -1,7 +1,6 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 
+import '../../bill_item.dart';
 import '../../entry.dart';
 import '../../store.dart';
 
@@ -19,8 +18,8 @@ class BillExpenseDetailsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Bill details')),
-        body: FutureBuilder<List<dynamic>>(
-          future: Future.wait([
+        body: FutureBuilder<List<Object>>(
+          future: Future.wait<Object>([
             store.billItems(entry.id),
             store.billFile(entry.billFile).exists(),
           ]),
@@ -31,7 +30,7 @@ class BillExpenseDetailsScreen extends StatelessWidget {
             if (snapshot.hasError) {
               return Center(child: Text('Could not load bill details: ${snapshot.error}'));
             }
-            final items = snapshot.data![0] as List;
+            final items = snapshot.data![0] as List<BillItemRecord>;
             final photoExists = snapshot.data![1] as bool;
             return ListView(
               padding: const EdgeInsets.all(16),
@@ -67,12 +66,12 @@ class BillExpenseDetailsScreen extends StatelessWidget {
                   for (final item in items)
                     ListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: Text(item.description as String),
+                      title: Text(item.description),
                       subtitle: Text(
                         '${item.category} · Qty ${item.quantity}'
-                        '${item.unitPriceCents == null ? '' : ' · LKR ${formatCents(item.unitPriceCents as int)} each'}',
+                        '${item.unitPriceCents == null ? '' : ' · LKR ${formatCents(item.unitPriceCents!)} each'}',
                       ),
-                      trailing: Text('LKR ${formatCents(item.amountCents as int)}'),
+                      trailing: Text('LKR ${formatCents(item.amountCents)}'),
                     ),
                 const Divider(),
                 Row(
