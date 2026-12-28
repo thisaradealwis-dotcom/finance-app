@@ -1,6 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
-
 import 'package:cryptography/cryptography.dart';
 
 import 'backup.dart';
@@ -20,11 +18,11 @@ class EncryptedBackupBundle {
 
   static final Sha256 _sha256 = Sha256();
 
-  /// Reads only safe leaf filenames from [billDirectory], then encrypts the
-  /// complete validated record-and-attachment bundle.
+  /// Reads each referenced attachment through the Store's authenticated
+  /// reader, then encrypts the complete validated record-and-attachment bundle.
   static Future<List<int>> create({
     required Backup backup,
-    required Directory billDirectory,
+    required Future<List<int>> Function(String name) readAttachment,
     required String recoveryPassphrase,
   }) async {
     final referenced = backup.entries
@@ -38,19 +36,14 @@ class EncryptedBackupBundle {
     var totalAttachmentBytes = 0;
     for (final name in referenced) {
       _validateFilename(name);
-      final file = File('${billDirectory.path}/$name');
-      if (!await file.exists()) {
-        throw const FormatException('A bill attachment is missing; backup was not created.');
-      }
-      final length = await file.length();
-      if (length <= 0 || length > _maxAttachmentBytes) {
+      final bytes = await readAttachment(name);
+      if (bytes.isEmpty || bytes.length > _maxAttachmentBytes) {
         throw const FormatException('A bill attachment is outside the supported size range.');
       }
-      totalAttachmentBytes += length;
+      totalAttachmentBytes += bytes.length;
       if (totalAttachmentBytes > _maxBundleBytes) {
         throw const FormatException('Backup attachments exceed the supported total size.');
       }
-      final bytes = await file.readAsBytes();
       final digest = await _sha256.hash(bytes);
       attachments.add({
         'name': name,
