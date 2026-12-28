@@ -87,7 +87,7 @@ class _DebtPayoffScreenState extends State<DebtPayoffScreen>{
       if(error!=null)Padding(padding:const EdgeInsets.only(top:12),child:_Notice(error!)),
       if(result!=null)...[
         const SizedBox(height:16),
-        if(result!.needsInput)_Notice('Missing rates: '+result!.missingRateDebtNames.join(', ')+'; missing payments: '+result!.missingPaymentDebtNames.join(', '))
+        if(result!.needsInput)_Notice('Missing rates: '+result!.missingRateDebtNames.join(', ')+'; missing payments: '+result!.missingPaymentDebtNames.join(', ')+'; missing due days: '+result!.missingDueDayDebtNames.join(', '))
         else ...[
           _PlanCard(title:'Highest interest first',plan:result!.avalanche!),
           const SizedBox(height:12),
