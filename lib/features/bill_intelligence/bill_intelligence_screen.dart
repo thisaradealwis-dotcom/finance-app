@@ -288,10 +288,18 @@ class _BillIntelligenceScreenState extends State<BillIntelligenceScreen> {
                   ? formatCents(item.amountCents)
                   : '',
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'Line total (LKR)'),
+              decoration: InputDecoration(
+                labelText: item.isAdjustment
+                    ? 'Adjustment amount (LKR)'
+                    : 'Line total (LKR)',
+                helperText: item.isAdjustment
+                    ? 'Discounts are negative; taxes and charges are positive.'
+                    : null,
+              ),
               onChanged: (value) {
-                final cents = parseCents(value);
-                final valid = cents != null && cents > 0;
+                final cents = parseSignedCents(value);
+                final valid = cents != null &&
+                    (item.isAdjustment ? cents != 0 : cents > 0);
                 _replaceItem(
                   index,
                   item.copyWith(
