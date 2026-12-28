@@ -361,9 +361,13 @@ class WorkspaceKeyRotationProtocol {
     );
   }
 
-  static Future<bool> verifyManifest(WorkspaceKeyRotationManifest manifest) async {
+  static Future<bool> verifyManifest({
+    required WorkspaceKeyRotationManifest manifest,
+    required String trustedOwnerSigningPublicKey,
+  }) async {
     try {
       validateManifestShape(manifest);
+      if (manifest.senderSigningPublicKey != trustedOwnerSigningPublicKey) return false;
       return await DeviceIdentityVault.verifySignature(
         signingPublicKey: manifest.senderSigningPublicKey,
         message: utf8.encode(jsonEncode(manifest.unsignedJson())),
@@ -381,7 +385,10 @@ class WorkspaceKeyRotationProtocol {
     required WorkspaceKeyRotationRecipient recipient,
     required List<int> newWorkspaceKey,
   }) async {
-    if (!await verifyManifest(manifest) ||
+    if (!await verifyManifest(
+          manifest: manifest,
+          trustedOwnerSigningPublicKey: owner.signingPublicKey,
+        ) ||
         manifest.senderDeviceId != owner.deviceId ||
         manifest.senderEncryptionPublicKey != owner.encryptionPublicKey ||
         manifest.senderSigningPublicKey != owner.signingPublicKey ||
@@ -447,9 +454,13 @@ class WorkspaceKeyRotationProtocol {
     required DeviceIdentity recipient,
     required WorkspaceKeyRotationManifest manifest,
     required WorkspaceRotatedKeyEnvelope envelope,
+    required String trustedOwnerSigningPublicKey,
   }) async {
     validateEnvelopeShape(envelope);
-    if (!await verifyManifest(manifest) ||
+    if (!await verifyManifest(
+          manifest: manifest,
+          trustedOwnerSigningPublicKey: trustedOwnerSigningPublicKey,
+        ) ||
         envelope.version != protocolVersion ||
         envelope.workspaceId != manifest.workspaceId ||
         envelope.rotationId != manifest.rotationId ||
@@ -510,12 +521,14 @@ class WorkspaceKeyRotationProtocol {
     required DeviceIdentity recipient,
     required WorkspaceKeyRotationManifest manifest,
     required WorkspaceRotatedKeyEnvelope envelope,
+    required String trustedOwnerSigningPublicKey,
   }) async {
     await unwrap(
       recipientVault: recipientVault,
       recipient: recipient,
       manifest: manifest,
       envelope: envelope,
+      trustedOwnerSigningPublicKey: trustedOwnerSigningPublicKey,
     );
     final manifestDigest = await _manifestDigest(manifest);
     final envelopeDigest = base64Encode((await _sha256.hash(
@@ -553,10 +566,14 @@ class WorkspaceKeyRotationProtocol {
     required WorkspaceKeyRotationManifest manifest,
     required WorkspaceRotatedKeyEnvelope envelope,
     required WorkspaceKeyRotationAcknowledgement acknowledgement,
+    required String trustedOwnerSigningPublicKey,
   }) async {
     try {
       validateEnvelopeShape(envelope);
-      if (!await verifyManifest(manifest) ||
+      if (!await verifyManifest(
+            manifest: manifest,
+            trustedOwnerSigningPublicKey: trustedOwnerSigningPublicKey,
+          ) ||
           envelope.workspaceId != manifest.workspaceId ||
           envelope.rotationId != manifest.rotationId ||
           envelope.keyVersion != manifest.newKeyVersion ||
@@ -606,8 +623,12 @@ class WorkspaceKeyRotationProtocol {
     required WorkspaceKeyRotationManifest manifest,
     required Map<String, WorkspaceRotatedKeyEnvelope> envelopesByDevice,
     required Map<String, WorkspaceKeyRotationAcknowledgement> acknowledgementsByDevice,
+    required String trustedOwnerSigningPublicKey,
   }) async {
-    if (!await verifyManifest(manifest)) {
+    if (!await verifyManifest(
+      manifest: manifest,
+      trustedOwnerSigningPublicKey: trustedOwnerSigningPublicKey,
+    )) {
       throw StateError('Cannot activate a key from an invalid rotation manifest.');
     }
     final expected = manifest.recipients.map((r) => r.deviceId).toSet();
@@ -626,6 +647,7 @@ class WorkspaceKeyRotationProtocol {
             manifest: manifest,
             envelope: envelope,
             acknowledgement: acknowledgement,
+            trustedOwnerSigningPublicKey: trustedOwnerSigningPublicKey,
           )) {
         throw StateError('A remaining device has not validly acknowledged the new key.');
       }
