@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../backup.dart';
 import '../backup_bundle.dart';
@@ -111,30 +110,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _say(String text) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
-
-  Future<void> _copyBackup() async {
-    try {
-      final backup = await widget.store.backup();
-      await copyPrivately(backup.encode());
-      if (mounted) _say('Backup copied. It is plain text and contains financial data; store it securely.');
-    } catch (error) {
-      if (mounted) _say('Could not make a backup: $error');
-    }
-  }
-
-  Future<void> _saveBackup() async {
-    try {
-      final backup = await widget.store.backup();
-      final name = 'finance-backup-${formatDate(DateTime.now())}.json';
-      if (!await saveTextFile(name, backup.encode())) return;
-      if (!mounted) return;
-      _say('Backup saved. Anyone who opens the file can read it.');
-      await _load();
-    } catch (error) {
-      if (mounted) _say('Could not save the backup: $error');
-    }
-  }
-
 
   Future<String?> _askRecoveryPassphrase({required bool confirm}) async {
     final passphrase = TextEditingController();
@@ -322,11 +297,6 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<void> _restore() async {
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    await _restoreText(data?.text ?? '');
-  }
-
   Future<void> _restoreText(String text) async {
     try {
       final backup = Backup.decode(text);
@@ -385,22 +355,16 @@ class _HomeScreenState extends State<HomeScreen> {
             icon: const Icon(Icons.more_vert),
             onSelected: (choice) {
               if (choice == 'csv') _export();
-              if (choice == 'save') _saveBackup();
               if (choice == 'encrypted') _saveEncryptedBackup();
               if (choice == 'verifyEncrypted') _verifyEncryptedBackup();
               if (choice == 'restoreEncrypted') _restoreEncryptedBackup();
               if (choice == 'open') _restoreFile();
-              if (choice == 'backup') _copyBackup();
-              if (choice == 'restore') _restore();
             },
             itemBuilder: (_) => const [
               PopupMenuItem(value: 'encrypted', child: Text('Save encrypted backup')),
               PopupMenuItem(value: 'verifyEncrypted', child: Text('Verify encrypted backup')),
               PopupMenuItem(value: 'restoreEncrypted', child: Text('Restore encrypted backup')),
-              PopupMenuItem(value: 'save', child: Text('Save legacy plain-text backup (unsafe)')),
-              PopupMenuItem(value: 'open', child: Text('Restore from a file')),
-              PopupMenuItem(value: 'backup', child: Text('Copy legacy plain-text backup (unsafe)')),
-              PopupMenuItem(value: 'restore', child: Text('Restore legacy plain-text backup (unsafe)')),
+              PopupMenuItem(value: 'open', child: Text('Import legacy plain-text backup (unsafe)')),
               PopupMenuItem(value: 'csv', child: Text('Copy spreadsheet (CSV)')),
             ],
           ),
