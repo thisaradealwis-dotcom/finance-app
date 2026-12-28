@@ -65,10 +65,12 @@ class WorkspaceDeltaJournal {
     required WorkspaceDeltaEnvelope envelope,
     required String activeWorkspaceId,
     required String localDeviceId,
+    required String expectedLocalSigningPublicKey,
   }) async {
     _validateEnvelope(envelope, activeWorkspaceId);
-    if (envelope.deviceId != localDeviceId) {
-      throw StateError('Outgoing delta must be authored by this local device.');
+    if (envelope.deviceId != localDeviceId ||
+        !await envelope.verifySignature(expectedLocalSigningPublicKey)) {
+      throw StateError('Outgoing delta must be signed by this local device identity.');
     }
     final existing = await _db.query(
       'workspace_delta_outbox',
@@ -138,8 +140,12 @@ class WorkspaceDeltaJournal {
     required WorkspaceDeltaEnvelope envelope,
     required String activeWorkspaceId,
     required int receivedAtEpochMs,
+    required String trustedSenderSigningPublicKey,
   }) async {
     _validateEnvelope(envelope, activeWorkspaceId);
+    if (!await envelope.verifySignature(trustedSenderSigningPublicKey)) {
+      throw StateError('Incoming delta sender is not a trusted registered device.');
+    }
     final existing = await _db.query(
       'workspace_delta_inbox',
       columns: ['encrypted_envelope'],
