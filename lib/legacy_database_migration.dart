@@ -102,6 +102,14 @@ class LegacyDatabaseMigration {
       throw StateError('The legacy database format is not recognised.');
     }
 
+    // Refuse to begin if there is not enough room for the staged plaintext
+    // copy, encrypted candidate, photo candidate, and a safety reserve.
+    await _requireFreeSpace(
+      source.path,
+      billDirectory,
+      availableBytesProvider ?? DatabaseStorage.availableBytes,
+    );
+
     final stagedSource = File(_sourcePath(databasePath));
     final candidate = File(_candidatePath(databasePath));
     await _deleteDatabaseSet(stagedSource.path);
