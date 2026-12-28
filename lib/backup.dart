@@ -103,7 +103,9 @@ class Backup {
             (map['minimum_cents'] != null && !validInt(map['minimum_cents'])) ||
             !validFlag(map['paid']) ||
             !validFlag(map['deleted']) ||
-            !validInt(map['updated_at'])) {
+            !validInt(map['updated_at']) ||
+            !validFlag(map['verified']) ||
+            map['verified'] != 1) {
           throw bad;
         }
         final d = Due.fromMap(map);
@@ -174,7 +176,8 @@ class Backup {
             item.quantity > 999 ||
             item.amountCents <= 0 ||
             (item.unitPriceCents != null && item.unitPriceCents! <= 0) ||
-            item.updatedAt < 0) {
+            item.updatedAt < 0 ||
+            !item.verified) {
           throw bad;
         }
         items.add(item);
