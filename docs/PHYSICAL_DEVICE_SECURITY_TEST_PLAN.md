@@ -69,7 +69,7 @@ Expected: failure does not corrupt existing records. Any orphaned files must be 
 Only on a spare device with no personal financial data:
 - remove the device screen lock and confirm the app remains locked;
 - change the device credential and confirm the key lifecycle is handled safely;
-- add/remove biometrics and confirm any Keystore invalidation is reported without silent key regeneration;
+- add/remove biometrics and confirm the device-credential-bound key remains usable without biometric-enrolment invalidation;
 - reboot or force-stop during synthetic migration phases and verify recovery.
 
 Do not perform these tests on the user's everyday device.
