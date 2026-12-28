@@ -108,7 +108,10 @@ class WorkspaceRepositoryPoc {
       final placeholders = List.filled(accountIds.length, '?').join(', ');
       return txn.rawQuery(
         'SELECT * FROM entries WHERE workspace_id = ? AND deleted = 0 '
-        'AND account_id IN ($placeholders) ORDER BY date DESC, id',
+        'AND account_id IN ($placeholders) AND EXISTS ('
+        'SELECT 1 FROM financial_accounts fa '
+        'WHERE fa.id = entries.account_id AND fa.workspace_id = entries.workspace_id) '
+        'ORDER BY date DESC, id',
         [_session.workspaceId, ...accountIds],
       );
     });
