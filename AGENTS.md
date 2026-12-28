@@ -24,18 +24,18 @@ These are starting duties. They can change if both partners and the Product Owne
 1. Before starting, read the latest `main`, open pull requests and this file.
 2. One task per partner at a time. One branch and one pull request per task.
 3. No direct pushes to `main`. Every pull request must pass the build, including install over an older version. Nobody weakens a test to make it pass.
-4. **Integrator:** one partner per stage merges and has the final say on database changes and releases. Claude: stages 1 and 3. ChatGPT: stages 2 and 4. The other still reviews. The Product Owner overrules either.
-5. Shared files (database, app shell, Android code, workflow, `pubspec.*`, this file) are changed only after the integrator agrees. Say what you need in the pull request or an issue first.
+4. **Integrator:** one partner per stage coordinates integration and release preparation. Claude: stages 1 and 3. ChatGPT: stages 2 and 4. The other still reviews. Integration responsibility does not give the integrator exclusive technical authority or ownership of shared components. Both partners review significant shared changes; the Product Owner makes final product and release decisions.
+5. Shared files (database, app shell, Android code, workflow, `pubspec.*`, this file) must be discussed with the integrator before changes. State the required change and proposed approach in the pull request or an issue first. If the partners cannot agree, the Product Owner decides.
 6. The next stage starts only after the Product Owner accepts the current one.
 7. The review is written on the pull request before merging. Both partners use the same GitHub account, so start it with "Review by Claude" or "Review by ChatGPT".
 
 ## 4. Where code goes
 | Branch | May change |
 |---|---|
-| `feature/<name>` | only `lib/features/<name>/` and `test/features/` (the build checks this) |
-| `shared/<name>` | shared or existing files, after the integrator agrees |
+| `feature/<name>` | only `lib/features/<name>/` and its matching tests under `test/features/` (the build checks this) |
+| `shared/<name>` | shared or existing files, after coordination with the integrator |
 
-Claude keeps working in the existing files. ChatGPT's features go in `lib/features/<name>/`; adding the menu entry is a small `shared/` change.
+Claude keeps working in the existing files. ChatGPT's features go in `lib/features/<name>/`. If a feature needs a menu entry or another shared-file change, request that separately through a coordinated `shared/<name>` change; do not edit the shared file directly from the feature branch.
 
 ## 5. How the app is today
 - Flutter, built only by GitHub Actions. No server, no INTERNET permission.
@@ -60,18 +60,24 @@ Claude keeps working in the existing files. ChatGPT's features go in `lib/featur
 3. Done when the statement total and line count match the PDF and no SMS creates a wrong record.
 
 ### ChatGPT: debt payoff (`feature/debt_payoff`)
-**Input:** list of debts (name, balance, yearly rate, minimum payment, due day) and the money available each month. The screen receives the list; it does not read the database itself.
-**Output:** month-by-month payments per debt, debt-free month and total interest, for highest-rate-first and smallest-first.
+**Input:** list of debts (name, balance, yearly rate, minimum monthly payment, due day) and the money available each month. The screen receives the list; it does not read the database itself. The user must be able to enter or confirm minimum payments, especially for credit cards. Do not assume that a generic monthly instalment is a credit-card minimum payment.
+
+**Output:** month-by-month payments per debt, debt-free month and total estimated interest, for highest-rate-first and smallest-balance-first.
+
 **Must handle:**
 - A missing rate: ask for it on screen. Never assume zero.
-- Money below the total minimums: say which payments cannot be met.
-- Interest larger than the payment: say it will never be paid off.
-- Last part-payment, and no lost cents.
-- Leases and fixed loans: keep the fixed instalment; do not assume early settlement is free.
-- State the interest method used. It is an estimate, not the bank's figure.
+- A missing minimum payment: ask the user to enter or confirm it. Never invent one.
+- Money below the total minimums: show the shortfall and which payments cannot be met; do not present the plan as feasible.
+- Interest equal to or larger than the payment: warn that the balance will not reduce or may grow.
+- Last part-payment, and no lost cents. Use integer cents throughout.
+- Leases and fixed loans: keep the required instalment; do not assume extra principal payments or early settlement are allowed or free. Only model extra payments when the user confirms the terms.
+- State the interest method used. For the initial estimate, use a disclosed monthly approximation based on the opening monthly balance and annual rate divided by 12, with all rounding handled in cents. This is an estimate, not the bank's figure; actual daily-balance methods, fees and billing-cycle rules may differ.
+- Apply required minimums/instalments before allocating any extra repayment to the selected strategy.
 
 **Screen:** simple English, works on a phone, shows "this month pay X to Y".
+
 **Tests:** every "must handle" line, plus one worked example calculated by hand in the pull request.
+
 **Done when:** tests and `flutter analyze` pass, Claude has reviewed, and the Product Owner's real debts give a plan they can follow.
 
 ## 8. Parked until stages 1 to 4 are accepted
