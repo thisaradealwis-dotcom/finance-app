@@ -190,6 +190,7 @@ class _SmsScreenState extends State<SmsScreen> {
       final unread = <Sms>[];
       final discoveredSenders = <String>{};
       final completedPendingIds = <String>[];
+      final decisions = <SmsDecision>[];
       // Newest first, so the first bill seen for a title is the current one.
       for (final m in messages) {
         final sender = m['sender'];
@@ -206,9 +207,9 @@ class _SmsScreenState extends State<SmsScreen> {
         var kind = classifySms(sms);
         final fingerprint = smsTemplateFingerprint(sms);
         if (kind == SmsKind.security) {
-          await widget.store.recordSmsDecision(sender: sms.sender, fingerprint: fingerprint,
+          decisions.add(SmsDecision(sender: sms.sender, fingerprint: fingerprint,
             kind: kind.name, decision: 'excluded', reason: 'Security / OTP protection',
-            occurredAt: sms.date.millisecondsSinceEpoch);
+            occurredAt: sms.date.millisecondsSinceEpoch));
           if (sms.sourceId != null) completedPendingIds.add(sms.sourceId!);
           continue;
         }
@@ -226,34 +227,34 @@ class _SmsScreenState extends State<SmsScreen> {
         discoveredSenders.add(sms.sender);
         final sourceStatus = await widget.store.smsSourceStatus(sms.sender);
         if (sourceStatus == 'blocked' || sourceStatus == 'paused') {
-          await widget.store.recordSmsDecision(sender: sms.sender, fingerprint: fingerprint,
+          decisions.add(SmsDecision(sender: sms.sender, fingerprint: fingerprint,
             kind: kind.name, decision: 'ignored', reason: 'Sender is $sourceStatus',
-            occurredAt: sms.date.millisecondsSinceEpoch);
+            occurredAt: sms.date.millisecondsSinceEpoch));
           if (sms.sourceId != null) completedPendingIds.add(sms.sourceId!);
           continue;
         }
         if (kind == SmsKind.promotion) {
           await widget.store.saveSmsOffer(sender: sms.sender, fingerprint: fingerprint,
             receivedAt: sms.date.millisecondsSinceEpoch, maskedBody: mask(sms.body));
-          await widget.store.recordSmsDecision(sender: sms.sender, fingerprint: fingerprint,
+          decisions.add(SmsDecision(sender: sms.sender, fingerprint: fingerprint,
             kind: kind.name, decision: 'saved_offer', reason: 'Stored separately from transactions',
-            occurredAt: sms.date.millisecondsSinceEpoch);
+            occurredAt: sms.date.millisecondsSinceEpoch));
           if (sms.sourceId != null) completedPendingIds.add(sms.sourceId!);
           continue;
         }
         final action = await widget.store.smsSourceRule(sms.sender, kind.name);
         if (action == 'ignore') {
-          await widget.store.recordSmsDecision(sender: sms.sender, fingerprint: fingerprint,
+          decisions.add(SmsDecision(sender: sms.sender, fingerprint: fingerprint,
             kind: kind.name, decision: 'ignored', reason: 'Sender message-type rule',
-            occurredAt: sms.date.millisecondsSinceEpoch);
+            occurredAt: sms.date.millisecondsSinceEpoch));
           if (sms.sourceId != null) completedPendingIds.add(sms.sourceId!);
           continue;
         }
         if (action == 'review') {
           unread.add(sms);
-          await widget.store.recordSmsDecision(sender: sms.sender, fingerprint: fingerprint,
+          decisions.add(SmsDecision(sender: sms.sender, fingerprint: fingerprint,
             kind: kind.name, decision: 'review', reason: 'Sender message-type rule',
-            occurredAt: sms.date.millisecondsSinceEpoch);
+            occurredAt: sms.date.millisecondsSinceEpoch));
           continue;
         }
         final payment = readPayment(sms);
@@ -264,22 +265,23 @@ class _SmsScreenState extends State<SmsScreen> {
           } else if (sms.sourceId != null) {
             completedPendingIds.add(sms.sourceId!);
           }
-          await widget.store.recordSmsDecision(sender: sms.sender, fingerprint: fingerprint,
+          decisions.add(SmsDecision(sender: sms.sender, fingerprint: fingerprint,
             kind: kind.name, decision: 'awaiting_confirmation', reason: 'Recognised parser; user confirmation required',
-            occurredAt: sms.date.millisecondsSinceEpoch);
+            occurredAt: sms.date.millisecondsSinceEpoch));
         } else if (due != null) {
           dues.putIfAbsent(due.title, () => due);
           if (sms.sourceId != null) completedPendingIds.add(sms.sourceId!);
-          await widget.store.recordSmsDecision(sender: sms.sender, fingerprint: fingerprint,
+          decisions.add(SmsDecision(sender: sms.sender, fingerprint: fingerprint,
             kind: kind.name, decision: 'bill_refreshed', reason: 'Recognised bill notice',
-            occurredAt: sms.date.millisecondsSinceEpoch);
+            occurredAt: sms.date.millisecondsSinceEpoch));
         } else {
           unread.add(sms);
-          await widget.store.recordSmsDecision(sender: sms.sender, fingerprint: fingerprint,
+          decisions.add(SmsDecision(sender: sms.sender, fingerprint: fingerprint,
             kind: kind.name, decision: 'review', reason: 'No matching parser',
-            occurredAt: sms.date.millisecondsSinceEpoch);
+            occurredAt: sms.date.millisecondsSinceEpoch));
         }
       }
+      await widget.store.recordSmsDecisions(decisions);
       await widget.store.discoverSmsSources(discoveredSenders);
       await widget.store.completePendingSms(completedPendingIds);
       final savedOffers = await widget.store.smsOffers();
