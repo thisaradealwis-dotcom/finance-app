@@ -73,6 +73,41 @@ void main() {
     expect(confirmed!.single.dueDay, 10);
   });
 
+  testWidgets('clears an old plan when a later calculation has invalid input',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: DebtPayoffScreen(
+        debts: const [
+          PayoffDebt(
+            id: 'card-1',
+            name: 'Test card',
+            kind: DebtKind.creditCard,
+            balanceCents: 100000,
+            annualRateBps: 2400,
+            minimumPaymentCents: 10000,
+            dueDay: 10,
+          ),
+        ],
+        onConfirmDebts: (_) {},
+        firstMonth: '2027-01',
+      ),
+    ));
+
+    final budgetField = find.byType(TextField).first;
+    await tester.enterText(budgetField, '200.00');
+    await tester.tap(find.text('Calculate both plans'));
+    await tester.pumpAndSettle();
+    expect(find.text('Highest interest first'), findsOneWidget);
+
+    await tester.enterText(budgetField, 'not money');
+    await tester.tap(find.text('Calculate both plans'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Highest interest first'), findsNothing);
+    expect(find.text('Enter a valid total monthly debt repayment budget.'),
+        findsOneWidget);
+  });
+
   testWidgets('shows per-debt allocation when the budget is below minimums',
       (tester) async {
     await tester.pumpWidget(MaterialApp(
