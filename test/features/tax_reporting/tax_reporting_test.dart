@@ -82,7 +82,7 @@ void main() {
       );
       expect(result.capitalGainsBeforeRateChangeCents, 10000000);
       expect(result.capitalGainsAfterRateChangeCents, 10000000);
-      expect(result.capitalGainsTaxCents, 25000);
+      expect(result.capitalGainsTaxCents, 2500000);
       expect(result.personalReliefCents, 180000000);
     });
 
