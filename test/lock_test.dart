@@ -39,8 +39,8 @@ void main() {
       MaterialApp(
         builder: (context, child) => LockGate(
           child: child!,
-          onUnlocked: () => openedAfterUnlock = true,
-          onLocked: () => closedAfterRelock = true,
+          onUnlocked: () async { openedAfterUnlock = true; },
+          onLocked: () async { closedAfterRelock = true; },
         ),
         home: const Scaffold(body: Text('Sensitive finance records')),
       ),
@@ -67,8 +67,8 @@ void main() {
       MaterialApp(
         builder: (context, child) => LockGate(
           child: child!,
-          onUnlocked: () => openedAfterUnlock = true,
-          onLocked: () => closedAfterRelock = true,
+          onUnlocked: () async { openedAfterUnlock = true; },
+          onLocked: () async { closedAfterRelock = true; },
         ),
         home: const Scaffold(body: Text('Sensitive finance records')),
       ),
@@ -95,7 +95,7 @@ void main() {
       MaterialApp(
         builder: (context, child) => LockGate(
           child: child!,
-          onUnlocked: () => openedAfterUnlock = true,
+          onUnlocked: () async { openedAfterUnlock = true; },
         ),
         home: const Scaffold(body: Text('Sensitive finance records')),
       ),
