@@ -144,6 +144,8 @@ The current `sqflite_common_ffi` test setup does not automatically become SQLCip
 
 ## 6. PR and ownership reconciliation
 
+The live task/PR register is maintained in [`docs/PROJECT_TASK_REGISTER.md`](PROJECT_TASK_REGISTER.md). It records accountable owners, branches, dependencies, current evidence, blockers and next actions; refresh it whenever material status changes.
+
 The current approved responsibility agreement is documented in PR #14 and is not merged into main. Main's `AGENTS.md` still has older stage/folder rules; the approved agreement must be treated as the intended ownership baseline, while PR #14 remains subject to Product Owner review and merge approval.
 
 Existing PR ownership is retained:
