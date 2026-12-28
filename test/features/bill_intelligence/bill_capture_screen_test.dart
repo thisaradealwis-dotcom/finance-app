@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:finance_app/features/bill_intelligence/bill_capture_screen.dart';
@@ -27,10 +28,16 @@ void main() {
 
   setUp(() async {
     temporaryDirectory = await Directory.systemTemp.createTemp('bill-scan-test-');
-    sourcePhoto = File('${temporaryDirectory.path}/receipt.jpg');
-    savedPhoto = File('${temporaryDirectory.path}/private-receipt.jpg');
-    await sourcePhoto.writeAsBytes([1, 2, 3, 4]);
-    await savedPhoto.writeAsBytes([1, 2, 3, 4]);
+    sourcePhoto = File('${temporaryDirectory.path}/receipt.png');
+    savedPhoto = File('${temporaryDirectory.path}/private-receipt.png');
+    // Use a valid tiny PNG. Image.file decodes the photo during the review
+    // screen test; arbitrary placeholder bytes can leave the image codec
+    // unresolved and hang the widget test instead of testing the UI flow.
+    final pixel = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC',
+    );
+    await sourcePhoto.writeAsBytes(pixel);
+    await savedPhoto.writeAsBytes(pixel);
   });
 
   tearDown(() async {
