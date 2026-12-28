@@ -59,7 +59,7 @@ void main() {
   test('owner signs manifest and remaining member decrypts new key', () async {
     final signed = await manifest();
     final decodedManifest = WorkspaceKeyRotationManifest.decode(signed.encode());
-    expect(await WorkspaceKeyRotationProtocol.verifyManifest(decodedManifest), isTrue);
+    expect(await WorkspaceKeyRotationProtocol.verifyManifest(manifest: decodedManifest, trustedOwnerSigningPublicKey: owner.signingPublicKey), isTrue);
     final newKey = List<int>.generate(32, (i) => (i * 5 + 17) % 256);
     final wrapped = await WorkspaceKeyRotationProtocol.wrapForRecipient(
       ownerVault: ownerVault,
@@ -74,6 +74,7 @@ void main() {
       recipient: member,
       manifest: decodedManifest,
       envelope: decodedEnvelope,
+      trustedOwnerSigningPublicKey: owner.signingPublicKey,
     );
     expect(recovered, newKey);
     expect(wrapped.encode(), isNot(contains(base64Encode(newKey))));
@@ -86,6 +87,7 @@ void main() {
     expect(await WorkspaceKeyRotationProtocol.verifyAcknowledgement(
       manifest: decodedManifest, envelope: decodedEnvelope,
       acknowledgement: decodedAcknowledgement,
+      trustedOwnerSigningPublicKey: owner.signingPublicKey,
     ), isTrue);
     final localKeyVault = WorkspaceKeyVault(MemorySecureValueStore());
     await localKeyVault.storeKey(
@@ -96,6 +98,7 @@ void main() {
       manifest: decodedManifest,
       envelopesByDevice: {member.deviceId: decodedEnvelope},
       acknowledgementsByDevice: {member.deviceId: decodedAcknowledgement},
+      trustedOwnerSigningPublicKey: owner.signingPublicKey,
     );
     expect(await localKeyVault.activeVersion(workspace), 2);
     final tamperedAcknowledgement = WorkspaceKeyRotationAcknowledgement(
@@ -128,6 +131,7 @@ void main() {
         manifest: signed,
         envelopesByDevice: {},
         acknowledgementsByDevice: {},
+        trustedOwnerSigningPublicKey: owner.signingPublicKey,
       ),
       throwsStateError,
     );
@@ -144,6 +148,7 @@ void main() {
       WorkspaceKeyRotationProtocol.unwrap(
         recipientVault: removedVault, recipient: removed,
         manifest: signed, envelope: wrapped,
+        trustedOwnerSigningPublicKey: owner.signingPublicKey,
       ),
       throwsStateError,
     );
@@ -163,7 +168,7 @@ void main() {
       recipients: [recipient(member), recipient(removed)],
       signature: signed.signature,
     );
-    expect(await WorkspaceKeyRotationProtocol.verifyManifest(tampered), isFalse);
+    expect(await WorkspaceKeyRotationProtocol.verifyManifest(manifest: tampered, trustedOwnerSigningPublicKey: owner.signingPublicKey), isFalse);
   });
 
 
@@ -225,6 +230,7 @@ void main() {
       WorkspaceKeyRotationProtocol.unwrap(
         recipientVault: memberVault, recipient: member,
         manifest: signed, envelope: changed,
+        trustedOwnerSigningPublicKey: owner.signingPublicKey,
       ),
       throwsStateError,
     );
