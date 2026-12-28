@@ -14,7 +14,7 @@ class BillAttachmentCipher {
 
   static const _magic = <int>[0x46, 0x49, 0x4E, 0x42, 0x49, 0x4C, 0x4C, 0x31]; // FINBILL1
   static final _algorithm = AesGcm.with256bits();
-  static const _markerName = '.finance-attachment-encryption-v1';
+  static const directoryMarkerFileName = '.finance-attachment-encryption-v1';
   static List<int> _aad(String fileName) =>
       utf8.encode('finance-bill-photo-v1:$fileName');
 
@@ -185,7 +185,7 @@ class BillAttachmentCipher {
     Directory directory,
     String databaseKey,
   ) async {
-    if (!await File(p.join(directory.path, _markerName)).exists()) return;
+    if (!await File(p.join(directory.path, directoryMarkerFileName)).exists()) return;
     await _writeMarker(directory, databaseKey);
   }
 
@@ -234,7 +234,7 @@ class BillAttachmentCipher {
           relative.split(p.separator).any((part) => part == '..')) {
         throw StateError('Bill-photo storage contains an unsafe path.');
       }
-      if (relative == _markerName) continue;
+      if (relative == directoryMarkerFileName) continue;
       final original = await entity.readAsBytes();
       final encrypted = isEncrypted(original)
           ? Uint8List.fromList(original)
@@ -265,7 +265,7 @@ class BillAttachmentCipher {
         throw StateError('Bill-photo storage contains an unsupported link.');
       }
       if (entity is! File) continue;
-      if (p.relative(entity.path, from: directory.path) == _markerName) continue;
+      if (p.relative(entity.path, from: directory.path) == directoryMarkerFileName) continue;
       final bytes = await entity.readAsBytes();
       if (!isEncrypted(bytes)) {
         allEncrypted = false;
@@ -294,7 +294,7 @@ class BillAttachmentCipher {
       }
       if (entity is File) {
         final relative = p.relative(entity.path, from: source.path);
-        if (relative != _markerName) sourceFiles[relative] = entity;
+        if (relative != directoryMarkerFileName) sourceFiles[relative] = entity;
       }
     }
     await for (final entity in encrypted.list(recursive: true, followLinks: false)) {
@@ -303,7 +303,7 @@ class BillAttachmentCipher {
       }
       if (entity is File) {
         final relative = p.relative(entity.path, from: encrypted.path);
-        if (relative != _markerName) encryptedFiles[relative] = entity;
+        if (relative != directoryMarkerFileName) encryptedFiles[relative] = entity;
       }
     }
     if (!await _hasValidMarker(encrypted, databaseKey) ||
@@ -345,7 +345,7 @@ class BillAttachmentCipher {
       }
       if (entity is! File) continue;
       final relative = p.relative(entity.path, from: directory.path);
-      if (relative == _markerName) continue;
+      if (relative == directoryMarkerFileName) continue;
       final handle = await entity.open();
       List<int> header;
       try {
@@ -384,7 +384,7 @@ class BillAttachmentCipher {
     Directory directory,
     String databaseKey,
   ) async {
-    final marker = File(p.join(directory.path, _markerName));
+    final marker = File(p.join(directory.path, directoryMarkerFileName));
     if (!await marker.exists()) return false;
     try {
       final decoded = jsonDecode(await marker.readAsString());
@@ -409,7 +409,7 @@ class BillAttachmentCipher {
     String databaseKey,
   ) async {
     final files = await _directoryManifest(directory);
-    final marker = File(p.join(directory.path, _markerName));
+    final marker = File(p.join(directory.path, directoryMarkerFileName));
     await marker.writeAsString(
       jsonEncode({
         'version': 1,
