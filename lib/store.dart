@@ -105,7 +105,7 @@ class Store {
         category TEXT NOT NULL,
         quantity INTEGER NOT NULL CHECK (quantity > 0),
         unit_price_cents INTEGER,
-        amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+        amount_cents INTEGER NOT NULL CHECK (amount_cents != 0),
         updated_at INTEGER NOT NULL,
         verified INTEGER NOT NULL CHECK (verified = 1),
         is_adjustment INTEGER NOT NULL CHECK (is_adjustment IN (0, 1)),
