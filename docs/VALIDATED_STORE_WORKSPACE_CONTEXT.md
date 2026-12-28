@@ -82,3 +82,8 @@ The branch now includes `WorkspaceKeyDistribution` and `WorkspaceKeyEnvelope`:
 **Not yet implemented:** persisting the workspace key into a dedicated secure key store; a user-facing fingerprint confirmation screen; atomic enrollment orchestration joining invitation consumption, membership/device registration and key import; Drive permissions; member removal and key rotation. The approval boolean is an orchestration boundary, not a substitute for a real UI confirmation. This primitive must not be used by background jobs or automatic enrollment.
 
 The existing secure-storage adapter does not currently prove hardware-backed key protection. Family workspace activation and financial-data sharing remain disabled.
+
+
+## Versioned workspace-key storage primitive
+
+`WorkspaceKeyVault` now stores 256-bit workspace keys through the existing platform secure-value abstraction. Each (workspace, version) key is immutable; activation verifies that the requested key exists; rotation requires a strictly increasing version and retains prior versions for historical decryption. The implementation does not claim hardware-backed protection: the Android secure-storage plugin encrypts values at rest, but hardware-backed key attestation has not been verified. A production revocation workflow must distribute the new version to all remaining members before activating it and must never expect deleting a local key to erase copies held by an offline or previously authorized device.
