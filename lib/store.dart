@@ -1067,7 +1067,7 @@ class Store {
 
   Future<void> removeBill(String name) async {
     if (name.isEmpty) return;
-    final file = __billFile(name);
+    final file = _billFile(name);
     if (await file.exists()) await file.delete();
   }
 
@@ -1098,7 +1098,7 @@ class Store {
 
   Future<void> writeBillBytes(String name, List<int> plaintext) async {
     final encoded = await encodeBillBytes(plaintext);
-    await __billFile(name).writeAsBytes(encoded, flush: true);
+    await _billFile(name).writeAsBytes(encoded, flush: true);
   }
 
   Future<String> keepBill(String sourcePath) async {
