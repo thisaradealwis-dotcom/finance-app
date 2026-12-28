@@ -1,9 +1,6 @@
 import '../../entry.dart';
 
 /// A single candidate item extracted from bill OCR text.
-///
-/// OCR output is untrusted input. Every item starts unverified and must be
-/// reviewed by the user before it can be used to create an expense.
 class BillItemDraft {
   const BillItemDraft({
     required this.id,
@@ -87,7 +84,9 @@ class BillOcrDraft {
             item.quantityValid &&
             item.unitPriceValid &&
             item.quantity > 0 &&
-            (item.isAdjustment ? item.amountCents != 0 : item.amountCents > 0),
+            (item.isAdjustment
+                ? item.amountCents != 0
+                : item.amountCents > 0),
       );
 
   bool get totalMatches =>
@@ -113,9 +112,9 @@ class BillOcrDraft {
 
 /// Conservative, offline parser for common printed receipt layouts.
 ///
-/// It extracts only lines with an unambiguous amount at the end. Lines that
-/// look like totals/tax/discounts are not treated as purchased items. Anything
-/// not confidently classified is returned for manual review.
+/// Purchased items are extracted separately from tax, service charges and
+/// discounts. Discounts are represented as negative adjustment rows. Lines
+/// that cannot be classified confidently remain visible for manual review.
 class BillTextParser {
   static final RegExp _amountAtEnd = RegExp(
     r'^(.*?)(?:\s+)(?:LKR\s*)?(?:Rs\.?\s*)?'
@@ -130,26 +129,25 @@ class BillTextParser {
     caseSensitive: false,
   );
 
-  static final RegExp _nonItemLine = RegExp(
-    r'\b(sub\s*total|vat|tax|discount|service\s*charge|cash|change|'
-    r'card|visa|mastercard|thank\s*you|receipt|invoice|date|time|'
-    r'cashier|terminal)\b',
-    caseSensitive: false,
-  );
-
   static final RegExp _subtotalLine = RegExp(
-    r'^sub\\s*total\\b',
+    r'^sub\s*total\b',
     caseSensitive: false,
   );
 
   static final RegExp _adjustmentLine = RegExp(
-    r'^(?:vat|tax|service\\s*charge|delivery\\s*fee|packing\\s*fee|'
-    r'discount|coupon|promotion)\\b',
+    r'^(?:vat|tax|service\s*charge|delivery\s*fee|packing\s*fee|'
+    r'discount|coupon|promotion)\b',
     caseSensitive: false,
   );
 
   static final RegExp _discountLine = RegExp(
-    r'^(?:discount|coupon|promotion)\\b',
+    r'^(?:discount|coupon|promotion)\b',
+    caseSensitive: false,
+  );
+
+  static final RegExp _nonItemLine = RegExp(
+    r'\b(cash|change|card|visa|mastercard|thank\s*you|receipt|'
+    r'invoice|date|time|cashier|terminal)\b',
     caseSensitive: false,
   );
 
@@ -279,7 +277,19 @@ class BillTextParser {
     );
   }
 
-  int? parseSignedCents(String value) {
+  int? _lastAmount(String line) {
+    final matches = RegExp(
+      r'(?:LKR\s*|Rs\.?\s*)?'
+      r'((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)',
+      caseSensitive: false,
+    ).allMatches(line);
+    if (matches.isEmpty) return null;
+    return parseCents(matches.last.group(1)!);
+  }
+}
+
+/// Parses an optional leading minus sign for receipt discounts/adjustments.
+int? parseSignedCents(String value) {
   final trimmed = value.trim();
   if (trimmed.startsWith('-')) {
     final amount = parseCents(trimmed.substring(1));
@@ -289,15 +299,4 @@ class BillTextParser {
     return parseCents(trimmed.substring(1));
   }
   return parseCents(trimmed);
-}
-
-int? _lastAmount(String line) {
-    final matches = RegExp(
-      r'(?:LKR\s*|Rs\.?\s*)?'
-      r'((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)',
-      caseSensitive: false,
-    ).allMatches(line);
-    if (matches.isEmpty) return null;
-    return parseCents(matches.last.group(1)!);
-  }
 }
