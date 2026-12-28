@@ -147,4 +147,33 @@ void main() {
       findsNWidgets(2),
     );
   });
+
+  testWidgets('does not display aggregate payoff totals for non-amortising debt', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: DebtPayoffScreen(
+        debts: const [
+          PayoffDebt(
+            id: 'card-1',
+            name: 'Non-amortising card',
+            kind: DebtKind.creditCard,
+            balanceCents: 50000000,
+            annualRateBps: 2800,
+            minimumPaymentCents: 100000,
+            dueDay: 10,
+          ),
+        ],
+        onConfirmDebts: (_) {},
+        firstMonth: '2027-01',
+      ),
+    ));
+
+    await tester.enterText(find.byType(TextField).first, '1000.00');
+    await tester.tap(find.text('Calculate both plans'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('has no feasible debt-free result'), findsNWidgets(2));
+    expect(find.textContaining('Aggregate interest and total-payment figures are withheld.'), findsNWidgets(2));
+    expect(find.textContaining('Estimated interest:'), findsNothing);
+    expect(find.textContaining('Total paid:'), findsNothing);
+  });
 }
