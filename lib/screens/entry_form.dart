@@ -170,7 +170,7 @@ class _EntryFormState extends State<EntryForm> {
         }
       }
       if (mounted) Navigator.of(context).pop();
-    } catch (error) {
+    } catch (_) {
       if (newBill != null) {
         try {
           await widget.store.removeBill(newBill);
@@ -180,7 +180,7 @@ class _EntryFormState extends State<EntryForm> {
       }
       if (!mounted) return;
       setState(() => _saving = false);
-      _showError('Could not save record: $error');
+      _showError('Could not save the record. Your existing records were kept.');
     }
   }
 
@@ -208,10 +208,10 @@ class _EntryFormState extends State<EntryForm> {
     try {
       await widget.store.delete(widget.entry!.id);
       if (mounted) Navigator.of(context).pop();
-    } catch (error) {
+    } catch (_) {
       if (!mounted) return;
       setState(() => _deleting = false);
-      _showError('Could not delete record: $error');
+      _showError('Could not delete the record. Please try again.');
     }
   }
 
