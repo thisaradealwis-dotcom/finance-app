@@ -10,6 +10,7 @@ import android.widget.TextView
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.io.FileOutputStream
 import java.security.SecureRandom
 
 /**
@@ -101,13 +102,16 @@ class Phase2PocActivity : Activity() {
     private fun writeEnvelope(envelope: Phase2KeyManager.Envelope) {
         envelopeFile.parentFile?.mkdirs()
         val temporary = File(envelopeFile.parentFile, "dek-envelope.tmp")
-        DataOutputStream(temporary.outputStream()).use { output ->
-            output.writeInt(envelope.version)
-            output.writeInt(envelope.iv.size)
-            output.write(envelope.iv)
-            output.writeInt(envelope.ciphertext.size)
-            output.write(envelope.ciphertext)
-            output.fd.sync()
+        FileOutputStream(temporary).use { stream ->
+            DataOutputStream(stream).use { output ->
+                output.writeInt(envelope.version)
+                output.writeInt(envelope.iv.size)
+                output.write(envelope.iv)
+                output.writeInt(envelope.ciphertext.size)
+                output.write(envelope.ciphertext)
+                output.flush()
+                stream.fd.sync()
+            }
         }
         check(temporary.renameTo(envelopeFile)) { "Could not persist POC envelope atomically" }
     }
