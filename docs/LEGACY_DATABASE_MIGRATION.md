@@ -25,7 +25,7 @@ The branch now includes:
 - Staging copies of the database and SQLite sidecars; source integrity checking and WAL checkpointing on the staged copy only.
 - SQLCipher `ATTACH DATABASE` + `sqlcipher_export()` into a separate encrypted candidate.
 - Schema-object and table-row-count comparisons, bounded per-table SHA-256 content digests, preservation of `user_version` and `application_id`, integrity checking, foreign-key checking, and bill-photo reference validation.
-- A retained plaintext original and same-directory candidate activation. The original is removed only after the normal encrypted Store opens and passes integrity validation.
+- A retained plaintext original and same-directory candidate activation. Immediately before cleanup, the active encrypted database is revalidated against the retained plaintext snapshot; the migration-pending marker is cleared only after cleanup succeeds.
 - A parallel bill-photo directory migration: all legacy photos are encrypted with an HKDF-derived AES-256-GCM key and filename-bound AAD into a separate candidate directory, authenticated against the original, then activated by restartable directory renames. An HMAC-authenticated manifest avoids full photo scans on every startup. Plaintext originals remain until the encrypted Store opens successfully.
 - Android integration tests for synthetic migration success and preservation of a pre-existing missing-photo reference.
 
@@ -76,7 +76,7 @@ These are implementation claims, not a completed validation result. The exact cu
 
 ### 6. Retention and cleanup
 
-- Keep the untouched plaintext original until the encrypted database has reopened successfully and all validation checks pass.
+- Keep the untouched plaintext original until the encrypted database has reopened successfully and all validation checks pass. Revalidate the active encrypted database against the retained plaintext snapshot immediately before deleting the retained copy.
 - Only then may the migration cleanup remove the plaintext duplicate. Cleanup must be idempotent and must not touch the active encrypted database or bill photos.
 - If cleanup is interrupted, the next launch may retry it after re-validating the active encrypted database.
 - Explain to the user that flash storage does not guarantee forensic secure erasure of previously written plaintext pages.
