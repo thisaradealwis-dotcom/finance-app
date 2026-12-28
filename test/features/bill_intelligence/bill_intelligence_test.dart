@@ -32,7 +32,7 @@ Grand Total 300.00
       expect(draft.items.single.amountCents, 30000);
     });
 
-    test('does not turn tax, discount or subtotal into purchased items', () {
+    test('keeps tax and discount as adjustments, not purchased products', () {
       final draft = BillTextParser().parse('''
 Tea 180.00
 Subtotal 180.00
@@ -41,9 +41,29 @@ VAT 0.00
 Grand Total 170.00
 ''');
 
-      expect(draft.items, hasLength(1));
-      expect(draft.items.single.description, 'Tea');
+      expect(draft.items, hasLength(2));
+      expect(draft.items.first.description, 'Tea');
+      expect(draft.items.last.isAdjustment, isTrue);
+      expect(draft.items.last.amountCents, -1000);
+      expect(draft.itemsTotalCents, 17000);
       expect(draft.billTotalCents, 17000);
+      expect(draft.totalMatches, isTrue);
+    });
+
+    test('includes VAT and service charge adjustments in the bill total', () {
+      final draft = BillTextParser().parse('''
+Rice 1,000.00
+VAT 150.00
+Service Charge 50.00
+Grand Total 1,200.00
+''');
+
+      expect(draft.items, hasLength(3));
+      expect(draft.items[1].isAdjustment, isTrue);
+      expect(draft.items[1].amountCents, 15000);
+      expect(draft.items[2].isAdjustment, isTrue);
+      expect(draft.items[2].amountCents, 5000);
+      expect(draft.totalMatches, isTrue);
     });
 
     test('retains uncertain lines for manual review', () {
