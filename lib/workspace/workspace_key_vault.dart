@@ -62,7 +62,8 @@ class WorkspaceKeyVault {
     // authoritative membership/device state inside its enrollment/rotation flow.
     if (expectedDeviceIds.any((id) => id.trim().isEmpty) ||
         acknowledgedDeviceIds.any((id) => id.trim().isEmpty) ||
-        !acknowledgedDeviceIds.containsAll(expectedDeviceIds)) {
+        !acknowledgedDeviceIds.containsAll(expectedDeviceIds) ||
+        acknowledgedDeviceIds.length != expectedDeviceIds.length) {
       throw StateError('Workspace key cannot be activated before all remaining devices acknowledge it.');
     }
     await readKey(workspaceId: workspaceId, version: version);
@@ -98,13 +99,30 @@ class WorkspaceKeyVault {
     }
     // Install first; if acknowledgement validation fails the new key remains
     // inactive and can be safely retried after missing devices acknowledge.
-    await storeKey(workspaceId: workspaceId, version: newVersion, key: newKey);
+    final existing = await _storage.read(_keyName(workspaceId, newVersion));
+    if (existing == null) {
+      await storeKey(workspaceId: workspaceId, version: newVersion, key: newKey);
+    } else {
+      final installed = await readKey(workspaceId: workspaceId, version: newVersion);
+      if (!_constantTimeEquals(installed, newKey)) {
+        throw StateError('A different key is already installed for this version.');
+      }
+    }
     await activateVersion(
       workspaceId: workspaceId,
       version: newVersion,
       expectedDeviceIds: expectedDeviceIds,
       acknowledgedDeviceIds: acknowledgedDeviceIds,
     );
+  }
+
+  static bool _constantTimeEquals(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+    var difference = 0;
+    for (var i = 0; i < a.length; i++) {
+      difference |= a[i] ^ b[i];
+    }
+    return difference == 0;
   }
 
   static void _validateWorkspace(String value) {
