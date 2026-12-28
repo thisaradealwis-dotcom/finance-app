@@ -41,8 +41,8 @@ Claude keeps working in the existing files. ChatGPT's features go in `lib/featur
 
 ## 5. How the app is today
 - Flutter, built only by GitHub Actions. No server, no INTERNET permission.
-- `lib/store.dart`: SQLite, schema version 9. `lib/entry.dart`: records and money (`parseCents`, `formatCents`). Money is whole cents, never `double`.
-- Records: `store.all()`, `store.month('YYYY-MM')`. Debts: `store.financialAccounts()` returns rows with `account_type` (creditCard, loan, lease), `name`, `outstanding_cents`, `interest_rate_bps` (may be empty), `monthly_payment_cents`, `credit_limit_cents`, `due_day`, `end_date`.
+- `lib/store.dart`: SQLite, schema version 10. `lib/entry.dart`: records and money (`parseCents`, `formatCents`). Money is whole cents, never `double`.
+- Records: `store.all()`, `store.month('YYYY-MM')`. Debts: `store.financialAccounts()` returns rows with `account_type` (creditCard, loan, lease), `name`, `outstanding_cents`, `interest_rate_bps` (may be empty), `monthly_payment_cents`, `minimum_payment_cents` (cards; may be empty), `credit_limit_cents`, `due_day`, `end_date`.
 - Screens: `lib/screens/`. Tests: `test/`. Emulator test: `tool/smoke.py`.
 - Updates must install over the old app. Never ask the user to uninstall.
 

@@ -149,6 +149,21 @@ def tap_field(index, text):
     time.sleep(2)
 
 
+def add_and_edit_card():
+    """A card can be saved, opened again and changed."""
+    tap('Add financial account', 'adding an account')
+    tap('Add credit card', 'credit card')
+    tap_field(0, 'Testcard')
+    tap_field(2, '500')
+    tap_field(3, '1000')
+    tap('Save', 'card saved')
+    see('Testcard', 'card in the list')
+    tap('Testcard', 'opening the card')
+    see('Edit credit card', 'card can be edited')
+    tap('Save', 'card saved again')
+    see('Testcard', 'card still there')
+
+
 def bill_schedules_reminders():
     """A bill due next month must leave three reminders waiting."""
     before = waiting_jobs()
@@ -241,6 +256,7 @@ def main():
     tap('More', 'More tab')
     tap('Credit cards', 'accounts')
     see('No financial accounts', 'accounts screen')
+    add_and_edit_card()
     adb('shell', 'input', 'keyevent', '4')
     import_statement()
     backup_file()

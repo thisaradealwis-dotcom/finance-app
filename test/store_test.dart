@@ -21,7 +21,7 @@ void main() {
     database = await databaseFactoryFfi.openDatabase(
       inMemoryDatabasePath,
       options: OpenDatabaseOptions(
-        version: 9,
+        version: 10,
         onCreate: (db, _) async {
           await db.execute('''
             CREATE TABLE entries (
@@ -111,7 +111,8 @@ void main() {
               start_date TEXT NOT NULL,
               end_date TEXT,
               active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
-              updated_at INTEGER NOT NULL
+              updated_at INTEGER NOT NULL,
+              minimum_payment_cents INTEGER
             )
           ''');
           await db.execute('''
@@ -156,6 +157,31 @@ void main() {
         updatedAt: updatedAt,
         deleted: deleted,
       );
+
+  test('a card over its limit saves, with a minimum payment that is not negative', () async {
+    final card = <String, Object?>{
+      'id': 'cc-2', 'account_type': 'creditCard', 'name': 'Card', 'provider': '',
+      'original_amount_cents': 100000, 'outstanding_cents': 120000,
+      'credit_limit_cents': 100000, 'minimum_payment_cents': 5000,
+      'statement_day': 20, 'due_day': 10, 'start_date': '2026-12-01',
+      'active': 1, 'updated_at': 1,
+    };
+    await store.saveFinancialAccount(card);
+    expect((await store.financialAccounts()).single['minimum_payment_cents'], 5000);
+    expect(() => store.saveFinancialAccount({...card, 'minimum_payment_cents': -1}), throwsArgumentError);
+  });
+
+  test('adding the minimum payment column keeps accounts and can run twice', () async {
+    final old = await databaseFactoryFfi.openDatabase(':memory:', options: OpenDatabaseOptions(singleInstance: false));
+    await old.execute('CREATE TABLE financial_accounts (id TEXT PRIMARY KEY, name TEXT)');
+    await old.insert('financial_accounts', {'id': 'a', 'name': 'Card'});
+    await Store.addMinimumPayment(old);
+    await Store.addMinimumPayment(old);
+    final row = (await old.query('financial_accounts')).single;
+    expect(row['name'], 'Card');
+    expect(row.containsKey('minimum_payment_cents'), isTrue);
+    await old.close();
+  });
 
   test('credit card, loan and lease accounts save and archive safely', () async {
     final base = {
