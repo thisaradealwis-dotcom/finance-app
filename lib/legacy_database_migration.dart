@@ -37,11 +37,31 @@ class LegacyDatabaseMigration {
       if (await legacy.exists()) {
         await _moveSidecars(databasePath, legacy.path);
       }
-      await _validateEncryptedOnly(
-        databasePath,
-        databaseKey,
-        billDirectory,
-      );
+      if (await legacy.exists()) {
+        try {
+          await _validateActivatedCandidate(
+            databasePath,
+            legacy.path,
+            databaseKey,
+            billDirectory,
+          );
+        } catch (_) {
+          // A candidate that fails after activation is quarantined. Restore the
+          // untouched legacy file and retry migration on the next launch.
+          final failed = File('$databasePath.migration-failed');
+          await _deleteDatabaseSet(failed.path);
+          await main.rename(failed.path);
+          await legacy.rename(databasePath);
+          await _moveSidecars(legacy.path, databasePath);
+          rethrow;
+        }
+      } else {
+        await _validateEncryptedOnly(
+          databasePath,
+          databaseKey,
+          billDirectory,
+        );
+      }
       return;
     }
 
@@ -141,8 +161,11 @@ class LegacyDatabaseMigration {
     await _deleteDatabaseSet(legacy);
     await _deleteDatabaseSet(_sourcePath(databasePath));
     await _deleteDatabaseSet(_candidatePath(databasePath));
+    await _deleteDatabaseSet('$databasePath.migration-failed');
     final journal = File(_journalPath(databasePath));
     if (await journal.exists()) await journal.delete();
+    final journalTemporary = File('${journal.path}.tmp');
+    if (await journalTemporary.exists()) await journalTemporary.delete();
   }
 
   static Future<void> _validateCandidate(
@@ -173,6 +196,36 @@ class LegacyDatabaseMigration {
       await db.rawQuery('PRAGMA journal_mode=DELETE');
     } finally {
       await db.close();
+    }
+  }
+
+  static Future<void> _validateActivatedCandidate(
+    String encryptedPath,
+    String legacyPath,
+    String key,
+    Directory billDirectory,
+  ) async {
+    final stagedSource = File(_sourcePath(encryptedPath));
+    await _deleteDatabaseSet(stagedSource.path);
+    await _copyDatabaseSet(legacyPath, stagedSource.path);
+    Database? sourceDb;
+    try {
+      sourceDb = await openDatabase(stagedSource.path);
+      await _recoverAndCheckpoint(sourceDb);
+      await _requireIntegrity(sourceDb);
+      final expected = await _snapshot(sourceDb);
+      await _validateBillReferences(sourceDb, billDirectory);
+      await sourceDb.close();
+      sourceDb = null;
+      await _validateCandidate(
+        encryptedPath,
+        key,
+        expected,
+        billDirectory,
+      );
+    } finally {
+      if (sourceDb != null) await sourceDb.close();
+      await _deleteDatabaseSet(stagedSource.path);
     }
   }
 
