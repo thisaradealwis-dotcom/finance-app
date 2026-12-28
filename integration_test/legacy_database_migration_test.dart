@@ -125,6 +125,13 @@ void main() {
       databaseKey: databaseKey,
       billDirectory: billDirectory,
     );
+    // Re-running immediately simulates a process restart after activation but
+    // before cleanup of the retained plaintext copies.
+    await LegacyDatabaseMigration.migrate(
+      databasePath: databasePath,
+      databaseKey: databaseKey,
+      billDirectory: billDirectory,
+    );
 
     final encrypted = await openDatabase(
       databasePath,
@@ -180,6 +187,99 @@ void main() {
     expect(await photo.exists(), isTrue);
   });
 
+  test('restores the plaintext source after an activated encrypted candidate is corrupted',
+      () async {
+    final databasePath = '${temporaryDirectory.path}/finance.db';
+    final billDirectory = Directory('${temporaryDirectory.path}/bills');
+    await billDirectory.create(recursive: true);
+    const photoBytes = [0xFF, 0xD8, 0xFF, 0xD9];
+    await File('${billDirectory.path}/receipt.jpg').writeAsBytes(photoBytes);
+
+    final legacy = await openDatabase(
+      databasePath,
+      version: 1,
+      onCreate: (db, _) async {
+        await db.execute('''
+          CREATE TABLE entries (
+            id TEXT PRIMARY KEY,
+            amount_cents INTEGER NOT NULL,
+            date TEXT NOT NULL,
+            note TEXT NOT NULL,
+            bill_file TEXT NOT NULL DEFAULT '',
+            updated_at INTEGER NOT NULL,
+            deleted INTEGER NOT NULL DEFAULT 0
+          )
+        ''');
+        await db.insert('entries', {
+          'id': 'synthetic-rollback-entry',
+          'amount_cents': 98765,
+          'date': '2026-12-28',
+          'note': 'Rollback validation record',
+          'bill_file': 'receipt.jpg',
+          'updated_at': 1766880000000,
+          'deleted': 0,
+        });
+      },
+    );
+    await legacy.close();
+
+    await LegacyDatabaseMigration.migrate(
+      databasePath: databasePath,
+      databaseKey: databaseKey,
+      billDirectory: billDirectory,
+    );
+
+    final encryptedBytes = await File(databasePath).readAsBytes();
+    encryptedBytes[0] ^= 0x01;
+    await File(databasePath).writeAsBytes(encryptedBytes, flush: true);
+
+    await expectLater(
+      LegacyDatabaseMigration.migrate(
+        databasePath: databasePath,
+        databaseKey: databaseKey,
+        billDirectory: billDirectory,
+      ),
+      throwsA(anything),
+    );
+
+    final restoredHeader = await File(databasePath).open();
+    try {
+      expect(
+        String.fromCharCodes(await restoredHeader.read(16)),
+        'SQLite format 3\u0000',
+      );
+    } finally {
+      await restoredHeader.close();
+    }
+    expect(await File('${databasePath}.migration-failed').exists(), isTrue);
+    expect(
+      await File(LegacyDatabaseMigration.legacyPath(databasePath)).exists(),
+      isFalse,
+    );
+    expect(
+      await File('${billDirectory.path}/receipt.jpg').readAsBytes(),
+      photoBytes,
+    );
+
+    // The retained plaintext source remains usable for a clean retry.
+    await LegacyDatabaseMigration.migrate(
+      databasePath: databasePath,
+      databaseKey: databaseKey,
+      billDirectory: billDirectory,
+    );
+    final recovered = await openDatabase(databasePath, password: databaseKey);
+    try {
+      expect(await recovered.query('entries'), hasLength(1));
+      expect(await recovered.rawQuery('PRAGMA cipher_version'), isNotEmpty);
+    } finally {
+      await recovered.close();
+    }
+    await LegacyDatabaseMigration.cleanupAfterVerifiedOpen(
+      databasePath,
+      billDirectory,
+    );
+  });
+
   test('preserves a missing legacy photo reference without blocking migration', () async {
     final databasePath = '${temporaryDirectory.path}/finance.db';
     final billDirectory = Directory('${temporaryDirectory.path}/bills');
@@ -187,6 +287,7 @@ void main() {
 
     final legacy = await openDatabase(
       databasePath,
+      version: 1,
       onCreate: (db, _) async {
         await db.execute('''
           CREATE TABLE entries (
