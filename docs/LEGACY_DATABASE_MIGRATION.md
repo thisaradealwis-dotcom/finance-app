@@ -24,7 +24,7 @@ The branch now includes:
 - A persistent `migration_pending` flag in the Android Keystore envelope so the operation can resume after process death.
 - Staging copies of the database and SQLite sidecars; source integrity checking and WAL checkpointing on the staged copy only.
 - SQLCipher `ATTACH DATABASE` + `sqlcipher_export()` into a separate encrypted candidate.
-- Schema-object and table-row-count comparisons, preservation of `user_version` and `application_id`, integrity checking, foreign-key checking, and bill-photo reference validation.
+- Schema-object and table-row-count comparisons, bounded per-table SHA-256 content digests, preservation of `user_version` and `application_id`, integrity checking, foreign-key checking, and bill-photo reference validation.
 - A retained plaintext original and same-directory candidate activation. The original is removed only after the normal encrypted Store opens and passes integrity validation.
 - Android integration tests for synthetic migration success and a missing-photo failure that must leave the source untouched.
 
