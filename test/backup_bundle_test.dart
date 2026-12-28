@@ -75,6 +75,32 @@ void main() {
     );
   });
 
+  test('rejects a bill photo whose SHA-256 checksum does not match', () async {
+    const photoName = 'receipt.png';
+    final photo = [11, 22, 33, 44];
+    final malformed = utf8.encode(jsonEncode({
+      'magic': 'FINANCE_BACKUP_BUNDLE',
+      'format': 1,
+      'records': sample(billFile: photoName).encode(),
+      'attachments': [
+        {
+          'name': photoName,
+          'size': photo.length,
+          'sha256': base64Encode(List<int>.filled(32, 0)),
+          'content': base64Encode(photo),
+        },
+      ],
+    }));
+    final encrypted = await _encryptMalformedForTest(malformed);
+    await expectLater(
+      EncryptedBackupBundle.open(
+        encryptedBundle: encrypted,
+        recoveryPassphrase: passphrase,
+      ),
+      throwsFormatException,
+    );
+  });
+
   test('rejects missing attachment manifest entries', () async {
     const photoName = 'receipt.png';
     await File('${temp.path}/$photoName').writeAsBytes([1, 2, 3, 4]);
