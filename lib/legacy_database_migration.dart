@@ -6,6 +6,7 @@ import 'package:cryptography/cryptography.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import 'bill_attachment_cipher.dart';
+import 'database_storage.dart';
 
 /// Copy-based migration from the app's legacy plaintext SQLite database.
 ///
@@ -31,6 +32,7 @@ class LegacyDatabaseMigration {
     required String databasePath,
     required String databaseKey,
     required Directory billDirectory,
+    Future<int> Function()? availableBytesProvider,
   }) async {
     final main = File(databasePath);
     final legacy = File(legacyPath(databasePath));
@@ -448,6 +450,55 @@ class LegacyDatabaseMigration {
         await from.rename(to.path);
       }
     }
+  }
+
+  static Future<void> _requireFreeSpace(
+    String sourceDatabasePath,
+    Directory billDirectory,
+    Future<int> Function() availableBytesProvider,
+  ) async {
+    final databaseBytes = await _databaseSetSize(sourceDatabasePath);
+    final photoBytes = await _directorySize(billDirectory);
+    // Migration keeps the original in place while creating a staged source,
+    // an encrypted database candidate, and an encrypted photo candidate.
+    final workingSet = (databaseBytes * 2) + photoBytes;
+    final percentageReserve = workingSet ~/ 5;
+    const minimumReserve = 64 * 1024 * 1024;
+    final requiredBytes = workingSet +
+        (percentageReserve > minimumReserve
+            ? percentageReserve
+            : minimumReserve);
+    final availableBytes = await availableBytesProvider();
+    if (availableBytes < requiredBytes) {
+      throw InsufficientStorageException(
+        requiredBytes: requiredBytes,
+        availableBytes: availableBytes,
+      );
+    }
+  }
+
+  static Future<int> _databaseSetSize(String path) async {
+    var total = 0;
+    for (final suffix in ['', '-wal', '-shm', '-journal']) {
+      final file = File('$path$suffix');
+      if (await file.exists()) total += await file.length();
+    }
+    return total;
+  }
+
+  static Future<int> _directorySize(Directory directory) async {
+    if (!await directory.exists()) return 0;
+    var total = 0;
+    await for (final entity in directory.list(
+      recursive: true,
+      followLinks: false,
+    )) {
+      if (entity is Link) {
+        throw StateError('Symbolic links are not allowed in bill storage.');
+      }
+      if (entity is File) total += await entity.length();
+    }
+    return total;
   }
 
   static Future<void> _deleteDatabaseSet(String path) async {
