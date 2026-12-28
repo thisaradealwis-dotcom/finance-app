@@ -10,7 +10,7 @@ import 'package:sqflite_sqlcipher/sqflite.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  const databaseKey = 'synthetic-migration-key-not-production';
+  const databaseKey = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=';
   late Directory temporaryDirectory;
 
   setUp(() async {
@@ -146,7 +146,7 @@ void main() {
         await db.execute('PRAGMA user_version = 11');
       },
     );
-    await legacy.execute('PRAGMA journal_mode=WAL');
+    await legacy.rawQuery('PRAGMA journal_mode=WAL');
     await legacy.insert('entries', {
       'id': 'synthetic-entry-002',
       'amount_cents': 25000,
