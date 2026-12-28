@@ -26,7 +26,6 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
   @override
   void initState() {
     super.initState();
-    _openStore();
   }
 
   Future<void> _openStore() async {
@@ -55,16 +54,32 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
     }
   }
 
+  Future<void> _closeStore() async {
+    final store = _store;
+    if (store == null) return;
+    setState(() {
+      _store = null;
+      _opening = true;
+      _error = null;
+    });
+    await store.close();
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = _store;
-    if (store != null) return FinanceApp(store: store);
     return MaterialApp(
-      builder: (context, child) => LockGate(child: child!),
+      builder: (context, child) => LockGate(
+        child: child!,
+        onUnlocked: _openStore,
+        onLocked: _closeStore,
+      ),
       title: 'Finance App',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(useMaterial3: true, colorSchemeSeed: const Color(0xFF087F8C)),
-      home: Scaffold(
+      home: store != null
+          ? FinanceApp(store: store)
+          : Scaffold(
         body: SafeArea(
           child: Center(
             child: Padding(
@@ -90,7 +105,7 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'The app has not intentionally deleted your records. Do not uninstall it while troubleshooting. Check available device storage and retry. Details: $_error',
+                          'The app has not intentionally deleted your records. Do not uninstall it while troubleshooting. Check available device storage and retry. If the problem continues, preserve the app installation and request technical support.',
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 20),
