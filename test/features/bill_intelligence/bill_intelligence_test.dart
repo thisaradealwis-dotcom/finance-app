@@ -90,6 +90,33 @@ Grand Total 100.00
         ]).canConfirm,
         isFalse,
       );
+      expect(
+        checked.copyWith(items: [
+          parsed.items.single.copyWith(
+            verified: true,
+            amountValid: false,
+          ),
+        ]).canConfirm,
+        isFalse,
+      );
+      expect(
+        checked.copyWith(items: [
+          parsed.items.single.copyWith(
+            verified: true,
+            quantityValid: false,
+          ),
+        ]).canConfirm,
+        isFalse,
+      );
+      expect(
+        checked.copyWith(items: [
+          parsed.items.single.copyWith(
+            verified: true,
+            unitPriceValid: false,
+          ),
+        ]).canConfirm,
+        isFalse,
+      );
     });
 
     test('does not mistake total-like product names or item counts for bill totals', () {
