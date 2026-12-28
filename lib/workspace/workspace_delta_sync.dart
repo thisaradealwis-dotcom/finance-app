@@ -283,6 +283,21 @@ class WorkspaceConflictResolver {
     if (local.recordId != incoming.recordId) {
       throw ArgumentError('Only versions of the same record can be compared.');
     }
+    if (local.lamportClock < 1 || incoming.lamportClock < 1 ||
+        local.deviceId.isEmpty || incoming.deviceId.isEmpty ||
+        local.changeId.isEmpty || incoming.changeId.isEmpty) {
+      throw ArgumentError('Delta version metadata is invalid.');
+    }
+    if (local.lamportClock == incoming.lamportClock &&
+        local.deviceId == incoming.deviceId &&
+        local.changeId == incoming.changeId) {
+      final samePayload = local.payload.length == incoming.payload.length &&
+          List<int>.generate(local.payload.length, (i) => local.payload[i] ^ incoming.payload[i])
+              .every((difference) => difference == 0);
+      if (!samePayload) {
+        throw StateError('A device reused an immutable change ID with different payload.');
+      }
+    }
     final clockOrder = local.lamportClock.compareTo(incoming.lamportClock);
     final deviceOrder = local.deviceId.compareTo(incoming.deviceId);
     final changeOrder = local.changeId.compareTo(incoming.changeId);
