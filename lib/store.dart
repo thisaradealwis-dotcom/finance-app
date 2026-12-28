@@ -106,7 +106,8 @@ class Store {
         quantity INTEGER NOT NULL CHECK (quantity > 0),
         unit_price_cents INTEGER,
         amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
-        updated_at INTEGER NOT NULL
+        updated_at INTEGER NOT NULL,
+        verified INTEGER NOT NULL CHECK (verified = 1)
       )
     ''');
     await db.execute(
@@ -773,7 +774,8 @@ class Store {
         item.quantity > 999 ||
         item.amountCents <= 0 ||
         (item.unitPriceCents != null && item.unitPriceCents! <= 0) ||
-        item.updatedAt < 0) {
+        item.updatedAt < 0 ||
+        !item.verified) {
       throw ArgumentError('Invalid bill item details');
     }
   }
