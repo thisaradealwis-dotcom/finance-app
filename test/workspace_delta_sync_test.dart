@@ -1,76 +1,115 @@
 import 'dart:convert';
 
+import 'package:finance_app/security/device_key_vault.dart';
+import 'package:finance_app/workspace/device_identity_vault.dart';
 import 'package:finance_app/workspace/workspace_delta_sync.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-void main() {
-  final key = List<int>.generate(32, (i) => (i * 13 + 5) % 256);
+class MemorySecureValueStore implements SecureValueStore {
+  final Map<String, String> values = {};
+  @override
+  Future<String?> read(String key) async => values[key];
+  @override
+  Future<void> write(String key, String value) async => values[key] = value;
+}
 
-  test('encrypted delta round-trips and names immutable device-clock object', () async {
-    final envelope = await WorkspaceDeltaEnvelope.encrypt(
-      workspaceId: 'family-1', deviceId: 'device-a',
-      changeId: 'change-0001', recordId: 'record-0001',
-      lamportClock: 12, keyVersion: 3, createdAtEpochMs: 1800000000000,
-      workspaceKey: key, payload: [1, 2, 3, 4, 5],
-    );
-    expect(await envelope.decrypt(
-      workspaceKey: key, expectedWorkspaceId: 'family-1', expectedKeyVersion: 3,
-    ), [1, 2, 3, 4, 5]);
-    expect(envelope.objectName(), 'family-1/device-a_12_change-0001.enc');
-    expect(envelope.encode(), isNot(contains('[1,2,3,4,5]')));
+void main() {
+  const localDevice = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const remoteDevice = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  final key = List<int>.generate(32, (i) => (i * 13 + 5) % 256);
+  late DeviceIdentityVault localVault;
+  late DeviceIdentityVault remoteVault;
+  late DeviceIdentity localIdentity;
+  late DeviceIdentity remoteIdentity;
+
+  setUp(() async {
+    localVault = DeviceIdentityVault(MemorySecureValueStore());
+    remoteVault = DeviceIdentityVault(MemorySecureValueStore());
+    localIdentity = await localVault.getOrCreate(deviceId: localDevice);
+    remoteIdentity = await remoteVault.getOrCreate(deviceId: remoteDevice);
   });
 
-  test('wrong workspace, key version and key fail closed', () async {
-    final envelope = await WorkspaceDeltaEnvelope.encrypt(
-      workspaceId: 'family-1', deviceId: 'device-a',
-      changeId: 'change-0002', recordId: 'record-0001',
-      lamportClock: 13, keyVersion: 2, createdAtEpochMs: 1800000000000,
-      workspaceKey: key, payload: [9, 8, 7],
+  Future<WorkspaceDeltaEnvelope> envelope({
+    String device = localDevice,
+    String change = 'change-0001',
+    String record = 'record-0001',
+    int clock = 1,
+    String workspace = 'family-1',
+  }) {
+    final isLocal = device == localDevice;
+    final identity = isLocal ? localIdentity : remoteIdentity;
+    final vault = isLocal ? localVault : remoteVault;
+    return WorkspaceDeltaEnvelope.encrypt(
+      workspaceId: workspace, deviceId: device,
+      changeId: change, recordId: record,
+      lamportClock: clock, keyVersion: 3, createdAtEpochMs: 1800000000000,
+      workspaceKey: key, payload: [1, 2, 3, 4, 5],
+      signingVault: vault, senderIdentity: identity,
     );
+  }
+
+  test('signed encrypted delta round-trips and names immutable object', () async {
+    final item = await envelope();
+    final decoded = WorkspaceDeltaEnvelope.decode(item.encode());
+    expect(await decoded.verifySignature(localIdentity.signingPublicKey), isTrue);
+    expect(await decoded.decrypt(
+      workspaceKey: key, expectedWorkspaceId: 'family-1',
+      expectedKeyVersion: 3,
+      expectedSenderSigningPublicKey: localIdentity.signingPublicKey,
+    ), [1, 2, 3, 4, 5]);
+    expect(decoded.objectName(),
+      'family-1/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa_1_change-0001.enc');
+    expect(decoded.encode(), isNot(contains('[1,2,3,4,5]')));
+  });
+
+  test('wrong workspace, key version, key or trusted signer fail closed', () async {
+    final item = await envelope();
     await expectLater(
-      envelope.decrypt(workspaceKey: key, expectedWorkspaceId: 'family-2', expectedKeyVersion: 2),
+      item.decrypt(workspaceKey: key, expectedWorkspaceId: 'family-2',
+        expectedKeyVersion: 3,
+        expectedSenderSigningPublicKey: localIdentity.signingPublicKey),
       throwsFormatException,
     );
     await expectLater(
-      envelope.decrypt(workspaceKey: key, expectedWorkspaceId: 'family-1', expectedKeyVersion: 3),
+      item.decrypt(workspaceKey: key, expectedWorkspaceId: 'family-1',
+        expectedKeyVersion: 2,
+        expectedSenderSigningPublicKey: localIdentity.signingPublicKey),
       throwsFormatException,
     );
     await expectLater(
-      envelope.decrypt(workspaceKey: List<int>.filled(32, 99), expectedWorkspaceId: 'family-1', expectedKeyVersion: 2),
+      item.decrypt(workspaceKey: List<int>.filled(32, 99),
+        expectedWorkspaceId: 'family-1', expectedKeyVersion: 3,
+        expectedSenderSigningPublicKey: localIdentity.signingPublicKey),
       throwsA(anything),
     );
+    expect(await item.verifySignature(remoteIdentity.signingPublicKey), isFalse);
   });
 
   test('tampering with authenticated metadata or ciphertext is rejected', () async {
-    final envelope = await WorkspaceDeltaEnvelope.encrypt(
-      workspaceId: 'family-1', deviceId: 'device-a',
-      changeId: 'change-0003', recordId: 'record-0001',
-      lamportClock: 14, keyVersion: 1, createdAtEpochMs: 1800000000000,
-      workspaceKey: key, payload: [4, 4, 4],
-    );
-    final movedMetadata = envelope.toJson();
+    final item = await envelope();
+    final movedMetadata = item.toJson();
     movedMetadata['lamport_clock'] = 15;
     final moved = WorkspaceDeltaEnvelope.decode(jsonEncode(movedMetadata));
     await expectLater(
-      moved.decrypt(workspaceKey: key, expectedWorkspaceId: 'family-1', expectedKeyVersion: 1),
-      throwsA(anything),
+      moved.decrypt(workspaceKey: key, expectedWorkspaceId: 'family-1',
+        expectedKeyVersion: 3,
+        expectedSenderSigningPublicKey: localIdentity.signingPublicKey),
+      throwsFormatException,
     );
-    final movedCipher = envelope.toJson();
+    final movedCipher = item.toJson();
     movedCipher['cipher_text'] = 'AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=';
     final tampered = WorkspaceDeltaEnvelope.decode(jsonEncode(movedCipher));
     await expectLater(
-      tampered.decrypt(workspaceKey: key, expectedWorkspaceId: 'family-1', expectedKeyVersion: 1),
-      throwsA(anything),
+      tampered.decrypt(workspaceKey: key, expectedWorkspaceId: 'family-1',
+        expectedKeyVersion: 3,
+        expectedSenderSigningPublicKey: localIdentity.signingPublicKey),
+      throwsFormatException,
     );
   });
 
-  test('decoder rejects malformed and oversized metadata', () {
+  test('decoder rejects malformed and unsafe metadata', () async {
     expect(() => WorkspaceDeltaEnvelope.decode('{bad json'), throwsFormatException);
-    expect(() => WorkspaceDeltaEnvelope.encrypt(
-      workspaceId: '../escape', deviceId: 'device-a', changeId: 'c',
-      recordId: 'r', lamportClock: 1, keyVersion: 1,
-      createdAtEpochMs: 1, workspaceKey: key, payload: [1],
-    ), throwsArgumentError);
+    await expectLater(envelope(workspace: '../escape'), throwsArgumentError);
   });
 
   test('Lamport LWW uses device ID tie-break and retains losing version', () {
