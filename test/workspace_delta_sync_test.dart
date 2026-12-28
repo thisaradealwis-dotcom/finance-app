@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:finance_app/workspace/workspace_delta_sync.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -46,12 +48,20 @@ void main() {
       lamportClock: 14, keyVersion: 1, createdAtEpochMs: 1800000000000,
       workspaceKey: key, payload: [4, 4, 4],
     );
-    final map = envelope.toJson();
-    map['lamport_clock'] = 15;
-    final moved = WorkspaceDeltaEnvelope.decode(
-      map.map((k, v) => MapEntry(k, v)).toString(),
+    final movedMetadata = envelope.toJson();
+    movedMetadata['lamport_clock'] = 15;
+    final moved = WorkspaceDeltaEnvelope.decode(jsonEncode(movedMetadata));
+    await expectLater(
+      moved.decrypt(workspaceKey: key, expectedWorkspaceId: 'family-1', expectedKeyVersion: 1),
+      throwsA(anything),
     );
-    expect(moved, isNotNull);
+    final movedCipher = envelope.toJson();
+    movedCipher['cipher_text'] = 'AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=';
+    final tampered = WorkspaceDeltaEnvelope.decode(jsonEncode(movedCipher));
+    await expectLater(
+      tampered.decrypt(workspaceKey: key, expectedWorkspaceId: 'family-1', expectedKeyVersion: 1),
+      throwsA(anything),
+    );
   });
 
   test('decoder rejects malformed and oversized metadata', () {
