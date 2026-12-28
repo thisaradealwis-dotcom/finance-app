@@ -89,6 +89,13 @@ class Store {
       },
     );
     try {
+      final cipherVersion = await db.rawQuery('PRAGMA cipher_version');
+      final versionValue = cipherVersion.isEmpty
+          ? null
+          : cipherVersion.first.values.firstOrNull;
+      if (versionValue is! String || versionValue.isEmpty) {
+        throw StateError('SQLCipher is not active. The financial database remains locked.');
+      }
       await DatabaseKeyProvider.markInitialized();
       final docs = await getApplicationDocumentsDirectory();
       final billDir = Directory(p.join(docs.path, 'bills'));
