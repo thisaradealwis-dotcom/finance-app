@@ -65,6 +65,15 @@ jobs:
           # The PDF reader brings an old Bouncy Castle with known faults.
           printf '%s\n' 'configurations.all {' '    resolutionStrategy {' '        force("org.bouncycastle:bcprov-jdk15to18:1.87")' '        force("org.bouncycastle:bcpkix-jdk15to18:1.87")' '        force("org.bouncycastle:bcutil-jdk15to18:1.87")' '    }' '}' >> "$G"
 
+      - name: Prepare bundled offline OCR language models
+        run: bash tool/prepare_ocr_assets.sh
+
+      - name: Validate Sinhala and mixed-language OCR
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tesseract-ocr fonts-noto-core python3-pil
+          bash tool/test_sinhala_ocr.sh
+
       - run: flutter pub get
 
       - name: List outdated packages
@@ -110,13 +119,32 @@ jobs:
           echo "$TITLE" > "$RUNNER_TEMP/title"
 
       - name: Get an older build to test updating over
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           for t in build-68 build-129; do
             gh release download "$t" -p finance-app.apk -O "older-$t.apk"
           done
+
+      # PR builds use a throwaway key so old public releases and the new
+      # unsigned PR APK can be tested as an upgrade without exposing the
+      # production signing key to pull-request code.
+      - name: Sign PR smoke-test APKs with a temporary key
+        if: github.event_name == 'pull_request'
+        run: |
+          KEYSTORE="$RUNNER_TEMP/pr-smoke.jks"
+          keytool -genkeypair -noprompt -keystore "$KEYSTORE" \
+            -storepass smoke-test -keypass smoke-test -alias smoke-test \
+            -keyalg RSA -keysize 2048 -validity 2 -dname "CN=PR Smoke Test"
+          APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
+          for apk in build/app/outputs/flutter-apk/app-release.apk older-*.apk; do
+            test -f "$apk"
+            "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias smoke-test \
+              --ks-pass pass:smoke-test --key-pass pass:smoke-test "$apk"
+            "$APKSIGNER" verify "$apk"
+          done
+          rm -f "$KEYSTORE"
 
       - name: Let the emulator use hardware speed
         run: |
