@@ -14,11 +14,8 @@ class BillAttachmentCipher {
 
   static const _magic = <int>[0x46, 0x49, 0x4E, 0x42, 0x49, 0x4C, 0x4C, 0x31]; // FINBILL1
   static final _algorithm = AesGcm.with256bits();
-  static const _aad = <int>[
-    0x66, 0x69, 0x6E, 0x61, 0x6E, 0x63, 0x65, 0x2D,
-    0x62, 0x69, 0x6C, 0x6C, 0x2D, 0x70, 0x68, 0x6F,
-    0x74, 0x6F, 0x2D, 0x76, 0x31,
-  ];
+  static List<int> _aad(String fileName) =>
+      utf8.encode('finance-bill-photo-v1:$fileName');
 
   static bool isEncrypted(List<int> bytes) {
     if (bytes.length < _magic.length) return false;
@@ -45,8 +42,9 @@ class BillAttachmentCipher {
 
   static Future<Uint8List> encryptBytes(
     List<int> plaintext,
-    String databaseKey,
-  ) async {
+    String databaseKey, {
+    required String fileName,
+  }) async {
     if (isEncrypted(plaintext)) {
       throw const FormatException('The attachment is already encrypted.');
     }
@@ -54,7 +52,7 @@ class BillAttachmentCipher {
     final box = await _algorithm.encrypt(
       plaintext,
       secretKey: key,
-      aad: _aad,
+      aad: _aad(fileName),
     );
     return Uint8List.fromList([
       ..._magic,
@@ -66,8 +64,9 @@ class BillAttachmentCipher {
 
   static Future<Uint8List> decryptBytes(
     List<int> encrypted,
-    String databaseKey,
-  ) async {
+    String databaseKey, {
+    required String fileName,
+  }) async {
     const nonceLength = 12;
     const macLength = 16;
     final headerLength = _magic.length + nonceLength + macLength;
@@ -86,7 +85,7 @@ class BillAttachmentCipher {
     final plaintext = await _algorithm.decrypt(
       box,
       secretKey: key,
-      aad: _aad,
+      aad: _aad(fileName),
     );
     return Uint8List.fromList(plaintext);
   }
@@ -207,7 +206,7 @@ class BillAttachmentCipher {
       final original = await entity.readAsBytes();
       final encrypted = isEncrypted(original)
           ? Uint8List.fromList(original)
-          : await encryptBytes(original, databaseKey);
+          : await encryptBytes(original, databaseKey, fileName: relative);
       final target = File(p.join(candidate.path, relative));
       await target.parent.create(recursive: true);
       await target.writeAsBytes(encrypted, flush: true);
@@ -238,7 +237,11 @@ class BillAttachmentCipher {
         continue;
       }
       // Authentication is required; a matching magic header alone is not enough.
-      await decryptBytes(bytes, databaseKey);
+      await decryptBytes(
+        bytes,
+        databaseKey,
+        fileName: p.relative(entity.path, from: directory.path),
+      );
     }
     return allEncrypted;
   }
@@ -273,7 +276,7 @@ class BillAttachmentCipher {
     for (final entry in sourceFiles.entries) {
       final originalBytes = await entry.value.readAsBytes();
       final originalPlaintext = isEncrypted(originalBytes)
-          ? await decryptBytes(originalBytes, databaseKey)
+          ? await decryptBytes(originalBytes, databaseKey, fileName: entry.key)
           : originalBytes;
       final encryptedFile = encryptedFiles[entry.key];
       if (encryptedFile == null) {
@@ -283,7 +286,11 @@ class BillAttachmentCipher {
       if (!isEncrypted(encryptedBytes)) {
         throw StateError('A bill photo is still stored without encryption.');
       }
-      final plaintext = await decryptBytes(encryptedBytes, databaseKey);
+      final plaintext = await decryptBytes(
+        encryptedBytes,
+        databaseKey,
+        fileName: entry.key,
+      );
       if (!_sameBytes(originalPlaintext, plaintext)) {
         throw StateError('Encrypted bill-photo content does not match the original.');
       }
