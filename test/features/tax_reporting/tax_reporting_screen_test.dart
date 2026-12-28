@@ -20,12 +20,22 @@ Finder _employmentField() => find.byWidgetPredicate(
           widget.decoration?.labelText == 'Employment income',
     );
 
+Future<void> _tapCalculateTax(WidgetTester tester) async {
+  tester.testTextInput.hide();
+  await tester.pumpAndSettle();
+  final button = find.text('Calculate tax estimate');
+  await tester.ensureVisible(button);
+  await tester.tap(button);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('does not assume personal-relief eligibility by default', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(home: TaxReportingScreen()),
     );
 
+    await _scrollTo(tester, find.byType(CheckboxListTile));
     final reliefToggle = tester.widget<CheckboxListTile>(
       find.byType(CheckboxListTile),
     );
@@ -34,8 +44,7 @@ void main() {
     await _scrollTo(tester, find.text('Employment income'));
     await tester.enterText(_employmentField(), '3,600,000');
     await _scrollTo(tester, find.text('Calculate tax estimate'));
-    await tester.tap(find.text('Calculate tax estimate'));
-    await tester.pumpAndSettle();
+    await _tapCalculateTax(tester);
 
     expect(find.text('LKR 816,000.00'), findsAtLeastNWidgets(1));
   });
