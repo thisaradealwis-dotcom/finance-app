@@ -20,7 +20,7 @@ class EncryptedBackupRestorer {
 
   static Future<int> restore({
     required Store store,
-    required EncryptedBackupBundle bundle,
+    required DecodedEncryptedBackupBundle bundle,
   }) async {
     final billDirectory = store.billDir;
     await billDirectory.create(recursive: true);
@@ -31,6 +31,7 @@ class EncryptedBackupRestorer {
     await staging.create(recursive: true);
 
     final renamed = <File>[];
+    final stagedFiles = <({File staged, File target})>[];
     final attachmentNames = <String, String>{};
     try {
       // First stage and validate every attachment without touching live files.
@@ -48,29 +49,27 @@ class EncryptedBackupRestorer {
           }
         }
 
-        final targetName = await _availableName(
-          billDirectory,
-          originalName,
-        );
+        final targetName = await existing.exists()
+            ? await _availableName(billDirectory, originalName)
+            : originalName;
         final staged = File(p.join(staging.path, targetName));
+        final target = File(p.join(billDirectory.path, targetName));
         await staged.writeAsBytes(item.value, flush: true);
         if (await staged.length() != item.value.length) {
           throw const FormatException('A backup attachment could not be staged.');
         }
+        stagedFiles.add((staged: staged, target: target));
         attachmentNames[originalName] = targetName;
       }
 
       // Files are renamed within the same filesystem. No existing file is
       // replaced; a conflicting name receives a new unique filename.
-      for (final item in attachmentNames.entries) {
-        if (item.key == item.value) continue;
-        final staged = File(p.join(staging.path, item.value));
-        final target = File(p.join(billDirectory.path, item.value));
-        if (await target.exists()) {
+      for (final item in stagedFiles) {
+        if (await item.target.exists()) {
           throw const FileSystemException('An attachment destination already exists.');
         }
-        await staged.rename(target.path);
-        renamed.add(target);
+        await item.staged.rename(item.target.path);
+        renamed.add(item.target);
       }
 
       final mappedEntries = bundle.backup.entries.map((entry) {
