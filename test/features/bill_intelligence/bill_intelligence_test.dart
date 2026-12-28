@@ -152,5 +152,19 @@ Total payable Rs. 120.00
       expect(draft.billTotalCents, 12000);
       expect(draft.items.single.amountCents, 12000);
     });
+
+    test('does not extract standalone date and time metadata as items', () {
+      final draft = BillTextParser().parse('''
+28/12/2026
+10:45 AM
+Bread 200.00
+Grand Total 200.00
+''');
+
+      expect(draft.items, hasLength(1));
+      expect(draft.items.single.description, 'Bread');
+      expect(draft.billTotalCents, 20000);
+      expect(draft.unresolvedLines, isEmpty);
+    });
   });
 }
