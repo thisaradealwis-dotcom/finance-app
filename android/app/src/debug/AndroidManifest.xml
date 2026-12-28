@@ -6,6 +6,10 @@
             android:label="Phase 2 Crypto POC"
             android:theme="@android:style/Theme.Material.Light.NoActionBar">
             <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
                 <action android:name="com.thisara.finance_app.PHASE2_POC" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
