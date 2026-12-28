@@ -113,7 +113,7 @@ class WorkspaceKeyDistribution {
     required List<int> workspaceKey,
     required DeviceEnrollmentOffer offer,
     required DeviceEnrollmentAcceptance acceptance,
-    required bool ownerApprovedFingerprint,
+    required String confirmedPairingFingerprint,
   }) async {
     _validateContext(workspaceId, invitationId, workspaceKeyVersion, workspaceKey);
     final acceptanceValid = await DeviceEnrollmentProtocol.verifyAcceptance(
@@ -129,7 +129,13 @@ class WorkspaceKeyDistribution {
         acceptance.acceptingDeviceId != recipient.deviceId ||
         acceptance.acceptingEncryptionPublicKey != recipient.encryptionPublicKey ||
         acceptance.acceptingSigningPublicKey != recipient.signingPublicKey ||
-        !ownerApprovedFingerprint) {
+        !await _fingerprintMatches(
+          workspaceId: workspaceId,
+          invitationId: invitationId,
+          first: sender,
+          second: recipient,
+          confirmed: confirmedPairingFingerprint,
+        )) {
       throw StateError(
         'Verified device acceptance and explicit owner fingerprint approval are required.',
       );
@@ -203,7 +209,7 @@ class WorkspaceKeyDistribution {
     required WorkspaceKeyEnvelope envelope,
     required DeviceEnrollmentOffer offer,
     required DeviceEnrollmentAcceptance acceptance,
-    required bool ownerApprovedFingerprint,
+    required String confirmedPairingFingerprint,
   }) async {
     final acceptanceValid = await DeviceEnrollmentProtocol.verifyAcceptance(
       offer: offer,
@@ -218,7 +224,20 @@ class WorkspaceKeyDistribution {
         acceptance.acceptingDeviceId != envelope.recipientDeviceId ||
         acceptance.acceptingEncryptionPublicKey != envelope.recipientEncryptionPublicKey ||
         acceptance.acceptingSigningPublicKey != envelope.recipientSigningPublicKey ||
-        !ownerApprovedFingerprint) {
+        !await _fingerprintMatches(
+          workspaceId: envelope.workspaceId,
+          invitationId: envelope.invitationId,
+          first: DeviceIdentity(
+            deviceId: envelope.senderDeviceId,
+            encryptionPublicKey: envelope.senderEncryptionPublicKey,
+            signingPublicKey: envelope.senderSigningPublicKey,
+            createdAtEpochMs: 1,
+            keyVersion: DeviceIdentityVault.keyVersion,
+            keyProtection: 'unverified',
+          ),
+          second: recipient,
+          confirmed: confirmedPairingFingerprint,
+        )) {
       throw StateError('Verified enrollment approval is required before key import.');
     }
     _validateEnvelope(envelope);
@@ -269,6 +288,131 @@ class WorkspaceKeyDistribution {
     } on SecretBoxAuthenticationError {
       throw StateError('Workspace-key envelope authentication failed.');
     }
+  }
+
+  static Future<bool> _fingerprintMatches({
+    required String workspaceId,
+    required String invitationId,
+    required DeviceIdentity first,
+    required DeviceIdentity second,
+    required String confirmed,
+  }) async {
+    if (!RegExp(r'^[0-9A-F]{20}
+        jsonEncode({
+          'version': envelope.version,
+          'workspace_id': envelope.workspaceId,
+          'invitation_id': envelope.invitationId,
+          'sender_device_id': envelope.senderDeviceId,
+          'recipient_device_id': envelope.recipientDeviceId,
+          'sender_encryption_public_key': envelope.senderEncryptionPublicKey,
+          'sender_signing_public_key': envelope.senderSigningPublicKey,
+          'recipient_encryption_public_key': envelope.recipientEncryptionPublicKey,
+          'recipient_signing_public_key': envelope.recipientSigningPublicKey,
+          'workspace_key_version': envelope.workspaceKeyVersion,
+          'nonce': envelope.nonce,
+          'ciphertext': envelope.ciphertext,
+          'mac': envelope.mac,
+        }),
+      );
+
+  static List<int> _aad({
+    required String workspaceId,
+    required String invitationId,
+    required String senderDeviceId,
+    required String recipientDeviceId,
+    required String senderEncryptionPublicKey,
+    required String senderSigningPublicKey,
+    required String recipientEncryptionPublicKey,
+    required String recipientSigningPublicKey,
+    required int workspaceKeyVersion,
+  }) =>
+      utf8.encode(jsonEncode({
+        'protocol': 'finance-app/workspace-key-wrap/v1',
+        'workspace_id': workspaceId,
+        'invitation_id': invitationId,
+        'sender_device_id': senderDeviceId,
+        'recipient_device_id': recipientDeviceId,
+        'sender_encryption_public_key': senderEncryptionPublicKey,
+        'sender_signing_public_key': senderSigningPublicKey,
+        'recipient_encryption_public_key': recipientEncryptionPublicKey,
+        'recipient_signing_public_key': recipientSigningPublicKey,
+        'workspace_key_version': workspaceKeyVersion,
+      }));
+
+  static void _validateContext(
+    String workspaceId,
+    String invitationId,
+    int keyVersion,
+    List<int> key,
+  ) {
+    if (workspaceId.trim().isEmpty || workspaceId.length > 128 ||
+        invitationId.trim().isEmpty || invitationId.length > 128 ||
+        keyVersion < 1 || key.length != 32) {
+      throw ArgumentError('Invalid workspace-key distribution context.');
+    }
+  }
+
+  static void validateEnvelopeShape(WorkspaceKeyEnvelope envelope) {
+    if (envelope.version != envelopeVersion ||
+        envelope.workspaceId.trim().isEmpty ||
+        envelope.workspaceId.length > 128 ||
+        envelope.invitationId.trim().isEmpty ||
+        envelope.invitationId.length > 128 ||
+        envelope.senderDeviceId.trim().isEmpty ||
+        envelope.senderDeviceId.length > 128 ||
+        envelope.recipientDeviceId.trim().isEmpty ||
+        envelope.recipientDeviceId.length > 128 ||
+        envelope.workspaceKeyVersion < 1) {
+      throw const FormatException('Invalid workspace-key envelope metadata.');
+    }
+    _decodeLength(envelope.senderEncryptionPublicKey, 32, 'Sender X25519 key');
+    _decodeLength(envelope.senderSigningPublicKey, 32, 'Sender Ed25519 key');
+    _decodeLength(envelope.recipientEncryptionPublicKey, 32, 'Recipient X25519 key');
+    _decodeLength(envelope.recipientSigningPublicKey, 32, 'Recipient Ed25519 key');
+    _decodeLength(envelope.nonce, 12, 'AES-GCM nonce');
+    _decodeLength(envelope.mac, 16, 'AES-GCM tag');
+    _decodeLength(envelope.signature, 64, 'Ed25519 signature');
+    _decodeLength(envelope.ciphertext, 32, 'Workspace-key ciphertext');
+  }
+
+  static void _validateEnvelope(WorkspaceKeyEnvelope envelope) {
+    if (envelope.version != envelopeVersion ||
+        envelope.workspaceId.trim().isEmpty ||
+        envelope.invitationId.trim().isEmpty ||
+        envelope.senderDeviceId.trim().isEmpty ||
+        envelope.recipientDeviceId.trim().isEmpty ||
+        envelope.workspaceKeyVersion < 1) {
+      throw const FormatException('Invalid workspace-key envelope metadata.');
+    }
+    _decodeLength(envelope.senderEncryptionPublicKey, 32, 'Sender X25519 key');
+    _decodeLength(envelope.senderSigningPublicKey, 32, 'Sender Ed25519 key');
+    _decodeLength(envelope.recipientEncryptionPublicKey, 32, 'Recipient X25519 key');
+    _decodeLength(envelope.recipientSigningPublicKey, 32, 'Recipient Ed25519 key');
+    _decodeLength(envelope.nonce, 12, 'AES-GCM nonce');
+    _decodeLength(envelope.mac, 16, 'AES-GCM tag');
+    _decodeLength(envelope.signature, 64, 'Ed25519 signature');
+    final ciphertext = base64Decode(envelope.ciphertext);
+    if (ciphertext.length != 32) {
+      throw const FormatException('Workspace-key ciphertext must be 32 bytes.');
+    }
+  }
+
+  static void _decodeLength(String value, int expected, String label) {
+    try {
+      if (base64Decode(value).length != expected) throw const FormatException();
+    } catch (_) {
+      throw FormatException('$label has an invalid length.');
+    }
+  }
+}
+).hasMatch(confirmed)) return false;
+    final expected = await DeviceEnrollmentProtocol.pairingFingerprint(
+      workspaceId: workspaceId,
+      invitationId: invitationId,
+      first: first,
+      second: second,
+    );
+    return expected == confirmed;
   }
 
   static List<int> _signatureBytes(WorkspaceKeyEnvelope envelope) => utf8.encode(
