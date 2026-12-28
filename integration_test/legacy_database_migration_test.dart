@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:finance_app/bill_attachment_cipher.dart';
+import 'package:finance_app/database_storage.dart';
 import 'package:finance_app/legacy_database_migration.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -21,6 +22,53 @@ void main() {
     if (await temporaryDirectory.exists()) {
       await temporaryDirectory.delete(recursive: true);
     }
+  });
+
+  test('aborts before touching source data when free storage is insufficient',
+      () async {
+    final databasePath = '${temporaryDirectory.path}/finance.db';
+    final billDirectory = Directory('${temporaryDirectory.path}/bills');
+    await billDirectory.create(recursive: true);
+    final photo = File('${billDirectory.path}/receipt.jpg');
+    const photoBytes = [1, 3, 5, 7];
+    await photo.writeAsBytes(photoBytes);
+
+    final legacy = await openDatabase(
+      databasePath,
+      version: 1,
+      onCreate: (db, _) async {
+        await db.execute('''
+          CREATE TABLE entries (
+            id TEXT PRIMARY KEY,
+            amount_cents INTEGER NOT NULL,
+            date TEXT NOT NULL,
+            note TEXT NOT NULL,
+            bill_file TEXT NOT NULL DEFAULT '',
+            updated_at INTEGER NOT NULL,
+            deleted INTEGER NOT NULL DEFAULT 0
+          )
+        ''');
+      },
+    );
+    await legacy.close();
+    final originalDatabase = await File(databasePath).readAsBytes();
+
+    await expectLater(
+      LegacyDatabaseMigration.migrate(
+        databasePath: databasePath,
+        databaseKey: databaseKey,
+        billDirectory: billDirectory,
+        availableBytesProvider: () async => 0,
+      ),
+      throwsA(isA<InsufficientStorageException>()),
+    );
+
+    expect(await File(databasePath).readAsBytes(), originalDatabase);
+    expect(await photo.readAsBytes(), photoBytes);
+    expect(
+      await File(LegacyDatabaseMigration.legacyPath(databasePath)).exists(),
+      isFalse,
+    );
   });
 
   test('copies a legacy database into SQLCipher and preserves all schema/data', () async {
