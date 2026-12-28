@@ -73,7 +73,12 @@ def unlock_if_needed():
             return
         has_pin_field = 'android.widget.EditText' in xml
         mentions_pin = 'PIN' in xml or 'pin' in xml.lower()
-        if has_pin_field and mentions_pin:
+        system_credential_ui = any(
+            package in xml
+            for package in ('com.android.settings', 'com.android.systemui',
+                            'com.android.keyguard')
+        )
+        if has_pin_field and (mentions_pin or system_credential_ui):
             adb('shell', 'input', 'text', '1234')
             adb('shell', 'input', 'keyevent', '66')
             time.sleep(4)
