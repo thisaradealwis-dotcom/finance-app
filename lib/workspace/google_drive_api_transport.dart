@@ -248,8 +248,7 @@ class GoogleDriveApiTransport {
   }
 
   static void _validateId(String id, String label) {
-    if (id.trim().isEmpty || id.length > 512 || id.contains('/') ||
-        id.contains(r'\') || id.contains(RegExp(r'\s'))) {
+    if (!RegExp(r'^[A-Za-z0-9_-]{1,512}$').hasMatch(id)) {
       throw ArgumentError('Drive $label is invalid.');
     }
   }
