@@ -347,7 +347,7 @@ class MainActivity : FlutterActivity() {
 
     private fun keyguard() = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
 
-    /** Asks for the phone's own PIN, pattern, password or fingerprint. */
+    /** Asks for the phone's own PIN, pattern, or password. */
     @Suppress("DEPRECATION")
     private fun unlock(result: MethodChannel.Result) {
         // App lock enabled without a secure device credential must fail closed.
