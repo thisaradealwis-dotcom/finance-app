@@ -311,6 +311,7 @@ class _BillIntelligenceScreenState extends State<BillIntelligenceScreen> {
               },
             ),
             CheckboxListTile(
+              key: ValueKey('bill-item-verify-${item.id}'),
               contentPadding: EdgeInsets.zero,
               value: item.verified,
               title: const Text('I checked this item against the photo'),
