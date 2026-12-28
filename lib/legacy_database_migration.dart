@@ -1,0 +1,323 @@
+import 'dart:io';
+
+import 'package:sqflite_sqlcipher/sqflite.dart';
+
+/// Copy-based migration from the app's legacy plaintext SQLite database.
+///
+/// The original database is never opened with the production key or modified
+/// during export. It is retained until Store.open() has opened and validated
+/// the encrypted replacement and persisted the initialized-key marker.
+class LegacyDatabaseMigration {
+  LegacyDatabaseMigration._();
+
+  static const _sidecars = ['-wal', '-shm', '-journal'];
+
+  static String legacyPath(String databasePath) => '$databasePath.legacy';
+  static String _sourcePath(String databasePath) =>
+      '$databasePath.migration-source';
+  static String _candidatePath(String databasePath) =>
+      '$databasePath.migration-encrypted';
+  static String _journalPath(String databasePath) =>
+      '$databasePath.migration-state.json';
+
+  /// Exports a pending legacy database, or validates an already activated
+  /// candidate after a process interruption.
+  static Future<void> migrate({
+    required String databasePath,
+    required String databaseKey,
+    required Directory billDirectory,
+  }) async {
+    final main = File(databasePath);
+    final legacy = File(legacyPath(databasePath));
+
+    if (await main.exists() && !await _isPlaintextSqlite(main)) {
+      // The encrypted candidate may have been activated immediately before a
+      // process death. Validate it; Store.open() will then commit the key state.
+      await _validateEncryptedOnly(
+        databasePath,
+        databaseKey,
+        billDirectory,
+      );
+      return;
+    }
+
+    if (await main.exists() && await legacy.exists()) {
+      throw StateError('A previous database migration needs recovery.');
+    }
+
+    final source = await main.exists() ? main : legacy;
+    if (!await source.exists()) {
+      throw StateError('The legacy database is unavailable. No new database was created.');
+    }
+    if (!await _isPlaintextSqlite(source)) {
+      throw StateError('The legacy database format is not recognised.');
+    }
+
+    final stagedSource = File(_sourcePath(databasePath));
+    final candidate = File(_candidatePath(databasePath));
+    await _deleteDatabaseSet(stagedSource.path);
+    await _deleteDatabaseSet(candidate.path);
+    await _writeJournal(databasePath, 'staging');
+
+    await _copyDatabaseSet(source.path, stagedSource.path);
+
+    Database? sourceDb;
+    try {
+      // No password is supplied: this opens only the staged plaintext copy.
+      sourceDb = await openDatabase(stagedSource.path);
+      await _recoverAndCheckpoint(sourceDb);
+      await _requireIntegrity(sourceDb);
+      final sourceSnapshot = await _snapshot(sourceDb);
+      await _validateBillReferences(sourceDb, billDirectory);
+
+      await sourceDb.execute(
+        'ATTACH DATABASE ? AS encrypted KEY ?',
+        [candidate.path, databaseKey],
+      );
+      await sourceDb.rawQuery("SELECT sqlcipher_export('encrypted')");
+      await sourceDb.execute('DETACH DATABASE encrypted');
+      await sourceDb.close();
+      sourceDb = null;
+
+      await _writeJournal(databasePath, 'candidate_exported');
+      await _validateCandidate(
+        candidate.path,
+        databaseKey,
+        sourceSnapshot,
+        billDirectory,
+      );
+      await _writeJournal(databasePath, 'candidate_validated');
+    } catch (_) {
+      if (sourceDb != null) {
+        try {
+          await sourceDb.close();
+        } catch (_) {
+          // Preserve the original failure; staged files are disposable.
+        }
+      }
+      await _deleteDatabaseSet(candidate.path);
+      rethrow;
+    }
+
+    // The candidate has been reopened and validated. Preserve the untouched
+    // original and its sidecars before activating the encrypted file.
+    if (await main.exists()) {
+      if (await legacy.exists()) {
+        throw StateError('A legacy retention file already exists.');
+      }
+      await main.rename(legacy.path);
+      await _moveSidecars(databasePath, legacy.path);
+    }
+    await _writeJournal(databasePath, 'legacy_preserved');
+
+    try {
+      await candidate.rename(databasePath);
+      await _writeJournal(databasePath, 'encrypted_activated');
+    } catch (_) {
+      // Roll back only if activation did not complete. The original file and
+      // sidecars remain untouched in the retention location.
+      if (!await main.exists() && await legacy.exists()) {
+        await legacy.rename(databasePath);
+        await _moveSidecars(legacy.path, databasePath);
+      }
+      rethrow;
+    }
+  }
+
+  /// Called only after Store.open() successfully opens the encrypted database
+  /// and the native key manager persists the initialized marker.
+  static Future<void> cleanupAfterVerifiedOpen(String databasePath) async {
+    final legacy = legacyPath(databasePath);
+    await _deleteDatabaseSet(legacy);
+    await _deleteDatabaseSet(_sourcePath(databasePath));
+    await _deleteDatabaseSet(_candidatePath(databasePath));
+    final journal = File(_journalPath(databasePath));
+    if (await journal.exists()) await journal.delete();
+  }
+
+  static Future<void> _validateCandidate(
+    String path,
+    String key,
+    _DatabaseSnapshot expected,
+    Directory billDirectory,
+  ) async {
+    final db = await openDatabase(path, password: key);
+    try {
+      final cipher = await db.rawQuery('PRAGMA cipher_version');
+      if (cipher.isEmpty || cipher.first.values.first is! String ||
+          (cipher.first.values.first as String).isEmpty) {
+        throw StateError('SQLCipher is not active for the migration candidate.');
+      }
+      await _requireIntegrity(db);
+      final actual = await _snapshot(db);
+      if (!expected.matches(actual)) {
+        throw StateError('The encrypted database did not match the source snapshot.');
+      }
+      await _validateBillReferences(db, billDirectory);
+      final foreignKeyErrors = await db.rawQuery('PRAGMA foreign_key_check');
+      if (foreignKeyErrors.isNotEmpty) {
+        throw StateError('The encrypted database failed relationship validation.');
+      }
+      await db.rawQuery('PRAGMA journal_mode=DELETE');
+    } finally {
+      await db.close();
+    }
+  }
+
+  static Future<void> _validateEncryptedOnly(
+    String path,
+    String key,
+    Directory billDirectory,
+  ) async {
+    final db = await openDatabase(path, password: key);
+    try {
+      final cipher = await db.rawQuery('PRAGMA cipher_version');
+      if (cipher.isEmpty || cipher.first.values.first is! String ||
+          (cipher.first.values.first as String).isEmpty) {
+        throw StateError('SQLCipher is not active for the migration candidate.');
+      }
+      await _requireIntegrity(db);
+      await _validateBillReferences(db, billDirectory);
+      final foreignKeyErrors = await db.rawQuery('PRAGMA foreign_key_check');
+      if (foreignKeyErrors.isNotEmpty) {
+        throw StateError('The encrypted database failed relationship validation.');
+      }
+    } finally {
+      await db.close();
+    }
+  }
+
+  static Future<void> _recoverAndCheckpoint(Database db) async {
+    final result = await db.rawQuery('PRAGMA integrity_check');
+    if (result.length != 1 || result.first.values.first != 'ok') {
+      throw StateError('The staged legacy database failed integrity validation.');
+    }
+    await db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
+    await db.rawQuery('PRAGMA journal_mode=DELETE');
+  }
+
+  static Future<void> _requireIntegrity(Database db) async {
+    final result = await db.rawQuery('PRAGMA integrity_check');
+    if (result.length != 1 || result.first.values.first != 'ok') {
+      throw StateError('Database integrity validation failed.');
+    }
+  }
+
+  static Future<_DatabaseSnapshot> _snapshot(Database db) async {
+    final objects = await db.rawQuery(
+      "SELECT type, name, tbl_name, sql FROM sqlite_master "
+      "WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name",
+    );
+    final tables = objects
+        .where((row) => row['type'] == 'table')
+        .map((row) => row['name'] as String)
+        .toList();
+    final counts = <String, int>{};
+    for (final table in tables) {
+      final quoted = '"${table.replaceAll('"', '""')}"';
+      final rows = await db.rawQuery('SELECT COUNT(*) AS row_count FROM $quoted');
+      counts[table] = rows.single['row_count'] as int;
+    }
+    return _DatabaseSnapshot(objects, counts);
+  }
+
+  static Future<void> _validateBillReferences(
+    Database db,
+    Directory billDirectory,
+  ) async {
+    final tables = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name='entries'",
+    );
+    if (tables.isEmpty) return;
+    final rows = await db.query('entries', columns: ['bill_file']);
+    for (final row in rows) {
+      final name = row['bill_file'];
+      if (name == null || name == '') continue;
+      if (name is! String ||
+          !RegExp(r'^[A-Za-z0-9._-]{1,128}$').hasMatch(name) ||
+          name.contains('..')) {
+        throw StateError('A bill attachment reference is invalid.');
+      }
+      if (!await File('${billDirectory.path}/$name').exists()) {
+        throw StateError('A referenced bill attachment is missing.');
+      }
+    }
+  }
+
+  static Future<bool> _isPlaintextSqlite(File file) async {
+    if (!await file.exists() || await file.length() < 16) return false;
+    final handle = await file.open();
+    try {
+      final header = await handle.read(16);
+      return String.fromCharCodes(header) == 'SQLite format 3\u0000';
+    } finally {
+      await handle.close();
+    }
+  }
+
+  static Future<void> _copyDatabaseSet(String source, String target) async {
+    final sourceFile = File(source);
+    if (!await sourceFile.exists()) {
+      throw StateError('The source database is unavailable.');
+    }
+    await sourceFile.copy(target);
+    for (final suffix in _sidecars) {
+      final sidecar = File('$source$suffix');
+      if (await sidecar.exists()) {
+        await sidecar.copy('$target$suffix');
+      }
+    }
+  }
+
+  static Future<void> _moveSidecars(String source, String target) async {
+    for (final suffix in _sidecars) {
+      final from = File('$source$suffix');
+      if (await from.exists()) {
+        final to = File('$target$suffix');
+        if (await to.exists()) await to.delete();
+        await from.rename(to.path);
+      }
+    }
+  }
+
+  static Future<void> _deleteDatabaseSet(String path) async {
+    for (final suffix in ['', ..._sidecars]) {
+      final file = File('$path$suffix');
+      if (await file.exists()) await file.delete();
+    }
+  }
+
+  static Future<void> _writeJournal(String databasePath, String phase) async {
+    final journal = File(_journalPath(databasePath));
+    final temporary = File('${journal.path}.tmp');
+    await temporary.writeAsString(
+      '{"format":1,"phase":"$phase"}',
+      flush: true,
+    );
+    if (await journal.exists()) await journal.delete();
+    await temporary.rename(journal.path);
+  }
+}
+
+class _DatabaseSnapshot {
+  const _DatabaseSnapshot(this.objects, this.counts);
+
+  final List<Map<String, Object?>> objects;
+  final Map<String, int> counts;
+
+  bool matches(_DatabaseSnapshot other) {
+    if (counts.length != other.counts.length) return false;
+    for (final entry in counts.entries) {
+      if (other.counts[entry.key] != entry.value) return false;
+    }
+    if (objects.length != other.objects.length) return false;
+    for (var i = 0; i < objects.length; i++) {
+      final left = objects[i];
+      final right = other.objects[i];
+      for (final key in ['type', 'name', 'tbl_name', 'sql']) {
+        if (left[key] != right[key]) return false;
+      }
+    }
+    return true;
+  }
+}
