@@ -635,9 +635,11 @@ class Store {
     if (entry.updatedAt < 0) {
       throw ArgumentError('Record update timestamp cannot be negative');
     }
+    final end = String.fromCharCode(36);
     if (entry.billFile.isNotEmpty &&
         (entry.billFile == BillAttachmentCipher.directoryMarkerFileName ||
-            !RegExp(r'^[A-Za-z0-9._-]{1,128}
+            !RegExp('^[A-Za-z0-9._-]{1,128}' + end).hasMatch(entry.billFile) ||
+            entry.billFile.contains('..'))) {
       throw ArgumentError('Invalid bill attachment name');
     }
   }
