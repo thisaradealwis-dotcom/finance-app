@@ -1,0 +1,184 @@
+import '../../entry.dart';
+
+/// A single candidate item extracted from bill OCR text.
+///
+/// OCR output is untrusted input. Every item starts unverified and must be
+/// reviewed by the user before it can be used to create an expense.
+class BillItemDraft {
+  const BillItemDraft({
+    required this.description,
+    required this.amountCents,
+    this.quantity = 1,
+    this.unitPriceCents,
+    this.verified = false,
+  });
+
+  final String description;
+  final int amountCents;
+  final int quantity;
+  final int? unitPriceCents;
+  final bool verified;
+
+  BillItemDraft copyWith({
+    String? description,
+    int? amountCents,
+    int? quantity,
+    int? unitPriceCents,
+    bool? verified,
+  }) =>
+      BillItemDraft(
+        description: description ?? this.description,
+        amountCents: amountCents ?? this.amountCents,
+        quantity: quantity ?? this.quantity,
+        unitPriceCents: unitPriceCents ?? this.unitPriceCents,
+        verified: verified ?? this.verified,
+      );
+}
+
+/// Parsed receipt data. It is deliberately separate from [Entry] and the
+/// database: parsing never writes a financial record.
+class BillOcrDraft {
+  const BillOcrDraft({
+    required this.rawText,
+    required this.items,
+    required this.unresolvedLines,
+    this.billTotalCents,
+  });
+
+  final String rawText;
+  final List<BillItemDraft> items;
+  final List<String> unresolvedLines;
+  final int? billTotalCents;
+
+  int get itemsTotalCents =>
+      items.fold(0, (sum, item) => sum + item.amountCents);
+
+  bool get allItemsVerified =>
+      items.isNotEmpty && items.every((item) => item.verified);
+
+  bool get totalMatches =>
+      billTotalCents != null && itemsTotalCents == billTotalCents;
+
+  bool get canConfirm =>
+      allItemsVerified && unresolvedLines.isEmpty && totalMatches;
+
+  BillOcrDraft copyWith({
+    List<BillItemDraft>? items,
+    List<String>? unresolvedLines,
+    int? billTotalCents,
+    bool clearBillTotal = false,
+  }) =>
+      BillOcrDraft(
+        rawText: rawText,
+        items: items ?? this.items,
+        unresolvedLines: unresolvedLines ?? this.unresolvedLines,
+        billTotalCents:
+            clearBillTotal ? null : (billTotalCents ?? this.billTotalCents),
+      );
+}
+
+/// Conservative, offline parser for common printed receipt layouts.
+///
+/// It extracts only lines with an unambiguous amount at the end. Lines that
+/// look like totals/tax/discounts are not treated as purchased items. Anything
+/// not confidently classified is returned for manual review.
+class BillTextParser {
+  static final RegExp _amountAtEnd = RegExp(
+    r'^(.*?)(?:\s{1,}|\s+)(?:LKR\s*)?(?:Rs\.?\s*)?'
+    r'((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)\s*$',
+    caseSensitive: false,
+  );
+
+  static final RegExp _totalLine = RegExp(
+    r'\b(grand\s*total|net\s*total|total|amount\s*due|balance\s*due)\b',
+    caseSensitive: false,
+  );
+
+  static final RegExp _nonItemLine = RegExp(
+    r'\b(sub\s*total|vat|tax|discount|service\s*charge|cash|change|'
+    r'card|visa|mastercard|thank\s*you|receipt|invoice|date|time|'
+    r'cashier|terminal|thank\s*you)\b',
+    caseSensitive: false,
+  );
+
+  static final RegExp _quantityLine = RegExp(
+    r'^(.*?)\s+(\d+(?:\.\d+)?)\s*[xX@]\s*'
+    r'((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)\s+'
+    r'((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)\s*$',
+    caseSensitive: false,
+  );
+
+  BillOcrDraft parse(String rawText) {
+    final items = <BillItemDraft>[];
+    final unresolved = <String>[];
+    int? total;
+
+    for (final original in rawText.split(RegExp(r'\r?\n'))) {
+      final line = original.trim().replaceAll(RegExp(r'\s+'), ' ');
+      if (line.isEmpty) continue;
+
+      if (_totalLine.hasMatch(line)) {
+        final amount = _lastAmount(line);
+        if (amount != null) total = amount;
+        continue;
+      }
+      if (_nonItemLine.hasMatch(line)) continue;
+
+      final quantityMatch = _quantityLine.firstMatch(line);
+      if (quantityMatch != null) {
+        final description = quantityMatch.group(1)!.trim();
+        final quantity = double.tryParse(quantityMatch.group(2)!);
+        final unit = parseCents(quantityMatch.group(3)!);
+        final lineTotal = parseCents(quantityMatch.group(4)!);
+        if (description.isNotEmpty &&
+            quantity != null &&
+            quantity > 0 &&
+            quantity == quantity.roundToDouble() &&
+            unit != null &&
+            lineTotal != null &&
+            lineTotal > 0 &&
+            quantity <= 999) {
+          items.add(BillItemDraft(
+            description: description,
+            quantity: quantity.toInt(),
+            unitPriceCents: unit,
+            amountCents: lineTotal,
+          ));
+          continue;
+        }
+      }
+
+      final match = _amountAtEnd.firstMatch(line);
+      if (match != null) {
+        final description = match.group(1)!.trim();
+        final amount = parseCents(match.group(2)!);
+        if (description.isNotEmpty && amount != null && amount > 0) {
+          items.add(BillItemDraft(
+            description: description,
+            amountCents: amount,
+          ));
+          continue;
+        }
+      }
+
+      unresolved.add(line);
+    }
+
+    return BillOcrDraft(
+      rawText: rawText,
+      items: List.unmodifiable(items),
+      unresolvedLines: List.unmodifiable(unresolved),
+      billTotalCents: total,
+    );
+  }
+
+  int? _lastAmount(String line) {
+    final matches = RegExp(
+      r'(?:LKR\s*|Rs\.?\s*)?'
+      r'((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)',
+      caseSensitive: false,
+    ).allMatches(line);
+    if (matches.isEmpty) return null;
+    return parseCents(matches.last.group(1)!);
+  }
+}
