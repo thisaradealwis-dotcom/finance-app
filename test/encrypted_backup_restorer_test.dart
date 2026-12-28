@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:finance_app/backup.dart';
+import 'package:finance_app/bill_attachment_cipher.dart';
 import 'package:finance_app/backup_bundle.dart';
 import 'package:finance_app/encrypted_backup_restorer.dart';
 import 'package:finance_app/entry.dart';
@@ -96,7 +97,11 @@ void main() {
         },
       ),
     );
-    store = Store.testing(database, billDirectory);
+    store = Store.testingWithEncryption(
+      database,
+      billDirectory,
+      'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=',
+    );
   });
 
   tearDown(() async {
@@ -139,7 +144,7 @@ void main() {
       () async {
     const existing = [9, 9, 9];
     const imported = [1, 2, 3, 4];
-    await File('${billDirectory.path}/receipt.jpg').writeAsBytes(existing);
+    await store.writeBillBytes('receipt.jpg', existing);
     final bundle = await createBundle(note: 'Backup record', photo: imported);
 
     final changed = await EncryptedBackupRestorer.restore(
@@ -153,22 +158,23 @@ void main() {
     final restoredName = rows.single['bill_file'] as String;
     expect(restoredName, isNot('receipt.jpg'));
     expect(restoredName, contains('restored-'));
-    expect(await File('${billDirectory.path}/receipt.jpg').readAsBytes(), existing);
-    expect(
-      await File('${billDirectory.path}/$restoredName').readAsBytes(),
-      imported,
-    );
+    expect(await store.readBillBytes('receipt.jpg'), existing);
+    final restoredOnDisk =
+        await File('${billDirectory.path}/$restoredName').readAsBytes();
+    expect(BillAttachmentCipher.isEncrypted(restoredOnDisk), isTrue);
+    expect(await store.readBillBytes(restoredName), imported);
   });
 
   test('reuses an identical existing attachment without duplicating it', () async {
     const photo = [7, 8, 9, 10];
-    await File('${billDirectory.path}/receipt.jpg').writeAsBytes(photo);
+    await store.writeBillBytes('receipt.jpg', photo);
     final bundle = await createBundle(note: 'Backup record', photo: photo);
 
     await EncryptedBackupRestorer.restore(store: store, bundle: bundle);
 
     final rows = await database.query('entries');
     expect(rows.single['bill_file'], 'receipt.jpg');
+    expect(await store.readBillBytes('receipt.jpg'), photo);
     final files = await billDirectory
         .list()
         .where((entity) => entity is File)
@@ -179,7 +185,7 @@ void main() {
   test('removes newly staged photos when the database merge conflicts', () async {
     const existing = [9, 9, 9];
     const imported = [1, 2, 3, 4];
-    await File('${billDirectory.path}/receipt.jpg').writeAsBytes(existing);
+    await store.writeBillBytes('receipt.jpg', existing);
     await database.insert('entries', Entry(
       id: 'synthetic-restore-entry',
       isIncome: false,
@@ -200,7 +206,7 @@ void main() {
 
     final rows = await database.query('entries');
     expect(rows.single['note'], 'Local record wins only when newer');
-    expect(await File('${billDirectory.path}/receipt.jpg').readAsBytes(), existing);
+    expect(await store.readBillBytes('receipt.jpg'), existing);
     final files = await billDirectory
         .list()
         .where((entity) => entity is File)
