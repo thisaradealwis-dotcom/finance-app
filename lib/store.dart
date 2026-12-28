@@ -108,7 +108,8 @@ class Store {
         amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
         updated_at INTEGER NOT NULL,
         verified INTEGER NOT NULL CHECK (verified = 1),
-        is_adjustment INTEGER NOT NULL CHECK (is_adjustment IN (0, 1))
+        is_adjustment INTEGER NOT NULL CHECK (is_adjustment IN (0, 1)),
+        CHECK (is_adjustment = 1 OR amount_cents > 0)
       )
     ''');
     await db.execute(
