@@ -1,0 +1,229 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:cryptography/cryptography.dart';
+
+/// Immutable, client-encrypted change record for append-only Drive transport.
+class WorkspaceDeltaEnvelope {
+  WorkspaceDeltaEnvelope._({
+    required this.workspaceId,
+    required this.deviceId,
+    required this.changeId,
+    required this.recordId,
+    required this.lamportClock,
+    required this.keyVersion,
+    required this.createdAtEpochMs,
+    required this.nonce,
+    required this.cipherText,
+    required this.mac,
+  });
+
+  static const int version = 1;
+  static const int maxPayloadBytes = 1024 * 1024;
+  static final AesGcm _aead = AesGcm.with256bits();
+
+  final String workspaceId;
+  final String deviceId;
+  final String changeId;
+  final String recordId;
+  final int lamportClock;
+  final int keyVersion;
+  final int createdAtEpochMs;
+  final List<int> nonce;
+  final List<int> cipherText;
+  final List<int> mac;
+
+  static Future<WorkspaceDeltaEnvelope> encrypt({
+    required String workspaceId,
+    required String deviceId,
+    required String changeId,
+    required String recordId,
+    required int lamportClock,
+    required int keyVersion,
+    required int createdAtEpochMs,
+    required List<int> workspaceKey,
+    required List<int> payload,
+  }) async {
+    _validateMetadata(workspaceId, deviceId, changeId, recordId,
+        lamportClock, keyVersion, createdAtEpochMs);
+    _validateKey(workspaceKey);
+    if (payload.isEmpty || payload.length > maxPayloadBytes ||
+        payload.any((v) => v < 0 || v > 255)) {
+      throw ArgumentError('Delta payload must contain 1 byte to 1 MiB.');
+    }
+    final nonce = List<int>.generate(12, (_) => Random.secure().nextInt(256));
+    final aad = _aad(workspaceId, deviceId, changeId, recordId,
+        lamportClock, keyVersion, createdAtEpochMs);
+    final box = await _aead.encrypt(
+      payload, secretKey: SecretKey(workspaceKey), nonce: nonce, aad: aad,
+    );
+    return WorkspaceDeltaEnvelope._(
+      workspaceId: workspaceId, deviceId: deviceId, changeId: changeId,
+      recordId: recordId, lamportClock: lamportClock, keyVersion: keyVersion,
+      createdAtEpochMs: createdAtEpochMs, nonce: List.unmodifiable(nonce),
+      cipherText: List.unmodifiable(box.cipherText),
+      mac: List.unmodifiable(box.mac.bytes),
+    );
+  }
+
+  Future<List<int>> decrypt({
+    required List<int> workspaceKey,
+    required String expectedWorkspaceId,
+    required int expectedKeyVersion,
+  }) async {
+    _validateKey(workspaceKey);
+    _validateMetadata(workspaceId, deviceId, changeId, recordId,
+        lamportClock, keyVersion, createdAtEpochMs);
+    if (workspaceId != expectedWorkspaceId || keyVersion != expectedKeyVersion) {
+      throw const FormatException('Delta workspace or key version does not match.');
+    }
+    if (nonce.length != 12 || mac.length != 16 || cipherText.isEmpty ||
+        cipherText.length > maxPayloadBytes) {
+      throw const FormatException('Delta cryptographic fields are invalid.');
+    }
+    return _aead.decrypt(
+      SecretBox(cipherText, nonce: nonce, mac: Mac(mac)),
+      secretKey: SecretKey(workspaceKey),
+      aad: _aad(workspaceId, deviceId, changeId, recordId,
+          lamportClock, keyVersion, createdAtEpochMs),
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'version': version, 'workspace_id': workspaceId, 'device_id': deviceId,
+    'change_id': changeId, 'record_id': recordId, 'lamport_clock': lamportClock,
+    'key_version': keyVersion, 'created_at_epoch_ms': createdAtEpochMs,
+    'nonce': base64Encode(nonce), 'cipher_text': base64Encode(cipherText),
+    'mac': base64Encode(mac),
+  };
+
+  String encode() => jsonEncode(toJson());
+
+  factory WorkspaceDeltaEnvelope.decode(String encoded) {
+    try {
+      final decoded = jsonDecode(encoded);
+      if (decoded is! Map) throw const FormatException();
+      final map = Map<String, Object?>.from(decoded);
+      if (map['version'] != version ||
+          map['workspace_id'] is! String || map['device_id'] is! String ||
+          map['change_id'] is! String || map['record_id'] is! String ||
+          map['lamport_clock'] is! int || map['key_version'] is! int ||
+          map['created_at_epoch_ms'] is! int) {
+        throw const FormatException('Delta metadata is malformed.');
+      }
+      final workspaceId = map['workspace_id'] as String;
+      final deviceId = map['device_id'] as String;
+      final changeId = map['change_id'] as String;
+      final recordId = map['record_id'] as String;
+      final clock = map['lamport_clock'] as int;
+      final keyVersion = map['key_version'] as int;
+      final created = map['created_at_epoch_ms'] as int;
+      _validateMetadata(workspaceId, deviceId, changeId, recordId,
+          clock, keyVersion, created);
+      final nonce = _decode(map['nonce'], 12, 'nonce');
+      final cipher = _decode(map['cipher_text'], maxPayloadBytes, 'ciphertext');
+      final mac = _decode(map['mac'], 16, 'authentication tag');
+      if (nonce.length != 12 || cipher.isEmpty || mac.length != 16) {
+        throw const FormatException('Delta cryptographic fields are malformed.');
+      }
+      return WorkspaceDeltaEnvelope._(
+        workspaceId: workspaceId, deviceId: deviceId, changeId: changeId,
+        recordId: recordId, lamportClock: clock, keyVersion: keyVersion,
+        createdAtEpochMs: created, nonce: List.unmodifiable(nonce),
+        cipherText: List.unmodifiable(cipher), mac: List.unmodifiable(mac),
+      );
+    } on FormatException {
+      rethrow;
+    } catch (_) {
+      throw const FormatException('Malformed workspace delta envelope.');
+    }
+  }
+
+  String objectName() =>
+      '$workspaceId/$deviceId_$lamportClock_$changeId.enc';
+
+  static List<int> _aad(String workspaceId, String deviceId, String changeId,
+      String recordId, int clock, int keyVersion, int created) =>
+      utf8.encode(jsonEncode({
+        'version': version, 'workspace_id': workspaceId, 'device_id': deviceId,
+        'change_id': changeId, 'record_id': recordId, 'lamport_clock': clock,
+        'key_version': keyVersion, 'created_at_epoch_ms': created,
+      }));
+
+  static List<int> _decode(Object? value, int max, String label) {
+    if (value is! String || value.length > ((max + 2) ~/ 3) * 4 + 4) {
+      throw FormatException('Delta $label is invalid or oversized.');
+    }
+    try {
+      return base64Decode(value);
+    } on FormatException {
+      throw FormatException('Delta $label is not valid base64.');
+    }
+  }
+
+  static void _validateMetadata(String workspaceId, String deviceId,
+      String changeId, String recordId, int clock, int keyVersion, int created) {
+    final safeId = RegExp(r'^[A-Za-z0-9._:-]{1,128}$');
+    if (!safeId.hasMatch(workspaceId) || !safeId.hasMatch(deviceId) ||
+        !safeId.hasMatch(changeId) || !safeId.hasMatch(recordId) ||
+        clock < 1 || keyVersion < 1 || created < 1) {
+      throw ArgumentError('Workspace delta metadata is invalid.');
+    }
+  }
+
+  static void _validateKey(List<int> key) {
+    if (key.length != 32 || key.any((v) => v < 0 || v > 255)) {
+      throw ArgumentError('Workspace delta key must be 256 bits.');
+    }
+  }
+}
+
+/// Deterministic conflict order. The losing version is retained as an audit
+/// record; callers must persist it rather than discard it.
+class WorkspaceDeltaVersion {
+  const WorkspaceDeltaVersion({
+    required this.recordId,
+    required this.deviceId,
+    required this.lamportClock,
+    required this.changeId,
+    required this.payload,
+  });
+
+  final String recordId;
+  final String deviceId;
+  final int lamportClock;
+  final String changeId;
+  final List<int> payload;
+}
+
+class WorkspaceConflictResolution {
+  const WorkspaceConflictResolution({
+    required this.winner,
+    required this.losingVersion,
+  });
+
+  final WorkspaceDeltaVersion winner;
+  final WorkspaceDeltaVersion losingVersion;
+}
+
+class WorkspaceConflictResolver {
+  WorkspaceConflictResolver._();
+
+  static WorkspaceConflictResolution resolve(
+    WorkspaceDeltaVersion local,
+    WorkspaceDeltaVersion incoming,
+  ) {
+    if (local.recordId != incoming.recordId) {
+      throw ArgumentError('Only versions of the same record can be compared.');
+    }
+    final clockOrder = local.lamportClock.compareTo(incoming.lamportClock);
+    final deviceOrder = local.deviceId.compareTo(incoming.deviceId);
+    final changeOrder = local.changeId.compareTo(incoming.changeId);
+    final incomingWins = clockOrder < 0 ||
+        (clockOrder == 0 && deviceOrder < 0) ||
+        (clockOrder == 0 && deviceOrder == 0 && changeOrder < 0);
+    return incomingWins
+        ? WorkspaceConflictResolution(winner: incoming, losingVersion: local)
+        : WorkspaceConflictResolution(winner: local, losingVersion: incoming);
+  }
+}
