@@ -464,10 +464,16 @@ void main() {
     );
     await store.saveBillExpense(parent, [item]);
 
-    await expectLater(
-      store.save(parent.copyWithUnavailable),
-      throwsA(isA<ArgumentError>()),
+    final changed = Entry(
+      id: parent.id,
+      isIncome: false,
+      amountCents: 14000,
+      category: parent.category,
+      date: parent.date,
+      billFile: parent.billFile,
+      updatedAt: 101,
     );
+    await expectLater(store.save(changed), throwsA(isA<ArgumentError>()));
   });
 
   test('bill items are included in backup and validated against parent totals', () {
