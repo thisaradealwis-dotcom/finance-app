@@ -16,7 +16,8 @@ class DebtPaymentLine {
   final String debtId,debtName;
   final int dueDay;
   final int openingBalanceCents,interestCents,requiredPaymentCents,extraPaymentCents,closingBalanceCents,unpaidRequiredCents;
-  int get totalPaymentCents=>requiredPaymentCents+extraPaymentCents;
+  /// Amount actually allocated, excluding any unpaid required amount.
+  int get totalPaymentCents=>requiredPaymentCents-unpaidRequiredCents+extraPaymentCents;
 }
 class DebtPayoffMonth {
   const DebtPayoffMonth({required this.month,required this.lines,required this.totalInterestCents,required this.totalPaymentCents});
