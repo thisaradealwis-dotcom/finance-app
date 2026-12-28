@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../features/bill_intelligence/bill_capture_screen.dart';
+import '../features/bill_intelligence/bill_expense_details_screen.dart';
+import '../features/bill_intelligence/bill_expense_save_screen.dart';
+import '../features/bill_intelligence/tesseract_bill_ocr_engine.dart';
+
 import '../entry.dart';
 import '../store.dart';
 import 'dues_screen.dart';
@@ -59,6 +64,16 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   Future<void> _edit(Entry entry) async {
     await Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => EntryForm(store: widget.store, entry: entry),
+    ));
+    if (mounted) _load();
+  }
+
+  Future<void> _viewBill(Entry entry) async {
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => BillExpenseDetailsScreen(
+        store: widget.store,
+        entry: entry,
+      ),
     ));
     if (mounted) _load();
   }
@@ -162,7 +177,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                               isThreeLine: e.note.isNotEmpty,
                               titleAlignment: ListTileTitleAlignment.center,
                               dense: false,
-                              onTap: () => _edit(e),
+                              onTap: () => e.billFile.isNotEmpty ? _viewBill(e) : _edit(e),
                             ));
                           },
                         ),
@@ -332,6 +347,37 @@ class MoreScreen extends StatelessWidget {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
   }
 
+  void _scanBill(BuildContext context) {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => BillCaptureScreen(
+        keepPhoto: store.keepBill,
+        billPathForName: (name) => store.billFile(name).path,
+        ocrEngine: TesseractBillOcrEngine(),
+        onConfirm: (result) => _saveBill(context, result),
+      ),
+    ));
+  }
+
+  Future<void> _saveBill(
+    BuildContext context,
+    BillIntelligenceResult result,
+  ) async {
+    final saved = await Navigator.of(context).push<Entry>(
+      MaterialPageRoute(
+        builder: (_) => BillExpenseSaveScreen(
+          result: result,
+          saveBillExpense: store.saveBillExpense,
+        ),
+      ),
+    );
+    if (saved != null && context.mounted) {
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Verified bill expense saved.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('More')),
@@ -342,6 +388,8 @@ class MoreScreen extends StatelessWidget {
         const SizedBox(height: 6),
         const Text('Bills, long-term planning, statement matching and app controls.', style: TextStyle(color: _muted)),
         const SizedBox(height: 16),
+        _MoreTile(icon: Icons.document_scanner_outlined, title: 'Scan a bill', detail: 'Capture a photo, extract item lines and verify the total',
+          onTap: () => _scanBill(context)),
         _MoreTile(icon: Icons.credit_card_rounded, title: 'Credit cards, loans & leases', detail: 'Outstanding balances and monthly commitments',
           onTap: () => _open(context, FinancialAccountsScreen(store: store))),
         _MoreTile(icon: Icons.event_note_rounded, title: 'Bills & due dates', detail: 'Upcoming bills, card payments and reminders',
@@ -398,7 +446,7 @@ class SettingsScreen extends StatelessWidget {
           _SettingsItem(icon: Icons.lock_outline_rounded, title: 'Encryption status',
             detail: 'Records and bill photos are not encrypted by the app. Use a screen lock on your phone and turn on App lock above. Android cloud backup of this app is off.'),
           _SettingsItem(icon: Icons.backup_outlined, title: 'Backup and restore',
-            detail: 'On Home, open the menu and save a backup file, for example to Google Drive. It is plain text. It leaves out bill photos, SMS senders and offers.'),
+            detail: 'On Home, open the menu and save a backup file, for example to Google Drive. It is plain text. It includes verified bill item details but leaves out bill photos, SMS senders and offers.'),
         ]),
         SizedBox(height: 18),
         _SettingsSection(title: 'Automation & integrations', items: [
