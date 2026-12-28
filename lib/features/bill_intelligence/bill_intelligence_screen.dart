@@ -183,14 +183,67 @@ class _BillIntelligenceScreenState extends State<BillIntelligenceScreen> {
               ),
             ),
             const SizedBox(height: 8),
-            if (item.quantity > 1)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'Quantity: ${item.quantity}'
-                  '${item.unitPriceCents == null ? '' : ' × LKR ${formatCents(item.unitPriceCents!)}'}',
+            DropdownButtonFormField<String>(
+              value: item.category,
+              decoration: const InputDecoration(labelText: 'Item category'),
+              items: [
+                for (final category in expenseCategories)
+                  DropdownMenuItem(value: category, child: Text(category)),
+              ],
+              onChanged: (value) {
+                if (value != null) {
+                  _replaceItem(
+                    index,
+                    item.copyWith(category: value, verified: false),
+                  );
+                }
+              },
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    initialValue: item.quantity.toString(),
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Quantity'),
+                    onChanged: (value) {
+                      final quantity = int.tryParse(value);
+                      if (quantity != null && quantity > 0 && quantity <= 999) {
+                        _replaceItem(
+                          index,
+                          item.copyWith(quantity: quantity, verified: false),
+                        );
+                      } else {
+                        _replaceItem(index, item.copyWith(verified: false));
+                      }
+                    },
+                  ),
                 ),
-              ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TextFormField(
+                    initialValue: item.unitPriceCents == null
+                        ? ''
+                        : formatCents(item.unitPriceCents!),
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'Unit price (LKR)'),
+                    onChanged: (value) {
+                      final cents = parseCents(value);
+                      _replaceItem(
+                        index,
+                        item.copyWith(
+                          unitPriceCents: cents,
+                          clearUnitPrice: value.trim().isEmpty,
+                          verified: false,
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
             TextFormField(
               initialValue: item.amountCents > 0
                   ? formatCents(item.amountCents)
