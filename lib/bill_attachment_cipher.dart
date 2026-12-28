@@ -180,7 +180,7 @@ class BillAttachmentCipher {
         // Do not discard or overwrite either copy when contents differ.
         return false;
       }
-      if (await failed.exists()) await failed.delete(recursive: true);
+      if (await failed.exists()) return false;
       await directory.rename(failed.path);
     }
     await legacy.rename(directory.path);
