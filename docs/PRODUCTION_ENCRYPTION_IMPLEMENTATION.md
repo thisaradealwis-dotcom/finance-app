@@ -21,6 +21,7 @@ This branch is preparation only. It does not alter the live database, invoke a m
 - Adds a versioned backup bundle that includes all referenced bill photos, with SHA-256 checksums, safe filename validation, missing-file rejection, and bounded size limits.
 - Adds UI to create an encrypted backup in the user's chosen document location and verify an encrypted backup without changing local records.
 - Replaces the production `sqflite` import with `sqflite_sqlcipher` and opens `finance.db` with a random 256-bit key.
+- Verifies `PRAGMA cipher_version` returns a SQLCipher version before the store is exposed; an empty/unsupported result fails closed.
 - Adds an Android Keystore AES-GCM key envelope stored under `noBackupFilesDir`; key release requires successful device-credential authentication.
 - Adds a fail-closed legacy-database check: an existing `finance.db` without the matching wrapped key is not opened or overwritten. A missing database after initialization is also rejected.
 - Persists the database-initialized marker only after SQLCipher successfully opens the database; this handles a first-launch interruption without silently replacing an established key.
