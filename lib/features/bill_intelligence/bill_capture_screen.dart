@@ -45,6 +45,7 @@ class BillCaptureScreen extends StatefulWidget {
     required this.ocrEngine,
     required this.onConfirm,
     this.pickImage,
+    this.photoPreviewBuilder,
   });
 
   final Future<String> Function(String sourcePath) keepPhoto;
@@ -52,6 +53,7 @@ class BillCaptureScreen extends StatefulWidget {
   final BillOcrEngine ocrEngine;
   final ValueChanged<BillIntelligenceResult> onConfirm;
   final BillImagePicker? pickImage;
+  final Widget Function(String path)? photoPreviewBuilder;
 
   @override
   State<BillCaptureScreen> createState() => _BillCaptureScreenState();
@@ -191,6 +193,7 @@ class _BillCaptureScreenState extends State<BillCaptureScreen> {
         builder: (reviewContext) => BillIntelligenceScreen(
           ocrText: text,
           photoPath: widget.billPathForName(fileName),
+          photoPreviewBuilder: widget.photoPreviewBuilder,
           onConfirm: (draft) {
             Navigator.of(reviewContext).pop();
             widget.onConfirm(BillIntelligenceResult(
