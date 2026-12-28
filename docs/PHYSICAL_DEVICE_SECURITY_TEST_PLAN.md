@@ -5,7 +5,7 @@ Status: prepared for a separate, side-by-side synthetic-data test build. Do not 
 ## Safety rules
 
 - Keep the normal Finance App installation and its data untouched.
-- Install only a dedicated test build with a separate Android application ID.
+- Install only the CI artifact named `finance-app-qa-<run number>`; its package ID is `com.thisara.finance_app.qa`, separate from the production app.
 - Use synthetic names, amounts, bills, and photos only.
 - Do not uninstall the normal app, clear its storage, or import its backup.
 - Do not remove/change the phone's primary screen lock on the user's everyday device. Credential-removal and biometric-invalidation tests belong on a spare test device.
