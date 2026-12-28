@@ -160,7 +160,11 @@ void main() {
     final encryptedPhoto = await photo.readAsBytes();
     expect(BillAttachmentCipher.isEncrypted(encryptedPhoto), isTrue);
     expect(
-      await BillAttachmentCipher.decryptBytes(encryptedPhoto, databaseKey),
+      await BillAttachmentCipher.decryptBytes(
+        encryptedPhoto,
+        databaseKey,
+        fileName: 'receipt-001.jpg',
+      ),
       [0xFF, 0xD8, 0xFF, 0xD9],
     );
 
