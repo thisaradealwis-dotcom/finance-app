@@ -162,4 +162,64 @@ void main() {
       );
     });
   });
+  group('Qualifying foreign income special rates', () {
+    test('applies 6% to first LKR 1m and 15% to the balance', () {
+      expect(
+        SriLankanTaxCalculator.calculateForeignIncomeTaxCents(200000000),
+        21000000,
+      );
+    });
+
+    test('applies foreign special rate to combined service and foreign-source taxable income', () {
+      final result = SriLankanTaxCalculator.calculate(
+        const SriLankanTaxReportInput(
+          yearOfAssessmentStart: 2026,
+          income: TaxIncomeAmounts(
+            employmentCents: 200000000,
+            foreignServiceIncomeCents: 100000000,
+            foreignSourceIncomeCents: 100000000,
+          ),
+          eligibleForPersonalRelief: false,
+          taxableForeignServiceIncomeCents: 100000000,
+          taxableForeignSourceIncomeCents: 100000000,
+        ),
+      );
+
+      expect(result.assessableIncomeCents, 400000000);
+      expect(result.taxableIncomeCents, 400000000);
+      expect(result.normalRateTaxableIncomeCents, 200000000);
+      expect(result.specialRateTaxableIncomeCents, 200000000);
+      expect(result.normalRateIncomeTaxCents, 15000000);
+      expect(result.specialRateIncomeTaxCents, 21000000);
+      expect(result.incomeTaxCents, 36000000);
+    });
+
+    test('requires explicit post-relief classification for qualifying foreign income', () {
+      expect(
+        () => SriLankanTaxCalculator.calculate(
+          const SriLankanTaxReportInput(
+            yearOfAssessmentStart: 2026,
+            income: TaxIncomeAmounts(foreignServiceIncomeCents: 200000000),
+            eligibleForPersonalRelief: false,
+          ),
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('rejects special-rate allocation above the qualifying gross amount', () {
+      expect(
+        () => SriLankanTaxCalculator.calculate(
+          const SriLankanTaxReportInput(
+            yearOfAssessmentStart: 2026,
+            income: TaxIncomeAmounts(foreignSourceIncomeCents: 100000000),
+            eligibleForPersonalRelief: false,
+            taxableForeignSourceIncomeCents: 100000001,
+          ),
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
 }
