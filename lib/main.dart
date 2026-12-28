@@ -21,6 +21,7 @@ class FinanceBootstrap extends StatefulWidget {
 class _FinanceBootstrapState extends State<FinanceBootstrap> {
   Store? _store;
   bool _opening = true;
+  int _storeGeneration = 0;
 
   @override
   void initState() {
@@ -52,13 +53,14 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
   }
 
   Future<void> _closeStore() async {
+    ++_storeGeneration;
     final store = _store;
-    if (!mounted || store == null) return;
+    if (!mounted) return;
     setState(() {
       _store = null;
       _opening = true;
     });
-    await store.close();
+    if (store != null) await store.close();
   }
 
   @override
