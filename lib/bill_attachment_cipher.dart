@@ -1,0 +1,241 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:cryptography/cryptography.dart';
+import 'package:path/path.dart' as p;
+
+/// Authenticated encryption for locally stored bill photographs.
+///
+/// The attachment key is derived from the random database DEK using HKDF so
+/// the SQLCipher key is not reused directly as an AES-GCM key.
+class BillAttachmentCipher {
+  BillAttachmentCipher._();
+
+  static const _magic = <int>[0x46, 0x49, 0x4E, 0x42, 0x49, 0x4C, 0x4C, 0x31]; // FINBILL1
+  static final _algorithm = AesGcm.with256bits();
+  static const _aad = <int>[
+    0x66, 0x69, 0x6E, 0x61, 0x6E, 0x63, 0x65, 0x2D,
+    0x62, 0x69, 0x6C, 0x6C, 0x2D, 0x70, 0x68, 0x6F,
+    0x74, 0x6F, 0x2D, 0x76, 0x31,
+  ];
+
+  static bool isEncrypted(List<int> bytes) {
+    if (bytes.length < _magic.length) return false;
+    for (var i = 0; i < _magic.length; i++) {
+      if (bytes[i] != _magic[i]) return false;
+    }
+    return true;
+  }
+
+  static Future<SecretKey> _deriveKey(String databaseKey) async {
+    final rawKey = base64Decode(databaseKey);
+    if (rawKey.length != 32) {
+      throw const FormatException('The database key has an invalid length.');
+    }
+    return Hkdf(
+      hmac: Hmac.sha256(),
+      outputLength: 32,
+    ).deriveKey(
+      secretKey: SecretKey(rawKey),
+      nonce: const [],
+      info: utf8.encode('finance-bill-attachments-v1'),
+    );
+  }
+
+  static Future<Uint8List> encryptBytes(
+    List<int> plaintext,
+    String databaseKey,
+  ) async {
+    if (isEncrypted(plaintext)) {
+      throw const FormatException('The attachment is already encrypted.');
+    }
+    final key = await _deriveKey(databaseKey);
+    final box = await _algorithm.encrypt(
+      plaintext,
+      secretKey: key,
+      aad: _aad,
+    );
+    return Uint8List.fromList([
+      ..._magic,
+      ...box.nonce,
+      ...box.mac.bytes,
+      ...box.cipherText,
+    ]);
+  }
+
+  static Future<Uint8List> decryptBytes(
+    List<int> encrypted,
+    String databaseKey,
+  ) async {
+    const nonceLength = 12;
+    const macLength = 16;
+    final headerLength = _magic.length + nonceLength + macLength;
+    if (!isEncrypted(encrypted) || encrypted.length < headerLength) {
+      throw const FormatException('The bill attachment is not in the encrypted format.');
+    }
+    final nonceStart = _magic.length;
+    final macStart = nonceStart + nonceLength;
+    final cipherStart = macStart + macLength;
+    final box = SecretBox(
+      encrypted.sublist(cipherStart),
+      nonce: encrypted.sublist(nonceStart, macStart),
+      mac: Mac(encrypted.sublist(macStart, cipherStart)),
+    );
+    final key = await _deriveKey(databaseKey);
+    final plaintext = await _algorithm.decrypt(
+      box,
+      secretKey: key,
+      aad: _aad,
+    );
+    return Uint8List.fromList(plaintext);
+  }
+
+  /// Converts the entire legacy bill directory into an encrypted candidate.
+  ///
+  /// The original directory remains untouched until every file in the
+  /// candidate has been authenticated and verified. Directory renames make
+  /// activation restartable after process death.
+  static Future<void> migrateDirectory({
+    required Directory directory,
+    required String databaseKey,
+  }) async {
+    final legacy = Directory('${directory.path}.legacy-plaintext');
+    final candidate = Directory('${directory.path}.encrypted-candidate');
+
+    if (await directory.exists()) {
+      final encrypted = await _directoryIsEncrypted(directory, databaseKey);
+      if (encrypted) return;
+      if (await legacy.exists()) {
+        throw StateError('Conflicting bill-photo migration directories need recovery.');
+      }
+      await _buildCandidate(directory, candidate, databaseKey);
+      await _validateEncryptedDirectory(candidate, databaseKey);
+      await directory.rename(legacy.path);
+      try {
+        await candidate.rename(directory.path);
+      } catch (_) {
+        if (!await directory.exists() && await legacy.exists()) {
+          await legacy.rename(directory.path);
+        }
+        rethrow;
+      }
+      return;
+    }
+
+    if (await legacy.exists()) {
+      if (await candidate.exists()) {
+        try {
+          await _validateEncryptedDirectory(candidate, databaseKey);
+        } catch (_) {
+          await candidate.delete(recursive: true);
+          await _buildCandidate(legacy, candidate, databaseKey);
+          await _validateEncryptedDirectory(candidate, databaseKey);
+        }
+      } else {
+        await _buildCandidate(legacy, candidate, databaseKey);
+        await _validateEncryptedDirectory(candidate, databaseKey);
+      }
+      await candidate.rename(directory.path);
+      return;
+    }
+
+    // A first install has no legacy attachments.
+    await directory.create(recursive: true);
+  }
+
+  static Future<void> cleanupLegacyDirectory(Directory directory) async {
+    final legacy = Directory('${directory.path}.legacy-plaintext');
+    final candidate = Directory('${directory.path}.encrypted-candidate');
+    if (await legacy.exists()) await legacy.delete(recursive: true);
+    if (await candidate.exists()) await candidate.delete(recursive: true);
+  }
+
+  static Future<void> _buildCandidate(
+    Directory source,
+    Directory candidate,
+    String databaseKey,
+  ) async {
+    if (await candidate.exists()) await candidate.delete(recursive: true);
+    await candidate.create(recursive: true);
+
+    await for (final entity in source.list(recursive: true, followLinks: false)) {
+      if (entity is Link) {
+        throw StateError('Bill-photo storage contains an unsupported link.');
+      }
+      if (entity is Directory) {
+        final relative = p.relative(entity.path, from: source.path);
+        await Directory(p.join(candidate.path, relative)).create(recursive: true);
+        continue;
+      }
+      if (entity is! File) continue;
+
+      final relative = p.relative(entity.path, from: source.path);
+      if (p.isAbsolute(relative) ||
+          relative.split(p.separator).any((part) => part == '..')) {
+        throw StateError('Bill-photo storage contains an unsafe path.');
+      }
+      final original = await entity.readAsBytes();
+      final encrypted = isEncrypted(original)
+          ? Uint8List.fromList(original)
+          : await encryptBytes(original, databaseKey);
+      final target = File(p.join(candidate.path, relative));
+      await target.parent.create(recursive: true);
+      await target.writeAsBytes(encrypted, flush: true);
+
+      final verified = await decryptBytes(
+        await target.readAsBytes(),
+        databaseKey,
+      );
+      if (!_sameBytes(original, verified)) {
+        throw StateError('Bill-photo encryption verification failed.');
+      }
+    }
+  }
+
+  static Future<bool> _directoryIsEncrypted(
+    Directory directory,
+    String databaseKey,
+  ) async {
+    var allEncrypted = true;
+    await for (final entity in directory.list(recursive: true, followLinks: false)) {
+      if (entity is Link) {
+        throw StateError('Bill-photo storage contains an unsupported link.');
+      }
+      if (entity is! File) continue;
+      final bytes = await entity.readAsBytes();
+      if (!isEncrypted(bytes)) {
+        allEncrypted = false;
+        continue;
+      }
+      // Authentication is required; a matching magic header alone is not enough.
+      await decryptBytes(bytes, databaseKey);
+    }
+    return allEncrypted;
+  }
+
+  static Future<void> _validateEncryptedDirectory(
+    Directory directory,
+    String databaseKey,
+  ) async {
+    await for (final entity in directory.list(recursive: true, followLinks: false)) {
+      if (entity is Link) {
+        throw StateError('Bill-photo storage contains an unsupported link.');
+      }
+      if (entity is! File) continue;
+      final bytes = await entity.readAsBytes();
+      if (!isEncrypted(bytes)) {
+        throw StateError('A bill photo is still stored without encryption.');
+      }
+      await decryptBytes(bytes, databaseKey);
+    }
+  }
+
+  static bool _sameBytes(List<int> left, List<int> right) {
+    if (left.length != right.length) return false;
+    for (var i = 0; i < left.length; i++) {
+      if (left[i] != right[i]) return false;
+    }
+    return true;
+  }
+}
