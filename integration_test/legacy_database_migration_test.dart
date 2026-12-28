@@ -1,0 +1,210 @@
+import 'dart:io';
+
+import 'package:finance_app/legacy_database_migration.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:sqflite_sqlcipher/sqflite.dart';
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  const databaseKey = 'synthetic-migration-key-not-production';
+  late Directory temporaryDirectory;
+
+  setUp(() async {
+    temporaryDirectory =
+        await Directory.systemTemp.createTemp('finance-sqlcipher-migration-');
+  });
+
+  tearDown(() async {
+    if (await temporaryDirectory.exists()) {
+      await temporaryDirectory.delete(recursive: true);
+    }
+  });
+
+  test('copies a legacy database into SQLCipher and preserves all schema/data', () async {
+    final databasePath = '${temporaryDirectory.path}/finance.db';
+    final billDirectory = Directory('${temporaryDirectory.path}/bills');
+    await billDirectory.create(recursive: true);
+    final photo = File('${billDirectory.path}/receipt-001.jpg');
+    await photo.writeAsBytes([0xFF, 0xD8, 0xFF, 0xD9]);
+
+    final legacy = await openDatabase(
+      databasePath,
+      version: 11,
+      onCreate: (db, _) async {
+        await db.execute('''
+          CREATE TABLE entries (
+            id TEXT PRIMARY KEY,
+            amount_cents INTEGER NOT NULL,
+            date TEXT NOT NULL,
+            note TEXT NOT NULL,
+            bill_file TEXT NOT NULL DEFAULT '',
+            updated_at INTEGER NOT NULL,
+            deleted INTEGER NOT NULL DEFAULT 0
+          )
+        ''');
+        await db.execute('''
+          CREATE TABLE dues (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            amount_cents INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+          )
+        ''');
+        await db.execute('''
+          CREATE TABLE bill_items (
+            id TEXT PRIMARY KEY,
+            entry_id TEXT NOT NULL,
+            amount_cents INTEGER NOT NULL
+          )
+        ''');
+        await db.execute(
+          'CREATE INDEX idx_entries_date ON entries(date, updated_at)',
+        );
+        await db.execute('''
+          CREATE VIEW active_entries AS
+          SELECT id, amount_cents FROM entries WHERE deleted = 0
+        ''');
+        await db.execute('''
+          CREATE TRIGGER entries_updated
+          AFTER UPDATE ON entries
+          BEGIN
+            UPDATE entries SET updated_at = NEW.updated_at
+            WHERE id = NEW.id;
+          END
+        ''');
+        await db.insert('entries', {
+          'id': 'synthetic-entry-001',
+          'amount_cents': 125000,
+          'date': '2026-12-28',
+          'note': 'Synthetic migration record',
+          'bill_file': 'receipt-001.jpg',
+          'updated_at': 1766880000000,
+          'deleted': 0,
+        });
+        await db.insert('dues', {
+          'id': 'synthetic-due-001',
+          'title': 'Synthetic monthly bill',
+          'amount_cents': 45000,
+          'updated_at': 1766880000000,
+        });
+        await db.insert('bill_items', {
+          'id': 'synthetic-item-001',
+          'entry_id': 'synthetic-entry-001',
+          'amount_cents': 125000,
+        });
+        await db.execute('PRAGMA user_version = 11');
+      },
+    );
+    await legacy.execute('PRAGMA journal_mode=WAL');
+    await legacy.insert('entries', {
+      'id': 'synthetic-entry-002',
+      'amount_cents': 25000,
+      'date': '2026-12-27',
+      'note': 'Committed WAL record',
+      'bill_file': '',
+      'updated_at': 1766793600000,
+      'deleted': 1,
+    });
+    await legacy.close();
+
+    final header = await File(databasePath).open();
+    try {
+      expect(
+        String.fromCharCodes(await header.read(16)),
+        'SQLite format 3\u0000',
+      );
+    } finally {
+      await header.close();
+    }
+
+    await LegacyDatabaseMigration.migrate(
+      databasePath: databasePath,
+      databaseKey: databaseKey,
+      billDirectory: billDirectory,
+    );
+
+    final encrypted = await openDatabase(
+      databasePath,
+      password: databaseKey,
+      version: 11,
+    );
+    try {
+      final cipher = await encrypted.rawQuery('PRAGMA cipher_version');
+      expect(cipher, isNotEmpty);
+      expect(cipher.first.values.first, isA<String>());
+      expect((await encrypted.rawQuery('PRAGMA integrity_check')).single.values.first,
+          'ok');
+      expect((await encrypted.rawQuery('PRAGMA user_version')).single.values.first,
+          11);
+      expect(await encrypted.rawQuery('SELECT * FROM entries ORDER BY id'),
+          hasLength(2));
+      expect(await encrypted.rawQuery('SELECT * FROM dues'),
+          hasLength(1));
+      expect(await encrypted.rawQuery('SELECT * FROM bill_items'),
+          hasLength(1));
+      expect(await encrypted.rawQuery('SELECT * FROM active_entries'),
+          hasLength(1));
+      expect(await encrypted.rawQuery('SELECT * FROM sqlite_master WHERE type = ? AND name = ?',
+          ['trigger', 'entries_updated']), hasLength(1));
+    } finally {
+      await encrypted.close();
+    }
+
+    final retainedLegacy =
+        File(LegacyDatabaseMigration.legacyPath(databasePath));
+    expect(await retainedLegacy.exists(), isTrue);
+    expect(await photo.exists(), isTrue);
+
+    await LegacyDatabaseMigration.cleanupAfterVerifiedOpen(databasePath);
+    expect(await retainedLegacy.exists(), isFalse);
+    expect(await photo.exists(), isTrue);
+  });
+
+  test('does not alter the source when a referenced receipt is missing', () async {
+    final databasePath = '${temporaryDirectory.path}/finance.db';
+    final billDirectory = Directory('${temporaryDirectory.path}/bills');
+    await billDirectory.create(recursive: true);
+
+    final legacy = await openDatabase(
+      databasePath,
+      onCreate: (db, _) async {
+        await db.execute('''
+          CREATE TABLE entries (
+            id TEXT PRIMARY KEY,
+            bill_file TEXT NOT NULL DEFAULT ''
+          )
+        ''');
+        await db.insert('entries', {
+          'id': 'synthetic-entry-missing-photo',
+          'bill_file': 'missing-receipt.jpg',
+        });
+      },
+    );
+    await legacy.close();
+
+    await expectLater(
+      LegacyDatabaseMigration.migrate(
+        databasePath: databasePath,
+        databaseKey: databaseKey,
+        billDirectory: billDirectory,
+      ),
+      throwsStateError,
+    );
+
+    final original = File(databasePath);
+    expect(await original.exists(), isTrue);
+    expect(await File(LegacyDatabaseMigration.legacyPath(databasePath)).exists(),
+        isFalse);
+    final handle = await original.open();
+    try {
+      expect(
+        String.fromCharCodes(await handle.read(16)),
+        'SQLite format 3\u0000',
+      );
+    } finally {
+      await handle.close();
+    }
+  });
+}
