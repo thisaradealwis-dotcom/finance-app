@@ -215,5 +215,15 @@ Grand Total 300.00
       expect(draft.items, isEmpty);
       expect(draft.unresolvedLines, ['Rice 2 150.00']);
     });
+
+    test('keeps fractional quantity lines for manual review', () {
+      final draft = BillTextParser().parse('''
+Milk 0.5 x 400.00 200.00
+Grand Total 200.00
+''');
+
+      expect(draft.items, isEmpty);
+      expect(draft.unresolvedLines, ['Milk 0.5 x 400.00 200.00']);
+    });
   });
 }
