@@ -89,4 +89,12 @@ void main() {
     expect(find.textContaining('Enter valid LKR amounts'), findsOneWidget);
     expect(find.text('Estimated tax summary'), findsNothing);
   });
+
+  testWidgets('explains how assessable investment income and withholding credits are entered', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: TaxReportingScreen()));
+    await _scrollTo(tester, find.text('Investment income'));
+    expect(find.textContaining('Enter gross assessable investment income only'), findsOneWidget);
+    await _scrollTo(tester, find.text('APIT / non-final AIT or WHT tax credits'));
+    expect(find.textContaining('Do not include final withholding tax'), findsOneWidget);
+  });
 }
