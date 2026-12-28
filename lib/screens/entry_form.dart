@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -28,6 +29,8 @@ class _EntryFormState extends State<EntryForm> {
   late String _category;
   late DateTime _date;
   String? _newPhoto;
+  Uint8List? _newPhotoBytes;
+  Uint8List? _savedPhotoBytes;
   bool _saving = false;
   bool _deleting = false;
 
@@ -43,6 +46,9 @@ class _EntryFormState extends State<EntryForm> {
     _tax = TextEditingController(
       text: e == null || e.taxCents == 0 ? '' : formatCents(e.taxCents),
     );
+    if (e != null && e.billFile.isNotEmpty) {
+      _loadSavedPhoto(e.billFile);
+    }
   }
 
   @override
@@ -57,6 +63,15 @@ class _EntryFormState extends State<EntryForm> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
+  Future<void> _loadSavedPhoto(String name) async {
+    try {
+      final bytes = await widget.store.readBillBytes(name);
+      if (mounted) setState(() => _savedPhotoBytes = bytes);
+    } catch (_) {
+      if (mounted) _showError('The stored bill photo could not be decrypted.');
+    }
+  }
+
   Future<void> _pickPhoto(ImageSource source) async {
     try {
       final photo = await ImagePicker().pickImage(
@@ -64,9 +79,16 @@ class _EntryFormState extends State<EntryForm> {
         maxWidth: 2000,
         imageQuality: 85,
       );
-      if (photo != null && mounted) setState(() => _newPhoto = photo.path);
-    } catch (error) {
-      if (mounted) _showError('Could not select photo: $error');
+      if (photo == null) return;
+      final bytes = await File(photo.path).readAsBytes();
+      if (mounted) {
+        setState(() {
+          _newPhoto = photo.path;
+          _newPhotoBytes = bytes;
+        });
+      }
+    } catch (_) {
+      if (mounted) _showError('Could not select photo.');
     }
   }
 
@@ -196,9 +218,7 @@ class _EntryFormState extends State<EntryForm> {
   @override
   Widget build(BuildContext context) {
     final categories = _isIncome ? incomeCategories : expenseCategories;
-    final savedBill = widget.entry?.billFile ?? '';
-    final photo = _newPhoto ??
-        (savedBill.isEmpty ? null : widget.store.billFile(savedBill).path);
+    final photoBytes = _newPhotoBytes ?? _savedPhotoBytes;
 
     return Scaffold(
       appBar: AppBar(
@@ -302,14 +322,15 @@ class _EntryFormState extends State<EntryForm> {
                   ),
                 ],
               ),
-              if (photo != null)
+              if (photoBytes != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Image.file(
-                    File(photo),
+                  child: Image.memory(
+                    photoBytes,
                     height: 240,
                     fit: BoxFit.contain,
-                    errorBuilder: (_, __, ___) => const Text('Bill photo is unavailable on this device.'),
+                    errorBuilder: (_, __, ___) =>
+                        const Text('Bill photo is unavailable on this device.'),
                   ),
                 ),
               const SizedBox(height: 16),
