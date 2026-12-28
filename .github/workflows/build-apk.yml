@@ -160,9 +160,7 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           KEYSTORE="$RUNNER_TEMP/pr-smoke.jks"
-          keytool -genkeypair -noprompt -keystore "$KEYSTORE" \
-            -storepass smoke-test -keypass smoke-test -alias smoke-test \
-            -keyalg RSA -keysize 2048 -validity 2 -dname "CN=PR Smoke Test"
+          keytool -genkeypair -noprompt -keystore "$KEYSTORE" -storepass qa-smoke -keypass qa-smoke -alias qa-smoke -keyalg RSA -keysize 2048 -validity 2 -dname "CN=Finance QA"
           APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
           for apk in build/app/outputs/flutter-apk/app-release.apk older-*.apk; do
             test -f "$apk"
@@ -194,7 +192,8 @@ jobs:
       - name: Build isolated QA APK for physical-device validation
         if: github.event_name == 'pull_request'
         run: |
-          GRADLE_FILE="$(find android/app -maxdepth 1 \\( -name 'build.gradle.kts' -o -name 'build.gradle' \\) | head -1)"
+          GRADLE_FILE="android/app/build.gradle.kts"
+          if [ ! -f "$GRADLE_FILE" ]; then GRADLE_FILE="android/app/build.gradle"; fi
           test -n "$GRADLE_FILE"
           python3 - "$GRADLE_FILE" <<'PY'
           import pathlib, sys
@@ -215,13 +214,9 @@ jobs:
           PY
           flutter build apk --release --build-number=${{ github.run_number }}
           KEYSTORE="$RUNNER_TEMP/qa-smoke.jks"
-          keytool -genkeypair -noprompt -keystore "$KEYSTORE" \\
-            -storepass qa-smoke -keypass qa-smoke -alias qa-smoke \\
-            -keyalg RSA -keysize 2048 -validity 2 -dname "CN=Finance QA"
+          keytool -genkeypair -noprompt -keystore "$KEYSTORE" -storepass qa-smoke -keypass qa-smoke -alias qa-smoke -keyalg RSA -keysize 2048 -validity 2 -dname "CN=Finance QA"
           APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
-          "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias qa-smoke \\
-            --ks-pass pass:qa-smoke --key-pass pass:qa-smoke \\
-            build/app/outputs/flutter-apk/app-release.apk
+          "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias qa-smoke --ks-pass pass:qa-smoke --key-pass pass:qa-smoke build/app/outputs/flutter-apk/app-release.apk
           "$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk
           mkdir -p build/qa-artifact
           cp build/app/outputs/flutter-apk/app-release.apk build/qa-artifact/finance-app-qa.apk
