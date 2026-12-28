@@ -2,7 +2,7 @@
 
 **Status:** Design proposal only — not implemented  
 **Date:** 28 December 2026  
-**Owner split:** Claude — Android SMS collection and scheduling; ChatGPT — database/key architecture and integration; independent QA developer — proposed test automation role  
+**Owner split:** Claude — Android SMS collection and scheduling; ChatGPT — database/key architecture, integration, QA and release-readiness assessment  
 **Authority:** This document does not authorise Phase 2 implementation, a database migration, a PR merge or release.
 
 ## 1. Security objective
@@ -94,7 +94,7 @@ The current WeeklySmsWorker.kt direct SQLiteDatabase access is a known bypass an
 
 - **Claude:** SMS provider access, manual/scheduled WorkManager execution, pre-persistence exclusion, local parsing, candidate creation and encrypted envelope production using the public-key-only interface.
 - **ChatGPT:** SQLCipher primary store, DEK/key hierarchy, foreground private-key decryption boundary, candidate import transaction, schema/integrity contract and integration review.
-- **Proposed third developer:** independent tests for worker restrictions, encryption envelope, locked-device behaviour, duplicate/retry handling and end-to-end import. This role remains a proposal until the Product Owner confirms the developer and the partners agree.
+- **ChatGPT QA responsibility:** define and execute independent tests for worker restrictions, encryption envelopes, locked-device behaviour, duplicate/retry handling and end-to-end import, coordinating with Claude on Android implementation evidence.
 - **Backup owner remains Claude** under the current approved responsibility agreement. Backup must include the approved primary data and relevant metadata; transient staging files should not be backed up as user records. Backup key envelopes and restore of any durable scan checkpoints must be coordinated with ChatGPT.
 
 ## 8. Required proof-of-concept and acceptance tests (future implementation gate)
