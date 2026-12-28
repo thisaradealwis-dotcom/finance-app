@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:path/path.dart' as p;
 
 import '../entry.dart';
 import '../matching.dart';
@@ -28,7 +29,7 @@ class _EntryFormState extends State<EntryForm> {
   late bool _isIncome;
   late String _category;
   late DateTime _date;
-  String? _newPhoto;
+  String? _newPhotoExtension;
   Uint8List? _newPhotoBytes;
   Uint8List? _savedPhotoBytes;
   bool _saving = false;
@@ -80,10 +81,19 @@ class _EntryFormState extends State<EntryForm> {
         imageQuality: 85,
       );
       if (photo == null) return;
-      final bytes = await File(photo.path).readAsBytes();
+      final source = File(photo.path);
+      final bytes = await source.readAsBytes();
+      final extension = p.extension(photo.path);
+      // image_picker returns a temporary plaintext copy. Keep the selected
+      // image only in memory until Store writes its encrypted representation.
+      try {
+        await source.delete();
+      } catch (_) {
+        // Best-effort cleanup; the application never copies this path to bills/.
+      }
       if (mounted) {
         setState(() {
-          _newPhoto = photo.path;
+          _newPhotoExtension = extension;
           _newPhotoBytes = bytes;
         });
       }
@@ -142,8 +152,11 @@ class _EntryFormState extends State<EntryForm> {
     final oldBill = widget.entry?.billFile ?? '';
     try {
       var bill = oldBill;
-      if (_newPhoto != null) {
-        newBill = await widget.store.keepBill(_newPhoto!);
+      if (_newPhotoBytes != null) {
+        newBill = await widget.store.keepBillBytes(
+          _newPhotoBytes!,
+          extension: _newPhotoExtension,
+        );
         bill = newBill;
       }
       final tax = _isIncome && _tax.text.trim().isNotEmpty
