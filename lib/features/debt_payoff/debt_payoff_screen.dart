@@ -53,7 +53,7 @@ class _DebtPayoffScreenState extends State<DebtPayoffScreen>{
     }
     try{
       final calculated=const DebtPayoffCalculator().calculate(debts:confirmed,monthlyBudgetCents:available,firstMonth:firstMonth);
-      setState(()=>{result=calculated;error=null;});
+      setState(() { result=calculated; error=null; });
       if(!calculated.needsInput)widget.onConfirmDebts(List.unmodifiable(confirmed));
     }on ArgumentError catch(e){setState(()=>error=e.message.toString());}
   }
