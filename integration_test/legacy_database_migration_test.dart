@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:finance_app/bill_attachment_cipher.dart';
 import 'package:finance_app/legacy_database_migration.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -156,9 +157,22 @@ void main() {
         File(LegacyDatabaseMigration.legacyPath(databasePath));
     expect(await retainedLegacy.exists(), isTrue);
     expect(await photo.exists(), isTrue);
+    final encryptedPhoto = await photo.readAsBytes();
+    expect(BillAttachmentCipher.isEncrypted(encryptedPhoto), isTrue);
+    expect(
+      await BillAttachmentCipher.decryptBytes(encryptedPhoto, databaseKey),
+      [0xFF, 0xD8, 0xFF, 0xD9],
+    );
 
-    await LegacyDatabaseMigration.cleanupAfterVerifiedOpen(databasePath);
+    await LegacyDatabaseMigration.cleanupAfterVerifiedOpen(
+      databasePath,
+      billDirectory,
+    );
     expect(await retainedLegacy.exists(), isFalse);
+    expect(
+      await Directory('${billDirectory.path}.legacy-plaintext').exists(),
+      isFalse,
+    );
     expect(await photo.exists(), isTrue);
   });
 
