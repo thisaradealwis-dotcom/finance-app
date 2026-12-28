@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
-import '../../store.dart';
 import 'bill_intelligence.dart';
 import 'bill_intelligence_screen.dart';
 
@@ -41,13 +40,15 @@ typedef BillImagePicker = Future<XFile?> Function(ImageSource source);
 class BillCaptureScreen extends StatefulWidget {
   const BillCaptureScreen({
     super.key,
-    required this.store,
+    required this.keepPhoto,
+    required this.billPathForName,
     required this.ocrEngine,
     required this.onConfirm,
     this.pickImage,
   });
 
-  final Store store;
+  final Future<String> Function(String sourcePath) keepPhoto;
+  final String Function(String fileName) billPathForName;
   final BillOcrEngine ocrEngine;
   final ValueChanged<BillIntelligenceResult> onConfirm;
   final BillImagePicker? pickImage;
@@ -88,12 +89,12 @@ class _BillCaptureScreenState extends State<BillCaptureScreen> {
 
       // Keep a private app-owned copy before running OCR. This also ensures
       // the attachment survives the temporary picker cache being cleared.
-      final fileName = await widget.store.keepBill(image.path);
+      final fileName = await widget.keepPhoto(image.path);
       if (!mounted) return;
       setState(() => _billFileName = fileName);
 
       final text = await widget.ocrEngine.recognize(
-        imagePath: widget.store.billFile(fileName).path,
+        imagePath: widget.billPathForName(fileName),
         language: _language,
       );
       if (!mounted) return;
@@ -123,7 +124,7 @@ class _BillCaptureScreenState extends State<BillCaptureScreen> {
     });
     try {
       final text = await widget.ocrEngine.recognize(
-        imagePath: widget.store.billFile(fileName).path,
+        imagePath: widget.billPathForName(fileName),
         language: _language,
       );
       if (!mounted) return;
