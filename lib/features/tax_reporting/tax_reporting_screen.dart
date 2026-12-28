@@ -190,7 +190,11 @@ class _TaxReportingScreenState extends State<TaxReportingScreen> {
           _moneyField(_employment, 'Employment income'),
           _moneyField(_business, 'Business profit'),
           _moneyField(_investment, 'Investment income'),
-          _moneyField(_other, 'Other assessable income'),
+          _moneyField(
+            _other,
+            'Other assessable income',
+            helper: 'Enter only income taxed at normal progressive rates. Exclude terminal benefits and income subject to special rates; this estimate does not calculate those rules.',
+          ),
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,
             value: _eligibleForPersonalRelief,
