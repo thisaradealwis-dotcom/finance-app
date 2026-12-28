@@ -101,7 +101,7 @@ class _DebtPayoffScreenState extends State<DebtPayoffScreen>{
         Text(debts[i].name,style:const TextStyle(fontWeight:FontWeight.w700)),
         Text('Outstanding: LKR '+formatCents(debts[i].balanceCents)),
         TextField(controller:rates[i],keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:const InputDecoration(labelText:'Annual interest rate (%)')),
-        TextField(controller:payments[i],keyboardType:TextInputType.number,decoration:InputDecoration(labelText:debts[i].kind==DebtKind.creditCard?'Statement minimum payment (LKR)':'Contractual monthly instalment (LKR)')),
+        TextField(controller:payments[i],keyboardType:TextInputType.number,decoration:InputDecoration(labelText:debts[i].kind==DebtKind.creditCard?'Statement minimum payment (LKR)':'Contractual monthly instalment (LKR)',helperText:debts[i].kind==DebtKind.creditCard?'Assumed fixed at this amount every month. Actual card minimums are recalculated by the issuer.':null)),
         TextField(controller:dueDays[i],keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Payment due day (1–31)')),
         if(debts[i].kind!=DebtKind.creditCard)CheckboxListTile(contentPadding:EdgeInsets.zero,value:extraAllowed[i],onChanged:(v)=>setState(()=>extraAllowed[i]=v??false),title:const Text('I confirmed extra/early payments are allowed without unmodelled fees.'),controlAffinity:ListTileControlAffinity.leading),
       ]))),
@@ -118,7 +118,7 @@ class _DebtPayoffScreenState extends State<DebtPayoffScreen>{
         ],
       ],
       const SizedBox(height:20),
-      const Text('Estimate method: opening monthly balance × annual rate ÷ 12, rounded to cents. The card minimum you enter is treated as a fixed monthly amount; actual bank minimums can change each statement, so recheck them monthly. Actual lender calculations may also use daily balances, fees and billing-cycle rules. Confirm loan/lease early-settlement terms before paying extra.',style:TextStyle(fontSize:12)),
+      const Text('Estimate method: opening monthly balance × annual rate ÷ 12, rounded to cents. For credit cards, the statement minimum you enter is held fixed for every projected month; actual bank minimums are recalculated each statement and may change, so recheck them monthly. Actual lender calculations may also use daily balances, fees and billing-cycle rules. Confirm loan/lease early-settlement terms before paying extra.',style:TextStyle(fontSize:12)),
     ]),
   );
 }
