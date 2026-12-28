@@ -6,6 +6,7 @@ import '../../entry.dart';
 /// reviewed by the user before it can be used to create an expense.
 class BillItemDraft {
   const BillItemDraft({
+    required this.id,
     required this.description,
     required this.amountCents,
     this.quantity = 1,
@@ -13,6 +14,7 @@ class BillItemDraft {
     this.verified = false,
   });
 
+  final String id;
   final String description;
   final int amountCents;
   final int quantity;
@@ -27,6 +29,7 @@ class BillItemDraft {
     bool? verified,
   }) =>
       BillItemDraft(
+        id: id,
         description: description ?? this.description,
         amountCents: amountCents ?? this.amountCents,
         quantity: quantity ?? this.quantity,
@@ -53,8 +56,12 @@ class BillOcrDraft {
   int get itemsTotalCents =>
       items.fold(0, (sum, item) => sum + item.amountCents);
 
-  bool get allItemsVerified =>
-      items.isNotEmpty && items.every((item) => item.verified);
+  bool get allItemsVerified => items.isNotEmpty && items.every(
+        (item) =>
+            item.verified &&
+            item.description.trim().isNotEmpty &&
+            item.amountCents > 0,
+      );
 
   bool get totalMatches =>
       billTotalCents != null && itemsTotalCents == billTotalCents;
@@ -84,7 +91,7 @@ class BillOcrDraft {
 /// not confidently classified is returned for manual review.
 class BillTextParser {
   static final RegExp _amountAtEnd = RegExp(
-    r'^(.*?)(?:\s{1,}|\s+)(?:LKR\s*)?(?:Rs\.?\s*)?'
+    r'^(.*?)(?:\s+)(?:LKR\s*)?(?:Rs\.?\s*)?'
     r'((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)\s*$',
     caseSensitive: false,
   );
@@ -97,7 +104,7 @@ class BillTextParser {
   static final RegExp _nonItemLine = RegExp(
     r'\b(sub\s*total|vat|tax|discount|service\s*charge|cash|change|'
     r'card|visa|mastercard|thank\s*you|receipt|invoice|date|time|'
-    r'cashier|terminal|thank\s*you)\b',
+    r'cashier|terminal)\b',
     caseSensitive: false,
   );
 
@@ -112,8 +119,10 @@ class BillTextParser {
     final items = <BillItemDraft>[];
     final unresolved = <String>[];
     int? total;
+    var lineNumber = 0;
 
     for (final original in rawText.split(RegExp(r'\r?\n'))) {
+      lineNumber++;
       final line = original.trim().replaceAll(RegExp(r'\s+'), ' ');
       if (line.isEmpty) continue;
 
@@ -139,6 +148,7 @@ class BillTextParser {
             lineTotal > 0 &&
             quantity <= 999) {
           items.add(BillItemDraft(
+            id: 'ocr-$lineNumber',
             description: description,
             quantity: quantity.toInt(),
             unitPriceCents: unit,
@@ -154,6 +164,7 @@ class BillTextParser {
         final amount = parseCents(match.group(2)!);
         if (description.isNotEmpty && amount != null && amount > 0) {
           items.add(BillItemDraft(
+            id: 'ocr-$lineNumber',
             description: description,
             amountCents: amount,
           ));
