@@ -29,6 +29,7 @@ class Phase2KeyManager(private val context: Context) {
         private const val GCM_TAG_BITS = 128
         private const val STATE_PREFS = "phase2_poc_key_state"
         private const val KEY_PROVISIONED = "wrapping_key_provisioned"
+        private val ENVELOPE_AAD = "finance.phase2.poc.dek.v1".toByteArray(Charsets.UTF_8)
     }
 
     data class Envelope(val version: Int, val iv: ByteArray, val ciphertext: ByteArray)
@@ -91,6 +92,7 @@ class Phase2KeyManager(private val context: Context) {
         require(dek.size == 32) { "The SQLCipher DEK must be 256 bits." }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, createOrLoadAuthenticationBoundKey())
+        cipher.updateAAD(ENVELOPE_AAD)
         return Envelope(1, cipher.iv.copyOf(), cipher.doFinal(dek))
     }
 
@@ -100,6 +102,7 @@ class Phase2KeyManager(private val context: Context) {
         val key = createOrLoadAuthenticationBoundKey()
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, envelope.iv))
+        cipher.updateAAD(ENVELOPE_AAD)
         return cipher.doFinal(envelope.ciphertext)
     }
 
