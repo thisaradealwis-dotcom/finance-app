@@ -81,13 +81,13 @@ class _EntryFormState extends State<EntryForm> {
         imageQuality: 85,
       );
       if (photo == null) return;
-      final source = File(photo.path);
-      final bytes = await source.readAsBytes();
+      final temporaryPhoto = File(photo.path);
+      final bytes = await temporaryPhoto.readAsBytes();
       final extension = p.extension(photo.path);
       // image_picker returns a temporary plaintext copy. Keep the selected
       // image only in memory until Store writes its encrypted representation.
       try {
-        await source.delete();
+        await temporaryPhoto.delete();
       } catch (_) {
         if (mounted) {
           _showError('Could not securely remove the temporary photo. Please retry.');
