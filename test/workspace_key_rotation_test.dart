@@ -81,6 +81,7 @@ void main() {
     final acknowledgement = await WorkspaceKeyRotationProtocol.createAcknowledgement(
       recipientVault: memberVault, recipient: member,
       manifest: decodedManifest, envelope: decodedEnvelope,
+      trustedOwnerSigningPublicKey: owner.signingPublicKey,
     );
     final decodedAcknowledgement =
         WorkspaceKeyRotationAcknowledgement.decode(acknowledgement.encode());
