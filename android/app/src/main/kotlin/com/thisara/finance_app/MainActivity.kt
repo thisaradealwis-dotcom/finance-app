@@ -12,6 +12,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.CalendarContract
 import android.provider.Telephony
+import android.view.WindowManager
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
@@ -46,6 +47,17 @@ class MainActivity : FlutterActivity() {
     private var saving: MethodChannel.Result? = null
     private var savingText = ""
     private var opening: MethodChannel.Result? = null
+
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Financial screens must never appear in screenshots, recordings or task previews.
+        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        hideInRecents()
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -196,10 +208,15 @@ class MainActivity : FlutterActivity() {
     /** Asks for the phone's own PIN, pattern, password or fingerprint. */
     @Suppress("DEPRECATION")
     private fun unlock(result: MethodChannel.Result) {
+        // App lock enabled without a secure device credential must fail closed.
+        if (!keyguard().isDeviceSecure) {
+            result.success(false)
+            return
+        }
         val intent = keyguard().createConfirmDeviceCredentialIntent("My Finance", "Unlock to continue")
         if (intent == null) {
-            // The phone has no screen lock, so there is nothing to ask for.
-            result.success(true)
+            // An unavailable credential prompt is not proof of identity.
+            result.success(false)
             return
         }
         if (unlocking != null) {
