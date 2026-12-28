@@ -54,7 +54,7 @@ class EncryptedBackupRestorer {
             : originalName;
         final staged = File(p.join(staging.path, targetName));
         final target = File(p.join(billDirectory.path, targetName));
-        final encryptedBytes = await store.encodeBillBytes(item.value);
+        final encryptedBytes = await store.encodeBillBytes(targetName, item.value);
         await staged.writeAsBytes(encryptedBytes, flush: true);
         if (await staged.length() != encryptedBytes.length) {
           throw const FormatException('A backup attachment could not be staged.');
