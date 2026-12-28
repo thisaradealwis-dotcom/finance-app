@@ -55,7 +55,8 @@ class Store {
     final billDir = Directory(p.join(docs.path, 'bills'));
     await billDir.create(recursive: true);
 
-    if (await DatabaseKeyProvider.migrationPending()) {
+    final migrationPending = await DatabaseKeyProvider.migrationPending();
+    if (migrationPending) {
       await LegacyDatabaseMigration.migrate(
         databasePath: databasePath,
         databaseKey: databaseKey,
@@ -113,9 +114,11 @@ class Store {
       if (versionValue is! String || versionValue.isEmpty) {
         throw StateError('SQLCipher is not active. The financial database remains locked.');
       }
-      final integrity = await db.rawQuery('PRAGMA integrity_check');
-      if (integrity.length != 1 || integrity.first.values.first != 'ok') {
-        throw StateError('The encrypted database failed integrity validation.');
+      if (migrationPending) {
+        final integrity = await db.rawQuery('PRAGMA integrity_check');
+        if (integrity.length != 1 || integrity.first.values.first != 'ok') {
+          throw StateError('The encrypted database failed integrity validation.');
+        }
       }
       await DatabaseKeyProvider.markInitialized();
 
