@@ -14,7 +14,7 @@ class DebtPayoffScreen extends StatefulWidget {
 class _DebtPayoffScreenState extends State<DebtPayoffScreen>{
   late List<PayoffDebt> debts;
   late final TextEditingController budget;
-  late final List<TextEditingController> rates,payments;
+  late final List<TextEditingController> rates,payments,dueDays;
   late final List<bool> extraAllowed;
   late final String firstMonth;
   DebtPayoffResult? result;
@@ -25,11 +25,12 @@ class _DebtPayoffScreenState extends State<DebtPayoffScreen>{
     budget=TextEditingController(text:widget.initialBudgetCents==null?'':formatCents(widget.initialBudgetCents!));
     rates=debts.map((d)=>TextEditingController(text:d.annualRateBps==null?'':(d.annualRateBps!/100).toStringAsFixed(2))).toList();
     payments=debts.map((d)=>TextEditingController(text:d.requiredPaymentCents==null?'':formatCents(d.requiredPaymentCents!))).toList();
+    dueDays=debts.map((d)=>TextEditingController(text:d.dueDay?.toString()??'')).toList();
     extraAllowed=debts.map((d)=>d.extraPaymentsAllowed).toList();
     final now=DateTime.now();
     firstMonth=widget.firstMonth??now.year.toString().padLeft(4,'0')+'-'+now.month.toString().padLeft(2,'0');
   }
-  @override void dispose(){budget.dispose();for(final c in rates)c.dispose();for(final c in payments)c.dispose();super.dispose();}
+  @override void dispose(){budget.dispose();for(final c in rates)c.dispose();for(final c in payments)c.dispose();for(final c in dueDays)c.dispose();super.dispose();}
 
   void calculate(){
     final available=parseCents(budget.text);
@@ -42,6 +43,10 @@ class _DebtPayoffScreenState extends State<DebtPayoffScreen>{
       if(d.balanceCents>0&&(rate==null||!rate.isFinite||rate<0||rate>1000)){
         setState(()=>error='Enter a valid annual interest rate for '+d.name+'.');return;
       }
+      final dueDay=d.balanceCents==0&&dueDays[i].text.trim().isEmpty?null:int.tryParse(dueDays[i].text.trim());
+      if(d.balanceCents>0&&(dueDay==null||dueDay<1||dueDay>31)){
+        setState(()=>error='Enter a due day from 1 to 31 for '+d.name+'.');return;
+      }
       if(d.balanceCents>0&&(amount==null||amount<0)){
         setState(()=>error='Enter or confirm the required monthly payment for '+d.name+'.');return;
       }
@@ -49,6 +54,7 @@ class _DebtPayoffScreenState extends State<DebtPayoffScreen>{
         annualRateBps:rate==null?null:(rate*100).round(),
         minimumPaymentCents:d.kind==DebtKind.creditCard?amount:null,
         fixedPaymentCents:d.kind==DebtKind.creditCard?null:amount,
+        dueDay:dueDay,
         extraPaymentsAllowed:d.kind==DebtKind.creditCard?true:extraAllowed[i]));
     }
     try{
@@ -73,6 +79,7 @@ class _DebtPayoffScreenState extends State<DebtPayoffScreen>{
         Text('Outstanding: LKR '+formatCents(debts[i].balanceCents)),
         TextField(controller:rates[i],keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:const InputDecoration(labelText:'Annual interest rate (%)')),
         TextField(controller:payments[i],keyboardType:TextInputType.number,decoration:InputDecoration(labelText:debts[i].kind==DebtKind.creditCard?'Statement minimum payment (LKR)':'Contractual monthly instalment (LKR)')),
+        TextField(controller:dueDays[i],keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Payment due day (1–31)')),
         if(debts[i].kind!=DebtKind.creditCard)CheckboxListTile(contentPadding:EdgeInsets.zero,value:extraAllowed[i],onChanged:(v)=>setState(()=>extraAllowed[i]=v??false),title:const Text('I confirmed extra/early payments are allowed without unmodelled fees.'),controlAffinity:ListTileControlAffinity.leading),
       ]))),
       const SizedBox(height:14),
@@ -107,7 +114,7 @@ class _PlanCard extends StatelessWidget{
       for(final w in plan.warnings)Padding(padding:const EdgeInsets.only(top:6),child:Text('Warning: '+w,style:TextStyle(color:Theme.of(context).colorScheme.error))),
       const Divider(height:22),
       for(final month in plan.months)ExpansionTile(tilePadding:EdgeInsets.zero,title:Text(month.month),subtitle:Text('Pay LKR '+formatCents(month.totalPaymentCents)+' • Interest LKR '+formatCents(month.totalInterestCents)),children:[
-        for(final line in month.lines)ListTile(dense:true,title:Text(line.debtName),subtitle:Text('Required LKR '+formatCents(line.requiredPaymentCents)+' + extra LKR '+formatCents(line.extraPaymentCents)+' • Interest LKR '+formatCents(line.interestCents)),trailing:Text('Left\nLKR '+formatCents(line.closingBalanceCents),textAlign:TextAlign.end)),
+        for(final line in month.lines)ListTile(dense:true,title:Text(line.debtName),subtitle:Text('Required LKR '+formatCents(line.requiredPaymentCents)+' + extra LKR '+formatCents(line.extraPaymentCents)+' • Due day '+line.dueDay.toString()+' • Interest LKR '+formatCents(line.interestCents)),trailing:Text('Left\nLKR '+formatCents(line.closingBalanceCents),textAlign:TextAlign.end)),
       ]),
     ])));
   }
