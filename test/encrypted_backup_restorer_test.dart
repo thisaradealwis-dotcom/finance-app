@@ -126,7 +126,7 @@ void main() {
     ], []);
     final encrypted = await EncryptedBackupBundle.create(
       backup: backup,
-      billDirectory: sourceDirectory,
+      readAttachment: (name) => File('${sourceDirectory.path}/$name').readAsBytes(),
       recoveryPassphrase: passphrase,
     );
     return EncryptedBackupBundle.open(
