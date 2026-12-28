@@ -151,6 +151,11 @@ class BillTextParser {
     caseSensitive: false,
   );
 
+  static final RegExp _countLine = RegExp(
+    r'^(?:total\s+items?|items?\s+count|no\.?\s+of\s+items?)\b',
+    caseSensitive: false,
+  );
+
   static final RegExp _dateOnlyLine = RegExp(
     r'^(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|'
     r'\d{1,2}[-/]\d{1,2}[-/]\d{2,4})$',
@@ -218,6 +223,7 @@ class BillTextParser {
       }
 
       if (_nonItemLine.hasMatch(line) ||
+          _countLine.hasMatch(line) ||
           _dateOnlyLine.hasMatch(line) ||
           _timeOnlyLine.hasMatch(line)) {
         continue;
