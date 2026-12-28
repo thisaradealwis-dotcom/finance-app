@@ -72,6 +72,7 @@ class EncryptedBackupRestorer {
         await item.staged.rename(item.target.path);
         renamed.add(item.target);
       }
+      await store.refreshBillAttachmentManifest();
 
       final mappedEntries = bundle.backup.entries.map((entry) {
         final mappedName = attachmentNames[entry.billFile] ?? entry.billFile;
