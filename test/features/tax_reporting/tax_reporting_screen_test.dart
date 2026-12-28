@@ -97,4 +97,47 @@ void main() {
     await _scrollTo(tester, find.text('APIT / non-final AIT or WHT tax credits'));
     expect(find.textContaining('Do not include final withholding tax'), findsOneWidget);
   });
+  testWidgets('calculates qualifying foreign service income at the IRD special rate', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: TaxReportingScreen()));
+
+    await _scrollTo(tester, find.text('Qualifying foreign-service income (gross profit)'));
+    await tester.enterText(
+      find.byWidgetPredicate((widget) =>
+          widget is TextField &&
+          widget.decoration?.labelText == 'Qualifying foreign-service income (gross profit)'),
+      '2,000,000',
+    );
+    await _scrollTo(tester, find.text('Taxable foreign-service income after reliefs'));
+    await tester.enterText(
+      find.byWidgetPredicate((widget) =>
+          widget is TextField &&
+          widget.decoration?.labelText == 'Taxable foreign-service income after reliefs'),
+      '2,000,000',
+    );
+    await _scrollTo(tester, find.text('Calculate tax estimate'));
+    await tester.tap(find.text('Calculate tax estimate'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('LKR 210,000.00'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('6% / 15%'), findsOneWidget);
+  });
+
+  testWidgets('requires foreign-income taxable allocation instead of silently using progressive rates', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: TaxReportingScreen()));
+
+    await _scrollTo(tester, find.text('Qualifying foreign-source income (gross)'));
+    await tester.enterText(
+      find.byWidgetPredicate((widget) =>
+          widget is TextField &&
+          widget.decoration?.labelText == 'Qualifying foreign-source income (gross)'),
+      '1,500,000',
+    );
+    await _scrollTo(tester, find.text('Calculate tax estimate'));
+    await tester.tap(find.text('Calculate tax estimate'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Confirm the taxable foreign-service and foreign-source amounts after reliefs'), findsOneWidget);
+    expect(find.text('Estimated tax summary'), findsNothing);
+  });
+
 }
