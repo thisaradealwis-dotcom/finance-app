@@ -189,6 +189,53 @@ jobs:
             flutter test integration_test/legacy_database_migration_test.dart -d emulator-5554
             python3 tool/smoke.py "$(ls finance-app.apk 2>/dev/null || echo build/app/outputs/flutter-apk/app-release.apk)" $(ls older-*.apk 2>/dev/null)
 
+      # This isolated package ID allows physical-device testing without
+      # touching an existing production installation or its financial data.
+      - name: Build isolated QA APK for physical-device validation
+        if: github.event_name == 'pull_request'
+        run: |
+          GRADLE_FILE="$(find android/app -maxdepth 1 \\( -name 'build.gradle.kts' -o -name 'build.gradle' \\) | head -1)"
+          test -n "$GRADLE_FILE"
+          python3 - "$GRADLE_FILE" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1])
+          content = path.read_text()
+          replacements = (
+              ('applicationId = "com.thisara.finance_app"',
+               'applicationId = "com.thisara.finance_app.qa"'),
+              ("applicationId 'com.thisara.finance_app'",
+               "applicationId 'com.thisara.finance_app.qa'"),
+          )
+          for old, new in replacements:
+              if old in content:
+                  path.write_text(content.replace(old, new, 1))
+                  break
+          else:
+              raise SystemExit("Could not safely identify generated Android applicationId")
+          PY
+          flutter build apk --release --build-number=${{ github.run_number }}
+          KEYSTORE="$RUNNER_TEMP/qa-smoke.jks"
+          keytool -genkeypair -noprompt -keystore "$KEYSTORE" \\
+            -storepass qa-smoke -keypass qa-smoke -alias qa-smoke \\
+            -keyalg RSA -keysize 2048 -validity 2 -dname "CN=Finance QA"
+          APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
+          "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias qa-smoke \\
+            --ks-pass pass:qa-smoke --key-pass pass:qa-smoke \\
+            build/app/outputs/flutter-apk/app-release.apk
+          "$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk
+          mkdir -p build/qa-artifact
+          cp build/app/outputs/flutter-apk/app-release.apk build/qa-artifact/finance-app-qa.apk
+          rm -f "$KEYSTORE"
+
+      - name: Upload isolated QA APK
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: finance-app-qa-${{ github.run_number }}
+          path: build/qa-artifact/finance-app-qa.apk
+          if-no-files-found: error
+          retention-days: 14
+
       # PR APKs use a disposable key and are available only as short-lived test artifacts.
       - name: Upload PR test APK
         if: github.event_name == 'pull_request'
