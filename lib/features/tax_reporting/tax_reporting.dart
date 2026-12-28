@@ -19,10 +19,10 @@ class TaxIncomeAmounts {
   final int businessProfitCents;
   final int investmentIncomeCents;
   final int otherAssessableIncomeCents;
-  /// Gross qualifying service-export profits, received in foreign currency
+  /// Assessable qualifying service-export profits (after allowable expenses, before tax reliefs), received in foreign currency
   /// and remitted through a bank to Sri Lanka.
   final int foreignServiceIncomeCents;
-  /// Gross qualifying foreign-source gains/profits, earned in foreign currency
+  /// Assessable qualifying foreign-source gains/profits (before tax reliefs), earned in foreign currency
   /// and remitted through a bank to Sri Lanka.
   final int foreignSourceIncomeCents;
 
