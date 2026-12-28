@@ -223,9 +223,29 @@ void main() {
       [0xFF, 0xD8, 0xFF, 0xD9],
     );
 
+    final encryptedDatabase = File(databasePath);
+    final validEncryptedBytes = await encryptedDatabase.readAsBytes();
+    final retainedPlaintextBytes = await retainedLegacy.readAsBytes();
+    final corruptedEncryptedBytes = List<int>.from(validEncryptedBytes);
+    corruptedEncryptedBytes[0] ^= 0x01;
+    await encryptedDatabase.writeAsBytes(corruptedEncryptedBytes, flush: true);
+
+    await expectLater(
+      LegacyDatabaseMigration.cleanupAfterVerifiedOpen(
+        databasePath,
+        billDirectory,
+        databaseKey,
+      ),
+      throwsA(anything),
+    );
+    expect(await retainedLegacy.exists(), isTrue);
+    expect(await retainedLegacy.readAsBytes(), retainedPlaintextBytes);
+
+    await encryptedDatabase.writeAsBytes(validEncryptedBytes, flush: true);
     await LegacyDatabaseMigration.cleanupAfterVerifiedOpen(
       databasePath,
       billDirectory,
+      databaseKey,
     );
     expect(await retainedLegacy.exists(), isFalse);
     expect(
@@ -325,6 +345,7 @@ void main() {
     await LegacyDatabaseMigration.cleanupAfterVerifiedOpen(
       databasePath,
       billDirectory,
+      databaseKey,
     );
   });
 
