@@ -574,12 +574,13 @@ class MainActivity : FlutterActivity() {
             result.success(false)
             return
         }
+        var output: WipingByteArrayOutputStream? = null
         try {
             val source = contentResolver.openInputStream(uri)
                 ?: throw IllegalStateException("The file could not be opened")
             // Keep statement bytes in memory only. A plaintext PDF in cache could
             // survive a crash or be exposed by a later file-system inspection.
-            val output = WipingByteArrayOutputStream()
+            output = WipingByteArrayOutputStream()
             val buffer = ByteArray(65536)
             try {
                 source.use { input ->
@@ -596,10 +597,12 @@ class MainActivity : FlutterActivity() {
                 buffer.fill(0)
             }
             pickedStatementBytes = output.takeAndWipe()
+            output = null
             result.success(true)
         } catch (e: Exception) {
+            output?.wipe()
             forgetPickedStatement()
-            result.error("failed", e.message, null)
+            result.error("failed", "The selected statement could not be read.", null)
         }
     }
 
@@ -672,8 +675,12 @@ class MainActivity : FlutterActivity() {
 private class WipingByteArrayOutputStream : ByteArrayOutputStream() {
     fun takeAndWipe(): ByteArray {
         val result = toByteArray()
+        wipe()
+        return result
+    }
+
+    fun wipe() {
         buf.fill(0)
         reset()
-        return result
     }
 }
