@@ -215,6 +215,74 @@ class WorkspaceRotatedKeyEnvelope {
   String encode() => jsonEncode(toJson());
 }
 
+class WorkspaceKeyRotationAcknowledgement {
+  const WorkspaceKeyRotationAcknowledgement({
+    required this.version,
+    required this.workspaceId,
+    required this.rotationId,
+    required this.keyVersion,
+    required this.manifestDigest,
+    required this.envelopeDigest,
+    required this.deviceId,
+    required this.acknowledgedAtEpochMs,
+    required this.signature,
+  });
+
+  final int version;
+  final String workspaceId;
+  final String rotationId;
+  final int keyVersion;
+  final String manifestDigest;
+  final String envelopeDigest;
+  final String deviceId;
+  final int acknowledgedAtEpochMs;
+  final String signature;
+
+  Map<String, Object?> unsignedJson() => {
+    'version': version,
+    'workspace_id': workspaceId,
+    'rotation_id': rotationId,
+    'key_version': keyVersion,
+    'manifest_digest': manifestDigest,
+    'envelope_digest': envelopeDigest,
+    'device_id': deviceId,
+    'acknowledged_at_epoch_ms': acknowledgedAtEpochMs,
+  };
+
+  Map<String, Object?> toJson() => {...unsignedJson(), 'signature': signature};
+  String encode() => jsonEncode(toJson());
+
+  factory WorkspaceKeyRotationAcknowledgement.decode(String encoded) {
+    try {
+      final value = jsonDecode(encoded);
+      if (value is! Map) throw const FormatException();
+      final map = Map<String, Object?>.from(value);
+      if (map['version'] is! int || map['workspace_id'] is! String ||
+          map['rotation_id'] is! String || map['key_version'] is! int ||
+          map['manifest_digest'] is! String || map['envelope_digest'] is! String ||
+          map['device_id'] is! String || map['acknowledged_at_epoch_ms'] is! int ||
+          map['signature'] is! String) {
+        throw const FormatException();
+      }
+      return WorkspaceKeyRotationAcknowledgement(
+        version: map['version'] as int,
+        workspaceId: map['workspace_id'] as String,
+        rotationId: map['rotation_id'] as String,
+        keyVersion: map['key_version'] as int,
+        manifestDigest: map['manifest_digest'] as String,
+        envelopeDigest: map['envelope_digest'] as String,
+        deviceId: map['device_id'] as String,
+        acknowledgedAtEpochMs: map['acknowledged_at_epoch_ms'] as int,
+        signature: map['signature'] as String,
+      );
+    } on FormatException {
+      rethrow;
+    } catch (_) {
+      throw const FormatException('Malformed key-rotation acknowledgement.');
+    }
+  }
+}
+
 /// Re-wraps a new workspace key for the non-revoked recipient set.
 ///
 /// The manifest is signed by the current owner device. Removed devices must be
@@ -458,6 +526,90 @@ class WorkspaceKeyRotationProtocol {
       return clear;
     } on SecretBoxAuthenticationError {
       throw StateError('Rotated workspace-key authentication failed.');
+    }
+  }
+
+  static Future<WorkspaceKeyRotationAcknowledgement> createAcknowledgement({
+    required DeviceIdentityVault recipientVault,
+    required DeviceIdentity recipient,
+    required WorkspaceKeyRotationManifest manifest,
+    required WorkspaceRotatedKeyEnvelope envelope,
+  }) async {
+    // Acknowledge only after authenticating and decrypting the exact envelope.
+    await unwrap(
+      recipientVault: recipientVault,
+      recipient: recipient,
+      manifest: manifest,
+      envelope: envelope,
+    );
+    final manifestDigest = await _manifestDigest(manifest);
+    final envelopeDigest = base64Encode((await _sha256.hash(
+      utf8.encode(envelope.encode()),
+    )).bytes);
+    final unsigned = WorkspaceKeyRotationAcknowledgement(
+      version: protocolVersion,
+      workspaceId: manifest.workspaceId,
+      rotationId: manifest.rotationId,
+      keyVersion: manifest.newKeyVersion,
+      manifestDigest: manifestDigest,
+      envelopeDigest: envelopeDigest,
+      deviceId: recipient.deviceId,
+      acknowledgedAtEpochMs: DateTime.now().toUtc().millisecondsSinceEpoch,
+      signature: '',
+    );
+    final signature = await recipientVault.sign(
+      deviceId: recipient.deviceId,
+      message: utf8.encode(jsonEncode(unsigned.unsignedJson())),
+    );
+    return WorkspaceKeyRotationAcknowledgement(
+      version: unsigned.version,
+      workspaceId: unsigned.workspaceId,
+      rotationId: unsigned.rotationId,
+      keyVersion: unsigned.keyVersion,
+      manifestDigest: unsigned.manifestDigest,
+      envelopeDigest: unsigned.envelopeDigest,
+      deviceId: unsigned.deviceId,
+      acknowledgedAtEpochMs: unsigned.acknowledgedAtEpochMs,
+      signature: base64Encode(signature),
+    );
+  }
+
+  static Future<bool> verifyAcknowledgement({
+    required WorkspaceKeyRotationManifest manifest,
+    required WorkspaceRotatedKeyEnvelope envelope,
+    required WorkspaceKeyRotationAcknowledgement acknowledgement,
+  }) async {
+    try {
+      if (!await verifyManifest(manifest) ||
+          acknowledgement.version != protocolVersion ||
+          acknowledgement.workspaceId != manifest.workspaceId ||
+          acknowledgement.rotationId != manifest.rotationId ||
+          acknowledgement.keyVersion != manifest.newKeyVersion ||
+          acknowledgement.deviceId != envelope.recipientDeviceId ||
+          acknowledgement.acknowledgedAtEpochMs < manifest.createdAtEpochMs) {
+        return false;
+      }
+      final recipient = manifest.recipients.where((r) =>
+        r.deviceId == acknowledgement.deviceId &&
+        r.deviceId == envelope.recipientDeviceId &&
+        r.encryptionPublicKey == envelope.recipientEncryptionPublicKey &&
+        r.signingPublicKey == envelope.recipientSigningPublicKey);
+      if (recipient.length != 1) return false;
+      final manifestDigest = await _manifestDigest(manifest);
+      final envelopeDigest = base64Encode((await _sha256.hash(
+        utf8.encode(envelope.encode()),
+      )).bytes);
+      if (acknowledgement.manifestDigest != manifestDigest ||
+          acknowledgement.envelopeDigest != envelopeDigest) {
+        return false;
+      }
+      return await DeviceIdentityVault.verifySignature(
+        signingPublicKey: recipient.single.signingPublicKey,
+        message: utf8.encode(jsonEncode(acknowledgement.unsignedJson())),
+        signatureBytes: base64Decode(acknowledgement.signature),
+      );
+    } catch (_) {
+      return false;
     }
   }
 
