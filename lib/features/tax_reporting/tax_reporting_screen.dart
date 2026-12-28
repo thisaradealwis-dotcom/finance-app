@@ -17,6 +17,10 @@ class _TaxReportingScreenState extends State<TaxReportingScreen> {
   final _business = TextEditingController();
   final _investment = TextEditingController();
   final _other = TextEditingController();
+  final _foreignService = TextEditingController();
+  final _foreignSource = TextEditingController();
+  final _taxableForeignService = TextEditingController();
+  final _taxableForeignSource = TextEditingController();
   final _otherReliefs = TextEditingController(text: '0');
   final _taxPaid = TextEditingController(text: '0');
   final _capitalGainsBefore = TextEditingController(text: '0');
@@ -35,6 +39,10 @@ class _TaxReportingScreenState extends State<TaxReportingScreen> {
       _business,
       _investment,
       _other,
+      _foreignService,
+      _foreignSource,
+      _taxableForeignService,
+      _taxableForeignSource,
       _otherReliefs,
       _taxPaid,
       _capitalGainsBefore,
@@ -53,18 +61,42 @@ class _TaxReportingScreenState extends State<TaxReportingScreen> {
   }
 
   void _calculate() {
-    final values = [
-      _amount(_employment),
-      _amount(_business),
-      _amount(_investment),
-      _amount(_other),
-      _amount(_otherReliefs),
-      _amount(_taxPaid),
-      _amount(_capitalGainsBefore),
-      _amount(_capitalGainsAfter),
-      _amount(_capitalGainsTaxPaid),
+    final employment = _amount(_employment);
+    final business = _amount(_business);
+    final investment = _amount(_investment);
+    final other = _amount(_other);
+    final foreignService = _amount(_foreignService);
+    final foreignSource = _amount(_foreignSource);
+    final taxableForeignService = _taxableForeignService.text.trim().isEmpty
+        ? null
+        : _amount(_taxableForeignService);
+    final taxableForeignSource = _taxableForeignSource.text.trim().isEmpty
+        ? null
+        : _amount(_taxableForeignSource);
+    final otherReliefs = _amount(_otherReliefs);
+    final taxPaid = _amount(_taxPaid);
+    final gainsBefore = _amount(_capitalGainsBefore);
+    final gainsAfter = _amount(_capitalGainsAfter);
+    final gainsTaxPaid = _amount(_capitalGainsTaxPaid);
+
+    final requiredValues = [
+      employment,
+      business,
+      investment,
+      other,
+      foreignService,
+      foreignSource,
+      otherReliefs,
+      taxPaid,
+      gainsBefore,
+      gainsAfter,
+      gainsTaxPaid,
     ];
-    if (values.any((value) => value == null)) {
+    if (requiredValues.any((value) => value == null) ||
+        (_taxableForeignService.text.trim().isNotEmpty &&
+            taxableForeignService == null) ||
+        (_taxableForeignSource.text.trim().isNotEmpty &&
+            taxableForeignSource == null)) {
       setState(() {
         _result = null;
         _error = 'Enter valid LKR amounts using up to two decimal places.';
@@ -74,33 +106,37 @@ class _TaxReportingScreenState extends State<TaxReportingScreen> {
 
     try {
       final gains = <TaxableCapitalGain>[
-        if (values[6]! > 0)
+        if (gainsBefore! > 0)
           TaxableCapitalGain(
             realisationDate: DateTime(_yearStart, 4, 1),
-            taxableGainCents: values[6]!,
+            taxableGainCents: gainsBefore,
           ),
-        if (values[7]! > 0)
+        if (gainsAfter! > 0)
           TaxableCapitalGain(
             realisationDate: _yearStart == 2026
                 ? DateTime(2026, 6, 3)
                 : DateTime(2025, 4, 1),
-            taxableGainCents: values[7]!,
+            taxableGainCents: gainsAfter,
           ),
       ];
       final result = SriLankanTaxCalculator.calculate(
         SriLankanTaxReportInput(
           yearOfAssessmentStart: _yearStart,
           income: TaxIncomeAmounts(
-            employmentCents: values[0]!,
-            businessProfitCents: values[1]!,
-            investmentIncomeCents: values[2]!,
-            otherAssessableIncomeCents: values[3]!,
+            employmentCents: employment!,
+            businessProfitCents: business!,
+            investmentIncomeCents: investment!,
+            otherAssessableIncomeCents: other!,
+            foreignServiceIncomeCents: foreignService!,
+            foreignSourceIncomeCents: foreignSource!,
           ),
           eligibleForPersonalRelief: _eligibleForPersonalRelief,
-          otherReliefsCents: values[4]!,
-          apitAndOtherIncomeTaxPaidCents: values[5]!,
+          otherReliefsCents: otherReliefs!,
+          apitAndOtherIncomeTaxPaidCents: taxPaid!,
           capitalGains: gains,
-          capitalGainsTaxPaidCents: values[8]!,
+          capitalGainsTaxPaidCents: gainsTaxPaid!,
+          taxableForeignServiceIncomeCents: taxableForeignService,
+          taxableForeignSourceIncomeCents: taxableForeignSource,
         ),
       );
       setState(() {
@@ -188,7 +224,10 @@ class _TaxReportingScreenState extends State<TaxReportingScreen> {
           ),
           const SizedBox(height: 12),
           _moneyField(_employment, 'Employment income'),
-          _moneyField(_business, 'Business profit'),
+          _moneyField(
+            _business,
+            'Business profit (excluding foreign service income below)',
+          ),
           _moneyField(
             _investment,
             'Investment income',
@@ -196,8 +235,18 @@ class _TaxReportingScreenState extends State<TaxReportingScreen> {
           ),
           _moneyField(
             _other,
-            'Other assessable income',
+            'Other assessable income (excluding foreign income below)',
             helper: 'Enter only income taxed at normal progressive rates. Exclude terminal benefits and income subject to special rates; this estimate does not calculate those rules.',
+          ),
+          _moneyField(
+            _foreignService,
+            'Qualifying foreign-service income (gross profit)',
+            helper: 'Only services rendered to a person for use outside Sri Lanka, received in foreign currency and remitted through a bank to Sri Lanka. Enter taxable profit, not turnover.',
+          ),
+          _moneyField(
+            _foreignSource,
+            'Qualifying foreign-source income (gross)',
+            helper: 'Only gains/profits from a foreign source, earned in foreign currency and remitted through a bank to Sri Lanka.',
           ),
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,
@@ -216,6 +265,23 @@ class _TaxReportingScreenState extends State<TaxReportingScreen> {
             _otherReliefs,
             'Other confirmed reliefs',
             helper: 'Only deductions legally allowed against aggregate assessable income; verify eligibility.',
+          ),
+          const Divider(height: 28),
+          const Text(
+            'Foreign-income taxable allocation',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          ),
+          const Text(
+            'The IRD return calculates total taxable income after reliefs, then classifies the taxable portion under the applicable rate. Enter only the portion of each qualifying foreign-income category that remains taxable after allocating reliefs/qualifying payments. These amounts must not exceed the gross qualifying amounts above or total taxable income. If you cannot confirm the allocation, do not guess.',
+          ),
+          const SizedBox(height: 12),
+          _moneyField(
+            _taxableForeignService,
+            'Taxable foreign-service income after reliefs',
+          ),
+          _moneyField(
+            _taxableForeignSource,
+            'Taxable foreign-source income after reliefs',
           ),
           _moneyField(
             _taxPaid,
@@ -271,6 +337,10 @@ class _TaxReportingScreenState extends State<TaxReportingScreen> {
                     _resultRow('Personal relief', _result!.personalReliefCents),
                     _resultRow('Other reliefs', _result!.otherReliefsCents),
                     _resultRow('Taxable income', _result!.taxableIncomeCents),
+                    _resultRow('Normal-rate taxable income', _result!.normalRateTaxableIncomeCents),
+                    _resultRow('Foreign special-rate taxable income', _result!.specialRateTaxableIncomeCents),
+                    _resultRow('Tax on normal-rate income', _result!.normalRateIncomeTaxCents),
+                    _resultRow('Tax on qualifying foreign income (6% / 15%)', _result!.specialRateIncomeTaxCents),
                     _resultRow('Estimated income tax', _result!.incomeTaxCents),
                     _resultRow(
                       'Estimated capital gains tax',
