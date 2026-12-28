@@ -29,6 +29,7 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
   }
 
   Future<void> _openStore() async {
+    final generation = ++_storeGeneration;
     if (mounted) {
       setState(() {
         _opening = true;
@@ -36,7 +37,7 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
     }
     try {
       final store = await Store.open();
-      if (!mounted) {
+      if (!mounted || generation != _storeGeneration) {
         await store.close();
         return;
       }
@@ -45,7 +46,7 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
         _opening = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || generation != _storeGeneration) return;
       setState(() {
         _opening = false;
       });
