@@ -110,18 +110,22 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
   Future<void> _relockIfAway() async {
     final left = _leftAt;
     _leftAt = null;
-    if (left == null || DateTime.now().difference(left).inSeconds < 60) return;
+    if (left == null) return;
+    final awaySeconds = DateTime.now().difference(left).inSeconds;
     final lock = await lockState();
     if (!mounted) return;
+    final mustLock = lock.on && (!lock.secure || awaySeconds >= 60);
+    if (!mustLock) {
+      setState(() => _deviceSecure = lock.secure);
+      return;
+    }
     final wasOpen = _locked == false;
     setState(() {
       _deviceSecure = lock.secure;
-      if (lock.on) {
-        _locked = true;
-        _didNotifyUnlocked = false;
-      }
+      _locked = true;
+      _didNotifyUnlocked = false;
     });
-    if (wasOpen && lock.on) widget.onLocked?.call();
+    if (wasOpen) widget.onLocked?.call();
   }
 
   @override
