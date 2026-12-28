@@ -2,6 +2,7 @@ import 'package:finance_app/security/device_key_vault.dart';
 import 'package:finance_app/workspace/device_identity_vault.dart';
 import 'package:finance_app/workspace/device_enrollment_protocol.dart';
 import 'package:finance_app/workspace/workspace_key_distribution.dart';
+import 'package:finance_app/workspace/workspace_key_vault.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class MemorySecureValueStore implements SecureValueStore {
@@ -22,12 +23,14 @@ void main() {
   late DeviceIdentityVault invitedVault;
   late DeviceIdentity owner;
   late DeviceIdentity invited;
+  late WorkspaceKeyVault invitedKeyVault;
 
   setUp(() async {
     ownerVault = DeviceIdentityVault(MemorySecureValueStore());
     invitedVault = DeviceIdentityVault(MemorySecureValueStore());
     owner = await ownerVault.getOrCreate(deviceId: ownerDeviceId);
     invited = await invitedVault.getOrCreate(deviceId: invitedDeviceId);
+    invitedKeyVault = WorkspaceKeyVault(MemorySecureValueStore());
   });
 
   Future<(DeviceEnrollmentOffer, DeviceEnrollmentAcceptance, String)> enrollment() async {
@@ -57,10 +60,12 @@ void main() {
     expect(encoded, isNot(contains(workspaceKey.toString())));
     final decoded = WorkspaceKeyEnvelope.decode(encoded);
     final recovered = await WorkspaceKeyDistribution.unwrap(
-      recipientVault: invitedVault, recipient: invited, envelope: decoded,
+      recipientVault: invitedVault, recipientKeyVault: invitedKeyVault, recipient: invited, envelope: decoded,
       offer: offer, acceptance: acceptance, confirmedPairingFingerprint: fingerprint,
     );
     expect(recovered, workspaceKey);
+    expect(await invitedKeyVault.activeVersion(workspaceId), 1);
+    expect(await invitedKeyVault.readKey(workspaceId: workspaceId, version: 1), workspaceKey);
   });
 
   test('key wrapping refuses invalid acceptance or missing owner approval', () async {
@@ -117,14 +122,14 @@ void main() {
     );
     await expectLater(
       WorkspaceKeyDistribution.unwrap(
-        recipientVault: invitedVault, recipient: invited, envelope: tampered,
+        recipientVault: invitedVault, recipientKeyVault: invitedKeyVault, recipient: invited, envelope: tampered,
         offer: offer, acceptance: acceptance, confirmedPairingFingerprint: fingerprint,
       ),
       throwsStateError,
     );
     await expectLater(
       WorkspaceKeyDistribution.unwrap(
-        recipientVault: ownerVault, recipient: owner, envelope: envelope,
+        recipientVault: ownerVault, recipientKeyVault: invitedKeyVault, recipient: owner, envelope: envelope,
         offer: offer, acceptance: acceptance, confirmedPairingFingerprint: fingerprint,
       ),
       throwsStateError,
@@ -152,7 +157,7 @@ void main() {
     );
     await expectLater(
       WorkspaceKeyDistribution.unwrap(
-        recipientVault: invitedVault, recipient: invited, envelope: moved,
+        recipientVault: invitedVault, recipientKeyVault: invitedKeyVault, recipient: invited, envelope: moved,
         offer: offer, acceptance: acceptance, confirmedPairingFingerprint: fingerprint,
       ),
       throwsStateError,
