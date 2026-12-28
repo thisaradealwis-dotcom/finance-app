@@ -60,6 +60,33 @@ void main() {
     expect(openedAfterUnlock, isTrue);
   });
 
+  testWidgets('removing the device credential relocks the app on resume',
+      (tester) async {
+    unlockAllowed = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => LockGate(
+          child: child!,
+          onUnlocked: () => openedAfterUnlock = true,
+          onLocked: () => closedAfterRelock = true,
+        ),
+        home: const Scaffold(body: Text('Sensitive finance records')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(openedAfterUnlock, isTrue);
+    expect(find.text('Sensitive finance records'), findsOneWidget);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    deviceSecure = false;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+
+    expect(find.text('My Finance is locked'), findsOneWidget);
+    expect(find.text('Sensitive finance records'), findsNothing);
+    expect(closedAfterRelock, isTrue);
+  });
+
   testWidgets('app lock fails closed when the phone credential has been removed',
       (tester) async {
     deviceSecure = false;
