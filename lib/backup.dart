@@ -160,7 +160,8 @@ class Backup {
                 !validInt(map['unit_price_cents'])) ||
             !validInt(map['updated_at']) ||
             !validFlag(map['verified']) ||
-            map['verified'] != 1) {
+            map['verified'] != 1 ||
+            !validFlag(map['is_adjustment'])) {
           throw bad;
         }
         final item = BillItemRecord.fromMap(map);
@@ -174,7 +175,8 @@ class Backup {
             item.category.trim().isEmpty ||
             item.quantity < 1 ||
             item.quantity > 999 ||
-            item.amountCents <= 0 ||
+            item.amountCents == 0 ||
+            (!item.isAdjustment && item.amountCents < 0) ||
             (item.unitPriceCents != null && item.unitPriceCents! <= 0) ||
             item.updatedAt < 0 ||
             !item.verified) {
