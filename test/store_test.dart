@@ -443,6 +443,22 @@ void main() {
       throwsArgumentError,
     );
     expect((await store.billItems(parent.id)).length, 2);
+
+    final unverified = BillItemRecord(
+      id: 'receipt-1-unverified',
+      entryId: parent.id,
+      description: 'Juice',
+      category: 'Food',
+      quantity: 1,
+      amountCents: 10000,
+      updatedAt: 100,
+      verified: false,
+    );
+    await expectLater(
+      store.saveBillExpense(parent, [items.first, unverified]),
+      throwsA(isA<ArgumentError>()),
+    );
+    expect((await store.billItems(parent.id)).length, 2);
   });
 
   test('bill item lines prevent parent expense amount drifting', () async {
