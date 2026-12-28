@@ -27,6 +27,8 @@ class Phase2KeyManager(private val context: Context) {
         private const val KEYSTORE = "AndroidKeyStore"
         private const val AUTH_WINDOW_SECONDS = 30
         private const val GCM_TAG_BITS = 128
+        private const val STATE_PREFS = "phase2_poc_key_state"
+        private const val KEY_PROVISIONED = "wrapping_key_provisioned"
     }
 
     data class Envelope(val version: Int, val iv: ByteArray, val ciphertext: ByteArray)
@@ -42,6 +44,10 @@ class Phase2KeyManager(private val context: Context) {
         requireSecureDeviceCredential()
         val store = KeyStore.getInstance(KEYSTORE).apply { load(null) }
         (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val state = context.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
+        check(!state.getBoolean(KEY_PROVISIONED, false)) {
+            "The previously provisioned Keystore key is missing; refusing to generate a replacement."
+        }
 
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
         val builder = KeyGenParameterSpec.Builder(
@@ -66,7 +72,12 @@ class Phase2KeyManager(private val context: Context) {
             builder.setUserAuthenticationValidityDurationSeconds(AUTH_WINDOW_SECONDS)
         }
         generator.init(builder.build())
-        return generator.generateKey()
+        val generated = generator.generateKey()
+        if (!state.edit().putBoolean(KEY_PROVISIONED, true).commit()) {
+            store.deleteEntry(KEY_ALIAS)
+            throw IllegalStateException("Could not persist POC key state; key creation was rolled back.")
+        }
+        return generated
     }
 
     fun isAuthenticationBound(key: SecretKey): Boolean {
@@ -92,7 +103,16 @@ class Phase2KeyManager(private val context: Context) {
         return cipher.doFinal(envelope.ciphertext)
     }
 
+    /** Explicit POC reset; never call automatically after key errors. */
     fun deletePocKey() {
+        val store = KeyStore.getInstance(KEYSTORE).apply { load(null) }
+        store.deleteEntry(KEY_ALIAS)
+        context.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
+            .edit().remove(KEY_PROVISIONED).commit()
+    }
+
+    /** Debug-only failure simulation: removes the alias but preserves its provisioned marker. */
+    fun simulateMissingKeyForPoc() {
         val store = KeyStore.getInstance(KEYSTORE).apply { load(null) }
         store.deleteEntry(KEY_ALIAS)
     }
