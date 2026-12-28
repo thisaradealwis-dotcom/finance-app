@@ -183,6 +183,7 @@ class _BillCaptureScreenState extends State<BillCaptureScreen> {
       MaterialPageRoute(
         builder: (reviewContext) => BillIntelligenceScreen(
           ocrText: text,
+          photoPath: widget.billPathForName(fileName),
           onConfirm: (draft) {
             Navigator.of(reviewContext).pop();
             widget.onConfirm(BillIntelligenceResult(
