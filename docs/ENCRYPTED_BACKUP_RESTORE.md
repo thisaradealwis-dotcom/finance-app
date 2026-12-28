@@ -7,9 +7,11 @@ Status: encrypted merge-restore implementation is present in PR #24. Automated v
 This feature restores an authenticated encrypted backup by **merging** it into the current store. It does not wipe or replace the existing database.
 
 - The encrypted envelope is authenticated and decrypted before any local file or database change.
+- The local photo store remains encrypted: restored attachment bytes are re-encrypted before being staged on disk.
 - The backup decoder validates the record schema, attachment manifest, filenames, sizes, and SHA-256 hashes.
 - Every attachment is staged in a temporary directory under the app's bill-photo directory.
 - Existing files are never overwritten. If a filename exists with different bytes, the imported photo receives a new unique name and the imported entry is remapped to it.
+- Local bill photos are stored as authenticated AES-256-GCM envelopes using a separate HKDF-derived key; preview uses decrypted bytes in memory, not plaintext cache files.
 - Files are renamed into their final locations before the database transaction begins.
 - `Store.restore()` merges entries, dues, statement links, accounts, and bill-item records in one SQLite transaction. Newer local records win; conflicting records with the same timestamp abort the transaction.
 - If the database transaction fails, files created by this restore attempt are removed. A process interruption may leave orphaned photo files, but it cannot leave committed database rows pointing to files that had not already been installed.
