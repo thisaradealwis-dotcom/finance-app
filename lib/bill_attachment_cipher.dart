@@ -106,7 +106,17 @@ class BillAttachmentCipher {
     if (await directory.exists()) {
       final hasLegacy = await legacy.exists();
       if (!hasLegacy && await _hasValidMarker(directory, databaseKey)) return;
-      final encrypted = await _directoryIsEncrypted(directory, databaseKey);
+      bool encrypted;
+      try {
+        encrypted = await _directoryIsEncrypted(directory, databaseKey);
+      } catch (_) {
+        if (!hasLegacy) rethrow;
+        await rollbackToLegacyDirectory(directory);
+        return migrateDirectory(
+          directory: directory,
+          databaseKey: databaseKey,
+        );
+      }
       if (encrypted) {
         if (hasLegacy) {
           try {
@@ -126,7 +136,11 @@ class BillAttachmentCipher {
         return;
       }
       if (hasLegacy) {
-        throw StateError('Conflicting bill-photo migration directories need recovery.');
+        await rollbackToLegacyDirectory(directory);
+        return migrateDirectory(
+          directory: directory,
+          databaseKey: databaseKey,
+        );
       }
       await _buildCandidate(directory, candidate, databaseKey);
       await _validateDirectoryMatches(directory, candidate, databaseKey);
