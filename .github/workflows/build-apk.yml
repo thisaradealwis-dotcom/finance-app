@@ -118,6 +118,7 @@ jobs:
           AAPT="$(ls "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)"
           "$AAPT" dump permissions "$APK" | tee apk-permissions.txt
           "$AAPT" dump xmltree "$APK" AndroidManifest.xml > merged-manifest.txt
+          python3 tool/audit_android_manifest.py apk-permissions.txt merged-manifest.txt
 
       - name: Upload merged manifest audit
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
