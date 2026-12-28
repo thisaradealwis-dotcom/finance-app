@@ -12,6 +12,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.CalendarContract
 import android.provider.Telephony
+import android.view.WindowManager
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
@@ -50,6 +51,20 @@ class MainActivity : FlutterActivity() {
     private var databaseKeyResult: MethodChannel.Result? = null
     private var pendingDatabaseKeyManager: DatabaseKeyManager? = null
     private var pendingDatabaseExists = false
+
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Protect financial screens from screenshots, screen recordings and task previews.
+        window.setFlags(
+            WindowManager.LayoutParams.FLAG_SECURE,
+            WindowManager.LayoutParams.FLAG_SECURE,
+        )
+    }
+
+    override fun onResume() {
+        super.onResume()
+        hideInRecents()
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -278,10 +293,18 @@ class MainActivity : FlutterActivity() {
     /** Asks for the phone's own PIN, pattern, password or fingerprint. */
     @Suppress("DEPRECATION")
     private fun unlock(result: MethodChannel.Result) {
-        val intent = keyguard().createConfirmDeviceCredentialIntent("My Finance", "Unlock to continue")
+        // App lock enabled without a secure device credential must fail closed.
+        if (!keyguard().isDeviceSecure) {
+            result.success(false)
+            return
+        }
+        val intent = keyguard().createConfirmDeviceCredentialIntent(
+            "My Finance",
+            "Unlock to continue",
+        )
         if (intent == null) {
-            // The phone has no screen lock, so there is nothing to ask for.
-            result.success(true)
+            // An unavailable credential prompt is not proof of identity.
+            result.success(false)
             return
         }
         if (unlocking != null) {
@@ -289,7 +312,12 @@ class MainActivity : FlutterActivity() {
             return
         }
         unlocking = result
-        startActivityForResult(intent, unlockCode)
+        try {
+            startActivityForResult(intent, unlockCode)
+        } catch (_: Exception) {
+            unlocking = null
+            result.success(false)
+        }
     }
 
     /** With the lock on, the recent apps list shows no picture of the records. */
