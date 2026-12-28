@@ -150,11 +150,24 @@ class BillAttachmentCipher {
     await directory.create(recursive: true);
   }
 
+  static Future<void> rollbackToLegacyDirectory(Directory directory) async {
+    final legacy = Directory('${directory.path}.legacy-plaintext');
+    final failed = Directory('${directory.path}.encrypted-failed');
+    if (!await legacy.exists()) return;
+    if (await directory.exists()) {
+      if (await failed.exists()) await failed.delete(recursive: true);
+      await directory.rename(failed.path);
+    }
+    await legacy.rename(directory.path);
+  }
+
   static Future<void> cleanupLegacyDirectory(Directory directory) async {
     final legacy = Directory('${directory.path}.legacy-plaintext');
     final candidate = Directory('${directory.path}.encrypted-candidate');
+    final failed = Directory('${directory.path}.encrypted-failed');
     if (await legacy.exists()) await legacy.delete(recursive: true);
     if (await candidate.exists()) await candidate.delete(recursive: true);
+    if (await failed.exists()) await failed.delete(recursive: true);
   }
 
   static Future<void> _buildCandidate(
