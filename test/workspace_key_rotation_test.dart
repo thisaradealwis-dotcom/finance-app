@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:finance_app/security/device_key_vault.dart';
 import 'package:finance_app/workspace/device_identity_vault.dart';
 import 'package:finance_app/workspace/workspace_key_rotation.dart';
+import 'package:finance_app/workspace/workspace_key_vault.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class MemorySecureValueStore implements SecureValueStore {
@@ -86,6 +87,17 @@ void main() {
       manifest: decodedManifest, envelope: decodedEnvelope,
       acknowledgement: decodedAcknowledgement,
     ), isTrue);
+    final localKeyVault = WorkspaceKeyVault(MemorySecureValueStore());
+    await localKeyVault.storeKey(
+      workspaceId: workspace, version: 2, key: newKey,
+    );
+    await WorkspaceKeyRotationProtocol.activateAfterAcknowledgements(
+      keyVault: localKeyVault,
+      manifest: decodedManifest,
+      envelopesByDevice: {member.deviceId: decodedEnvelope},
+      acknowledgementsByDevice: {member.deviceId: decodedAcknowledgement},
+    );
+    expect(await localKeyVault.activeVersion(workspace), 2);
     final tamperedAcknowledgement = WorkspaceKeyRotationAcknowledgement(
       version: acknowledgement.version,
       workspaceId: acknowledgement.workspaceId,
@@ -101,6 +113,25 @@ void main() {
       manifest: decodedManifest, envelope: decodedEnvelope,
       acknowledgement: tamperedAcknowledgement,
     ), isFalse);
+  });
+
+
+  test('new key remains inactive until all signed device acknowledgements arrive', () async {
+    final signed = await manifest();
+    final localKeyVault = WorkspaceKeyVault(MemorySecureValueStore());
+    await localKeyVault.storeKey(
+      workspaceId: workspace, version: 2, key: List<int>.filled(32, 6),
+    );
+    await expectLater(
+      WorkspaceKeyRotationProtocol.activateAfterAcknowledgements(
+        keyVault: localKeyVault,
+        manifest: signed,
+        envelopesByDevice: {},
+        acknowledgementsByDevice: {},
+      ),
+      throwsStateError,
+    );
+    expect(await localKeyVault.activeVersion(workspace), isNull);
   });
 
   test('removed device excluded from signed recipient list cannot decrypt', () async {
