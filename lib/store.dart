@@ -36,7 +36,8 @@ class SmsDecision {
 /// Local-first SQLite store. Every write that affects multiple records is
 /// committed in a single SQLite transaction.
 class Store {
-  Store._(this._db, this.billDir);
+  Store._(this._db, this.billDir, {String? databaseKey})
+      : _databaseKey = databaseKey;
 
   /// Creates a store around an already-open database for integration tests.
   Store.testing(Database database, Directory billDirectory)
@@ -52,6 +53,8 @@ class Store {
 
   final Database _db;
   final Directory billDir;
+  String? _databaseKey;
+  bool _closed = false;
 
   static Future<Store> open() async {
     final databasePath = p.join(await getDatabasesPath(), 'finance.db');
