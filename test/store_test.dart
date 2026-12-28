@@ -602,5 +602,8 @@ void main() {
     final saved = await store.billItems(parent.id);
     expect(saved.map((item) => item.amountCents), [18000, -1000]);
     expect(saved.fold<int>(0, (sum, item) => sum + item.amountCents), 17000);
+    final restored = Backup.decode((await store.backup()).encode());
+    expect(restored.billItems.last.isAdjustment, isTrue);
+    expect(restored.billItems.last.amountCents, -1000);
   });
 }
