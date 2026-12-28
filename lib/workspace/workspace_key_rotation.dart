@@ -580,7 +580,14 @@ class WorkspaceKeyRotationProtocol {
     required WorkspaceKeyRotationAcknowledgement acknowledgement,
   }) async {
     try {
+      validateEnvelopeShape(envelope);
       if (!await verifyManifest(manifest) ||
+          envelope.workspaceId != manifest.workspaceId ||
+          envelope.rotationId != manifest.rotationId ||
+          envelope.keyVersion != manifest.newKeyVersion ||
+          envelope.senderDeviceId != manifest.senderDeviceId ||
+          envelope.senderEncryptionPublicKey != manifest.senderEncryptionPublicKey ||
+          envelope.senderSigningPublicKey != manifest.senderSigningPublicKey ||
           acknowledgement.version != protocolVersion ||
           acknowledgement.workspaceId != manifest.workspaceId ||
           acknowledgement.rotationId != manifest.rotationId ||
@@ -589,6 +596,12 @@ class WorkspaceKeyRotationProtocol {
           acknowledgement.acknowledgedAtEpochMs < manifest.createdAtEpochMs) {
         return false;
       }
+      final envelopeSignatureValid = await DeviceIdentityVault.verifySignature(
+        signingPublicKey: manifest.senderSigningPublicKey,
+        message: utf8.encode(jsonEncode(envelope.unsignedJson())),
+        signatureBytes: base64Decode(envelope.signature),
+      );
+      if (!envelopeSignatureValid) return false;
       final recipient = manifest.recipients.where((r) =>
         r.deviceId == acknowledgement.deviceId &&
         r.deviceId == envelope.recipientDeviceId &&
