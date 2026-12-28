@@ -82,6 +82,7 @@ class Store {
         databaseKey: databaseKey,
       );
     }
+    await BillAttachmentCipher.cleanupRestoreStaging(billDir);
 
     final db = await openDatabase(
       databasePath,
