@@ -95,6 +95,7 @@ class WorkspaceDeltaEnvelope {
     required List<int> workspaceKey,
     required String expectedWorkspaceId,
     required int expectedKeyVersion,
+    required String expectedSenderSigningPublicKey,
   }) async {
     _validateKey(workspaceKey);
     _validateMetadata(workspaceId, deviceId, changeId, recordId,
@@ -105,6 +106,10 @@ class WorkspaceDeltaEnvelope {
     if (nonce.length != 12 || mac.length != 16 || cipherText.isEmpty ||
         cipherText.length > maxPayloadBytes) {
       throw const FormatException('Delta cryptographic fields are invalid.');
+    }
+    if (senderSigningPublicKey != expectedSenderSigningPublicKey ||
+        !await verifySignature(expectedSenderSigningPublicKey)) {
+      throw const FormatException('Delta sender signature is invalid or untrusted.');
     }
     return _aead.decrypt(
       SecretBox(cipherText, nonce: nonce, mac: Mac(mac)),
@@ -120,6 +125,8 @@ class WorkspaceDeltaEnvelope {
     'key_version': keyVersion, 'created_at_epoch_ms': createdAtEpochMs,
     'nonce': base64Encode(nonce), 'cipher_text': base64Encode(cipherText),
     'mac': base64Encode(mac),
+    'sender_signing_public_key': senderSigningPublicKey,
+    'signature': signature,
   };
 
   String encode() => jsonEncode(toJson());
@@ -133,7 +140,8 @@ class WorkspaceDeltaEnvelope {
           map['workspace_id'] is! String || map['device_id'] is! String ||
           map['change_id'] is! String || map['record_id'] is! String ||
           map['lamport_clock'] is! int || map['key_version'] is! int ||
-          map['created_at_epoch_ms'] is! int) {
+          map['created_at_epoch_ms'] is! int ||
+          map['sender_signing_public_key'] is! String || map['signature'] is! String) {
         throw const FormatException('Delta metadata is malformed.');
       }
       final workspaceId = map['workspace_id'] as String;
@@ -148,6 +156,8 @@ class WorkspaceDeltaEnvelope {
       final nonce = _decode(map['nonce'], 12, 'nonce');
       final cipher = _decode(map['cipher_text'], maxPayloadBytes, 'ciphertext');
       final mac = _decode(map['mac'], 16, 'authentication tag');
+      final senderSigningPublicKey = map['sender_signing_public_key'] as String;
+      final signature = map['signature'] as String;
       if (nonce.length != 12 || cipher.isEmpty || mac.length != 16) {
         throw const FormatException('Delta cryptographic fields are malformed.');
       }
@@ -156,6 +166,7 @@ class WorkspaceDeltaEnvelope {
         recordId: recordId, lamportClock: clock, keyVersion: keyVersion,
         createdAtEpochMs: created, nonce: List.unmodifiable(nonce),
         cipherText: List.unmodifiable(cipher), mac: List.unmodifiable(mac),
+        senderSigningPublicKey: senderSigningPublicKey, signature: signature,
       );
     } on FormatException {
       rethrow;
@@ -163,6 +174,37 @@ class WorkspaceDeltaEnvelope {
       throw const FormatException('Malformed workspace delta envelope.');
     }
   }
+
+  Future<bool> verifySignature(String trustedSigningPublicKey) async {
+    if (senderSigningPublicKey != trustedSigningPublicKey) return false;
+    try {
+      if (base64Decode(senderSigningPublicKey).length != 32 ||
+          base64Decode(signature).length != 64) return false;
+      return await DeviceIdentityVault.verifySignature(
+        signingPublicKey: trustedSigningPublicKey,
+        message: _signatureBytes(this),
+        signatureBytes: base64Decode(signature),
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static List<int> _signatureBytes(WorkspaceDeltaEnvelope envelope) =>
+      utf8.encode(jsonEncode({
+        'version': version,
+        'workspace_id': envelope.workspaceId,
+        'device_id': envelope.deviceId,
+        'change_id': envelope.changeId,
+        'record_id': envelope.recordId,
+        'lamport_clock': envelope.lamportClock,
+        'key_version': envelope.keyVersion,
+        'created_at_epoch_ms': envelope.createdAtEpochMs,
+        'nonce': base64Encode(envelope.nonce),
+        'cipher_text': base64Encode(envelope.cipherText),
+        'mac': base64Encode(envelope.mac),
+        'sender_signing_public_key': envelope.senderSigningPublicKey,
+      }));
 
   String objectName() =>
       '${workspaceId}/${deviceId}_${lamportClock}_${changeId}.enc';
