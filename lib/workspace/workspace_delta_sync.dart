@@ -140,7 +140,7 @@ class WorkspaceDeltaEnvelope {
   }
 
   String objectName() =>
-      '$workspaceId/$deviceId_$lamportClock_$changeId.enc';
+      '${workspaceId}/${deviceId}_${lamportClock}_${changeId}.enc';
 
   static List<int> _aad(String workspaceId, String deviceId, String changeId,
       String recordId, int clock, int keyVersion, int created) =>
