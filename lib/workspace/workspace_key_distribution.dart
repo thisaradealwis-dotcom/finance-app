@@ -4,6 +4,7 @@ import 'package:cryptography/cryptography.dart';
 
 import 'device_enrollment_protocol.dart';
 import 'device_identity_vault.dart';
+import 'workspace_key_vault.dart';
 
 class WorkspaceKeyEnvelope {
   const WorkspaceKeyEnvelope({
@@ -214,6 +215,7 @@ class WorkspaceKeyDistribution {
 
   static Future<List<int>> unwrap({
     required DeviceIdentityVault recipientVault,
+    required WorkspaceKeyVault recipientKeyVault,
     required DeviceIdentity recipient,
     required WorkspaceKeyEnvelope envelope,
     required DeviceEnrollmentOffer offer,
@@ -289,6 +291,27 @@ class WorkspaceKeyDistribution {
         ),
       );
       if (clear.length != 32) throw const FormatException('Workspace key must be 256 bits.');
+      final currentVersion = await recipientKeyVault.activeVersion(envelope.workspaceId);
+      if (currentVersion == envelope.workspaceKeyVersion) {
+        final installed = await recipientKeyVault.readKey(
+          workspaceId: envelope.workspaceId,
+          version: envelope.workspaceKeyVersion,
+        );
+        if (!_sameKey(installed, clear)) {
+          throw StateError('A different workspace key is already installed for this version.');
+        }
+      } else {
+        if (currentVersion != null && currentVersion > envelope.workspaceKeyVersion) {
+          throw StateError('Workspace-key import cannot roll back the active version.');
+        }
+        await recipientKeyVault.rotate(
+          workspaceId: envelope.workspaceId,
+          newVersion: envelope.workspaceKeyVersion,
+          newKey: clear,
+          expectedDeviceIds: const {},
+          acknowledgedDeviceIds: const {},
+        );
+      }
       return clear;
     } on SecretBoxAuthenticationError {
       throw StateError('Workspace-key envelope authentication failed.');
@@ -387,6 +410,15 @@ class WorkspaceKeyDistribution {
     _decodeLength(envelope.mac, 16, 'AES-GCM tag');
     _decodeLength(envelope.signature, 64, 'Ed25519 signature');
     _decodeLength(envelope.ciphertext, 32, 'Workspace-key ciphertext');
+  }
+
+  static bool _sameKey(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+    var difference = 0;
+    for (var i = 0; i < a.length; i++) {
+      difference |= a[i] ^ b[i];
+    }
+    return difference == 0;
   }
 
   static void _decodeLength(String value, int expected, String label) {
