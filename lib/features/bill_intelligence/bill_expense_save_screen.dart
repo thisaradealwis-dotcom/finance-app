@@ -71,6 +71,7 @@ class _BillExpenseSaveScreenState extends State<BillExpenseSaveScreen> {
           unitPriceCents: item.unitPriceCents,
           amountCents: item.amountCents,
           updatedAt: timestamp,
+          verified: true,
         ),
     ];
 
