@@ -69,7 +69,7 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
     if (!mounted) return;
     setState(() {
       _deviceSecure = state.secure;
-      _locked = state.on;
+      _locked = state.on || !state.secure;
     });
     if (_locked == true) {
       await _unlock();
@@ -115,7 +115,7 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
     final awaySeconds = DateTime.now().difference(left).inSeconds;
     final lock = await lockState();
     if (!mounted) return;
-    final mustLock = lock.on && (!lock.secure || awaySeconds >= 60);
+    final mustLock = !lock.secure || (lock.on && awaySeconds >= 60);
     if (!mustLock) {
       setState(() => _deviceSecure = lock.secure);
       return;
