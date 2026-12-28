@@ -230,6 +230,13 @@ class LegacyDatabaseMigration {
           databaseKey,
           billDirectory,
         );
+      } else if (await source.exists()) {
+        await _validateAgainstPlaintextSource(
+          databasePath,
+          source.path,
+          databaseKey,
+          billDirectory,
+        );
       } else {
         await _validateEncryptedOnly(
           databasePath,
@@ -291,10 +298,25 @@ class LegacyDatabaseMigration {
     String legacyPath,
     String key,
     Directory billDirectory,
+  ) =>
+      _validateAgainstPlaintextSource(
+        encryptedPath,
+        legacyPath,
+        key,
+        billDirectory,
+      );
+
+  static Future<void> _validateAgainstPlaintextSource(
+    String encryptedPath,
+    String plaintextSourcePath,
+    String key,
+    Directory billDirectory,
   ) async {
-    final stagedSource = File(_sourcePath(encryptedPath));
+    // Use a separate verification copy so a crash-recovery source file is
+    // never deleted or overwritten before the encrypted candidate is proven.
+    final stagedSource = File('$encryptedPath.migration-verify-source');
     await _deleteDatabaseSet(stagedSource.path);
-    await _copyDatabaseSet(legacyPath, stagedSource.path);
+    await _copyDatabaseSet(plaintextSourcePath, stagedSource.path);
     Database? sourceDb;
     try {
       sourceDb = await openDatabase(stagedSource.path);
