@@ -3,6 +3,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:finance_app/features/bill_intelligence/bill_intelligence.dart';
 import 'package:finance_app/features/bill_intelligence/bill_intelligence_screen.dart';
 
+FilledButton confirmationButton(WidgetTester tester) =>
+    tester.widget<FilledButton>(find.byType(FilledButton).last);
+
+Future<void> revealConfirmation(WidgetTester tester) async {
+  await tester.scrollUntilVisible(
+    find.text('Confirm verified items'),
+    250,
+    scrollable: find.byType(Scrollable).first,
+  );
+}
+
 void main() {
   testWidgets('requires review and total match before confirmation', (tester) async {
     BillOcrDraft? confirmed;
@@ -13,28 +24,27 @@ void main() {
       ),
     ));
 
-    final confirm = find.text('Confirm verified items');
-    expect(tester.widget<FilledButton>(find.ancestor(
-      of: confirm,
-      matching: find.byType(FilledButton),
-    )).onPressed, isNull);
+    await revealConfirmation(tester);
+    expect(confirmationButton(tester).onPressed, isNull);
 
-    final checks = find.byType(CheckboxListTile);
-    await tester.ensureVisible(checks.at(0));
-    await tester.tap(checks.at(0));
+    await tester.scrollUntilVisible(
+      find.byType(CheckboxListTile).at(0),
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.byType(CheckboxListTile).at(0));
     await tester.pump();
-    await tester.ensureVisible(find.byType(CheckboxListTile).at(1));
+    await tester.scrollUntilVisible(
+      find.byType(CheckboxListTile).at(1),
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.byType(CheckboxListTile).at(1));
     await tester.pump();
 
-    final button = tester.widget<FilledButton>(find.ancestor(
-      of: confirm,
-      matching: find.byType(FilledButton),
-    ));
-    expect(button.onPressed, isNotNull);
-
-    await tester.ensureVisible(confirm);
-    await tester.tap(confirm);
+    await revealConfirmation(tester);
+    expect(confirmationButton(tester).onPressed, isNotNull);
+    await tester.tap(find.text('Confirm verified items'));
     await tester.pump();
 
     expect(confirmed, isNotNull);
@@ -50,24 +60,40 @@ void main() {
       ),
     ));
 
+    await tester.scrollUntilVisible(
+      find.text('SHOP NAME'),
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('SHOP NAME'), findsOneWidget);
-    final confirm = find.text('Confirm verified items');
-    var button = tester.widget<FilledButton>(find.ancestor(
-      of: confirm,
-      matching: find.byType(FilledButton),
-    ));
-    expect(button.onPressed, isNull);
+    await tester.scrollUntilVisible(
+      find.text('Confirm verified items'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(confirmationButton(tester).onPressed, isNull);
 
+    await tester.scrollUntilVisible(
+      find.byTooltip('Mark as non-item text'),
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.byTooltip('Mark as non-item text'));
     await tester.pump();
+
+    await tester.scrollUntilVisible(
+      find.byType(CheckboxListTile).first,
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.byType(CheckboxListTile).first);
     await tester.pump();
-
-    button = tester.widget<FilledButton>(find.ancestor(
-      of: confirm,
-      matching: find.byType(FilledButton),
-    ));
-    expect(button.onPressed, isNotNull);
+    await tester.scrollUntilVisible(
+      find.text('Confirm verified items'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(confirmationButton(tester).onPressed, isNotNull);
   });
 
   testWidgets('mismatched bill total prevents confirmation', (tester) async {
@@ -78,15 +104,25 @@ void main() {
       ),
     ));
 
+    await tester.scrollUntilVisible(
+      find.byType(CheckboxListTile).first,
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.byType(CheckboxListTile).first);
     await tester.pump();
 
+    await tester.scrollUntilVisible(
+      find.textContaining('does not match the bill total'),
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.textContaining('does not match the bill total'), findsOneWidget);
-    final confirm = find.text('Confirm verified items');
-    final button = tester.widget<FilledButton>(find.ancestor(
-      of: confirm,
-      matching: find.byType(FilledButton),
-    ));
-    expect(button.onPressed, isNull);
+    await tester.scrollUntilVisible(
+      find.text('Confirm verified items'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(confirmationButton(tester).onPressed, isNull);
   });
 }
