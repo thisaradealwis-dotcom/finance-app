@@ -519,7 +519,7 @@ void main() {
     final restored = Backup.decode(backup.encode());
 
     expect(restored.billItems.single.toMap(), item.toMap());
-    final invalid = backup.encode().replaceFirst('"amount_cents":12500,"updated_at":100}', '"amount_cents":12400,"updated_at":100}');
+    final invalid = backup.encode().replaceFirst('"amount_cents":12500,"updated_at":100,"verified":1}', '"amount_cents":12400,"updated_at":100,"verified":1}');
     expect(() => Backup.decode(invalid), throwsFormatException);
   });
 
