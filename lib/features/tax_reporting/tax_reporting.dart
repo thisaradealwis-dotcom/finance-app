@@ -4,7 +4,7 @@
 /// provide amounts that have been reviewed and classified by the user.
 /// All money is represented as integer LKR cents.
 ///
-/// Rule sources: IRD PN/IT/2025-01 and SEC/PN/IT/2026/02.
+/// Rule sources: IRD PN/IT/2025-01; Inland Revenue (Amendment) Act No. 2 of 2025, s.3(1)(d); IRD Guide to IIT Y/A 2025/2026, Schedule 8 and Other Special Tax Rates.
 class TaxIncomeAmounts {
   const TaxIncomeAmounts({
     this.employmentCents = 0,
