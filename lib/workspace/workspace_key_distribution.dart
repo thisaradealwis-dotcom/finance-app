@@ -82,7 +82,7 @@ class WorkspaceKeyEnvelope {
         mac: map['mac'] as String,
         signature: map['signature'] as String,
       );
-      _validateShape(result);
+      WorkspaceKeyDistribution.validateEnvelopeShape(result);
       return result;
     } on FormatException {
       rethrow;
@@ -326,7 +326,7 @@ class WorkspaceKeyDistribution {
     }
   }
 
-  static void _validateShape(WorkspaceKeyEnvelope envelope) {
+  static void validateEnvelopeShape(WorkspaceKeyEnvelope envelope) {
     if (envelope.version != envelopeVersion ||
         envelope.workspaceId.trim().isEmpty ||
         envelope.workspaceId.length > 128 ||
