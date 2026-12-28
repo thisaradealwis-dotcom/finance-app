@@ -187,6 +187,12 @@ jobs:
             flutter test integration_test/legacy_database_migration_test.dart -d emulator-5554
             python3 tool/smoke.py "$(ls finance-app.apk 2>/dev/null || echo build/app/outputs/flutter-apk/app-release.apk)" $(ls older-*.apk 2>/dev/null)
 
+      - name: Preserve the PR smoke-test APK
+        if: github.event_name == 'pull_request'
+        run: |
+          mkdir -p build/pr-artifact
+          cp build/app/outputs/flutter-apk/app-release.apk build/pr-artifact/finance-app-pr.apk
+
       # This isolated package ID allows physical-device testing without
       # touching an existing production installation or its financial data.
       - name: Build isolated QA APK for physical-device validation
@@ -237,7 +243,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: finance-app-pr-${{ github.event.pull_request.number }}-run-${{ github.run_number }}
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: build/pr-artifact/finance-app-pr.apk
           if-no-files-found: error
           retention-days: 14
 
