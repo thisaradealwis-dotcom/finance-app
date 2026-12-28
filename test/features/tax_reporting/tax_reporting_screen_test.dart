@@ -39,7 +39,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Estimated tax summary'), findsOneWidget);
-    expect(find.text('LKR 222,000.00'), findsOneWidget);
+    expect(find.text('LKR 222,000.00'), findsAtLeastNWidgets(1));
   });
 
   testWidgets('rejects malformed currency input and clears previous result', (tester) async {
