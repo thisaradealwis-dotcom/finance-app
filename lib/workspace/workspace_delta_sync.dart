@@ -3,6 +3,8 @@ import 'dart:math';
 
 import 'package:cryptography/cryptography.dart';
 
+import 'device_identity_vault.dart';
+
 /// Immutable, client-encrypted change record for append-only Drive transport.
 class WorkspaceDeltaEnvelope {
   WorkspaceDeltaEnvelope._({
@@ -16,6 +18,8 @@ class WorkspaceDeltaEnvelope {
     required this.nonce,
     required this.cipherText,
     required this.mac,
+    required this.senderSigningPublicKey,
+    required this.signature,
   });
 
   static const int version = 1;
@@ -32,6 +36,8 @@ class WorkspaceDeltaEnvelope {
   final List<int> nonce;
   final List<int> cipherText;
   final List<int> mac;
+  final String senderSigningPublicKey;
+  final String signature;
 
   static Future<WorkspaceDeltaEnvelope> encrypt({
     required String workspaceId,
@@ -43,9 +49,14 @@ class WorkspaceDeltaEnvelope {
     required int createdAtEpochMs,
     required List<int> workspaceKey,
     required List<int> payload,
+    required DeviceIdentityVault signingVault,
+    required DeviceIdentity senderIdentity,
   }) async {
     _validateMetadata(workspaceId, deviceId, changeId, recordId,
         lamportClock, keyVersion, createdAtEpochMs);
+    if (senderIdentity.deviceId != deviceId) {
+      throw ArgumentError('Delta signing identity must match its device ID.');
+    }
     _validateKey(workspaceKey);
     if (payload.isEmpty || payload.length > maxPayloadBytes ||
         payload.any((v) => v < 0 || v > 255)) {
@@ -57,12 +68,26 @@ class WorkspaceDeltaEnvelope {
     final box = await _aead.encrypt(
       payload, secretKey: SecretKey(workspaceKey), nonce: nonce, aad: aad,
     );
-    return WorkspaceDeltaEnvelope._(
+    final unsigned = WorkspaceDeltaEnvelope._(
       workspaceId: workspaceId, deviceId: deviceId, changeId: changeId,
       recordId: recordId, lamportClock: lamportClock, keyVersion: keyVersion,
       createdAtEpochMs: createdAtEpochMs, nonce: List.unmodifiable(nonce),
       cipherText: List.unmodifiable(box.cipherText),
       mac: List.unmodifiable(box.mac.bytes),
+      senderSigningPublicKey: senderIdentity.signingPublicKey,
+      signature: '',
+    );
+    final signature = await signingVault.sign(
+      deviceId: deviceId, message: _signatureBytes(unsigned),
+    );
+    return WorkspaceDeltaEnvelope._(
+      workspaceId: unsigned.workspaceId, deviceId: unsigned.deviceId,
+      changeId: unsigned.changeId, recordId: unsigned.recordId,
+      lamportClock: unsigned.lamportClock, keyVersion: unsigned.keyVersion,
+      createdAtEpochMs: unsigned.createdAtEpochMs, nonce: unsigned.nonce,
+      cipherText: unsigned.cipherText, mac: unsigned.mac,
+      senderSigningPublicKey: unsigned.senderSigningPublicKey,
+      signature: base64Encode(signature),
     );
   }
 
