@@ -65,6 +65,9 @@ jobs:
           # The PDF reader brings an old Bouncy Castle with known faults.
           printf '%s\n' 'configurations.all {' '    resolutionStrategy {' '        force("org.bouncycastle:bcprov-jdk15to18:1.87")' '        force("org.bouncycastle:bcpkix-jdk15to18:1.87")' '        force("org.bouncycastle:bcutil-jdk15to18:1.87")' '    }' '}' >> "$G"
 
+      - name: Prepare bundled offline OCR language models
+        run: bash tool/prepare_ocr_assets.sh
+
       - run: flutter pub get
 
       - name: List outdated packages
