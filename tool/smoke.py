@@ -124,8 +124,16 @@ def backup_file():
 
 
 def waiting_jobs():
+    """Ids of this app's waiting jobs. Newer Android puts a name before the #."""
     out = adb('shell', 'dumpsys', 'jobscheduler')
-    return len({l.strip().split(':')[0] for l in out.splitlines() if 'JOB #' in l and PKG in l})
+    ids = set()
+    for line in out.splitlines():
+        line = line.strip()
+        if line.startswith('JOB') and PKG in line:
+            found = re.search(r'#?u\d+a\d+/\d+', line)
+            if found:
+                ids.add(found.group(0))
+    return len(ids)
 
 
 def tap_field(index, text):
@@ -160,6 +168,8 @@ def bill_schedules_reminders():
     time.sleep(5)
     after = waiting_jobs()
     if after < before + 3:
+        out = adb('shell', 'dumpsys', 'jobscheduler')
+        print('\n'.join([l for l in out.splitlines() if PKG in l][:60]))
         fail(f'reminders were not scheduled: {before} jobs before, {after} after')
     print(f'ok: reminders waiting ({before} -> {after})')
 
