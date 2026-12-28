@@ -88,13 +88,17 @@ void main() {
 
   testWidgets('uses selected Sinhala OCR language', (tester) async {
     final engine = FakeBillOcrEngine();
+    ImageSource? selectedSource;
 
     await tester.pumpWidget(MaterialApp(
       home: BillCaptureScreen(
         keepPhoto: (_) async => 'private-receipt.jpg',
         billPathForName: (_) => savedPhoto.path,
         ocrEngine: engine,
-        pickImage: (_) async => XFile(sourcePhoto.path),
+        pickImage: (source) async {
+          selectedSource = source;
+          return XFile(sourcePhoto.path);
+        },
         onConfirm: (_) {},
       ),
     ));
@@ -103,10 +107,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Sinhala').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Choose photo'));
+    await tester.tap(find.text('Take photo'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 10));
 
+    expect(selectedSource, ImageSource.camera);
     expect(engine.language, BillOcrLanguage.sinhala);
   });
 }
