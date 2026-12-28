@@ -29,7 +29,7 @@ void main() {
 
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('bill-item-verify-ocr-1')),
-      180,
+      -180,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.tap(find.byKey(const ValueKey('bill-item-verify-ocr-1')));
@@ -64,7 +64,7 @@ void main() {
 
     await tester.scrollUntilVisible(
       find.byTooltip('Mark as non-item text'),
-      180,
+      -180,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.tap(find.byTooltip('Mark as non-item text'));
@@ -72,7 +72,7 @@ void main() {
 
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('bill-item-verify-ocr-2')),
-      180,
+      -180,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.tap(find.byKey(const ValueKey('bill-item-verify-ocr-2')));
