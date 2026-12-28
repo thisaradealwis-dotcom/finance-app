@@ -1089,6 +1089,7 @@ class Store {
 
   Future<Uint8List> encodeBillBytes(String name, List<int> plaintext) async {
     _ensureOpen();
+    _billFile(name); // Validate reserved names and path safety before encryption.
     final key = _databaseKey;
     if (key == null) return Uint8List.fromList(plaintext);
     return BillAttachmentCipher.encryptBytes(plaintext, key, fileName: name);
