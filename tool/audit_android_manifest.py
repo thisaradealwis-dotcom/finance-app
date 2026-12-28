@@ -36,13 +36,13 @@ if missing:
 if "android.permission.INTERNET" in actual:
     raise SystemExit("The finance app must not request INTERNET permission.")
 
-if not re.search(r"android:allowBackup\\([^)]*\\)=\\(type 0x12\\)0x0", manifest_text):
+if not re.search(r"android:allowBackup\([^)]*\)=\(type 0x12\)0x0", manifest_text):
     raise SystemExit("Merged manifest must explicitly set android:allowBackup=false.")
 
 for attribute in (
-    r"android:debuggable\\([^)]*\\)=true",
-    r"android:usesCleartextTraffic\\([^)]*\\)=true",
-    r"android:requestLegacyExternalStorage\\([^)]*\\)=true",
+    r"android:debuggable\([^)]*\)=true",
+    r"android:usesCleartextTraffic\([^)]*\)=true",
+    r"android:requestLegacyExternalStorage\([^)]*\)=true",
 ):
     if re.search(attribute, manifest_text):
         raise SystemExit("Unsafe merged manifest attribute detected: " + attribute)
