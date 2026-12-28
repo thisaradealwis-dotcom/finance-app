@@ -41,6 +41,86 @@ void main() {
     );
   });
 
+  test('ciphertext cannot be moved to a different filename', () async {
+    final plaintext = [11, 22, 33, 44];
+    final encrypted = await BillAttachmentCipher.encryptBytes(
+      plaintext,
+      databaseKey,
+      fileName: 'receipt-a.jpg',
+    );
+    await expectLater(
+      BillAttachmentCipher.decryptBytes(
+        encrypted,
+        databaseKey,
+        fileName: 'receipt-b.jpg',
+      ),
+      throwsA(anything),
+    );
+  });
+
+  test('repairs a stale directory manifest after authenticating every photo', () async {
+    final directory = Directory('${temporaryDirectory.path}/bills');
+    await directory.create(recursive: true);
+    const photo = [3, 6, 9, 12];
+    await File('${directory.path}/receipt.jpg').writeAsBytes(photo);
+    await BillAttachmentCipher.migrateDirectory(
+      directory: directory,
+      databaseKey: databaseKey,
+    );
+
+    final marker = File(
+      '${directory.path}/${BillAttachmentCipher.directoryMarkerFileName}',
+    );
+    await marker.writeAsString('tampered');
+
+    await BillAttachmentCipher.migrateDirectory(
+      directory: directory,
+      databaseKey: databaseKey,
+    );
+
+    expect(await marker.readAsString(), isNot('tampered'));
+    expect(
+      await BillAttachmentCipher.decryptBytes(
+        await File('${directory.path}/receipt.jpg').readAsBytes(),
+        databaseKey,
+        fileName: 'receipt.jpg',
+      ),
+      photo,
+    );
+  });
+
+  test('preserves both photo copies when an activated file fails authentication', () async {
+    final directory = Directory('${temporaryDirectory.path}/bills');
+    await directory.create(recursive: true);
+    const photo = [4, 8, 12, 16];
+    await File('${directory.path}/receipt.jpg').writeAsBytes(photo);
+    await BillAttachmentCipher.migrateDirectory(
+      directory: directory,
+      databaseKey: databaseKey,
+    );
+
+    final active = File('${directory.path}/receipt.jpg');
+    final damaged = await active.readAsBytes();
+    damaged[damaged.length - 1] ^= 0x01;
+    await active.writeAsBytes(damaged, flush: true);
+
+    await expectLater(
+      BillAttachmentCipher.migrateDirectory(
+        directory: directory,
+        databaseKey: databaseKey,
+      ),
+      throwsA(anything),
+    );
+
+    final legacy = Directory('${directory.path}.legacy-plaintext');
+    expect(await legacy.exists(), isTrue);
+    expect(
+      await File('${legacy.path}/receipt.jpg').readAsBytes(),
+      photo,
+    );
+    expect(await active.exists(), isTrue);
+  });
+
   test('migrates all legacy photos and retains plaintext until cleanup', () async {
     final directory = Directory('${temporaryDirectory.path}/bills');
     await directory.create(recursive: true);
