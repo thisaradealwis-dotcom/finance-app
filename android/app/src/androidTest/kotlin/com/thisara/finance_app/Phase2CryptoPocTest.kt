@@ -145,6 +145,10 @@ class Phase2CryptoPocTest {
             assertTrue(cursor.moveToFirst())
             assertEquals("SYNTHETIC_MIGRATION_ROW", cursor.getString(0))
         }
+        reopened.rawQuery("PRAGMA integrity_check", null).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("ok", cursor.getString(0))
+        }
 
         // An interrupted copy must roll back as a unit; source is never modified.
         reopened.beginTransaction()
