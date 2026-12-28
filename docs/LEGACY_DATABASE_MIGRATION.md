@@ -47,7 +47,7 @@ These are implementation claims, not a completed validation result. The exact cu
 - Open only the staged copy without a SQLCipher password, allowing SQLite to recover committed WAL content on the staged copy.
 - Run `PRAGMA integrity_check`; abort unless the result is exactly `ok`.
 - Record schema object names and row counts for every user table. These are validation metadata only; do not log row contents.
-- Validate that every non-empty `entries.bill_file` is a safe filename and that its referenced file exists. Do not alter the bill directory.
+- Validate that every non-empty `entries.bill_file` is a safe filename. If a legacy record already points to a missing photo, preserve the record and reference rather than blocking access to the ledger; the missing image remains unavailable and is not fabricated. Reject links and directories at attachment paths. Do not alter the bill directory.
 
 ### 3. Export into a new encrypted candidate
 
