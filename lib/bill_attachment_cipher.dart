@@ -225,6 +225,7 @@ class BillAttachmentCipher {
         throw StateError('Bill-photo encryption verification failed.');
       }
     }
+    await _writeMarker(candidate, databaseKey);
   }
 
   static Future<bool> _directoryIsEncrypted(
