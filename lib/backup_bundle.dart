@@ -14,8 +14,8 @@ class EncryptedBackupBundle {
   EncryptedBackupBundle._();
 
   static const int formatVersion = 1;
-  static const int _maxAttachmentBytes = 12 * 1024 * 1024;
-  static const int _maxBundleBytes = 64 * 1024 * 1024;
+  static const int _maxAttachmentBytes = 5 * 1024 * 1024;
+  static const int _maxBundleBytes = 12 * 1024 * 1024;
   static const String _magic = 'FINANCE_BACKUP_BUNDLE';
 
   static final Sha256 _sha256 = Sha256();
