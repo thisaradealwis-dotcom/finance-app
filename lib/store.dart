@@ -1063,26 +1063,7 @@ class Store {
     if (name.isEmpty ||
         p.basename(name) != name ||
         name.contains('..') ||
-        !RegExp(r'^[A-Za-z0-9._-]{1,128}
-
-  Future<void> removeBill(String name) async {
-    if (name.isEmpty) return;
-    final file = _billFile(name);
-    if (await file.exists()) await file.delete();
-  }
-
-  void _ensureOpen() {
-    if (_closed) throw StateError('The financial store is closed.');
-  }
-
-  Future<void> close() async {
-    if (_closed) return;
-    _closed = true;
-    _databaseKey = null;
-    await _db.close();
-  }
-}
-).hasMatch(name)) {
+        !RegExp(r'^[A-Za-z0-9._-]{1,128}$').hasMatch(name)) {
       throw ArgumentError('Invalid bill attachment name');
     }
     return File(p.join(billDir.path, name));
@@ -1113,22 +1094,13 @@ class Store {
   }
 
   Future<String> keepBill(String sourcePath) async {
+    _ensureOpen();
     final source = File(sourcePath);
     if (!await source.exists()) {
       throw FileSystemException('Selected bill photo no longer exists');
     }
     final extension = p.extension(sourcePath).toLowerCase();
-    final safeExtension = RegExp(r'^\.[a-z0-9]{1,8}
-
-  Future<void> removeBill(String name) async {
-    if (name.isEmpty) return;
-    final file = _billFile(name);
-    if (await file.exists()) await file.delete();
-  }
-
-  Future<void> close() => _db.close();
-}
-).hasMatch(extension)
+    final safeExtension = RegExp(r'^\.[a-z0-9]{1,8}$').hasMatch(extension)
         ? extension
         : '.img';
     final name = '${newId()}$safeExtension';
@@ -1137,10 +1109,20 @@ class Store {
   }
 
   Future<void> removeBill(String name) async {
+    _ensureOpen();
     if (name.isEmpty) return;
     final file = _billFile(name);
     if (await file.exists()) await file.delete();
   }
 
-  Future<void> close() => _db.close();
+  void _ensureOpen() {
+    if (_closed) throw StateError('The financial store is closed.');
+  }
+
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    _databaseKey = null;
+    await _db.close();
+  }
 }
