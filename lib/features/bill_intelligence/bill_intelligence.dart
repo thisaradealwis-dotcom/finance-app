@@ -12,6 +12,7 @@ class BillItemDraft {
     this.quantity = 1,
     this.unitPriceCents,
     this.category = 'Other',
+    this.isAdjustment = false,
     this.amountValid = true,
     this.quantityValid = true,
     this.unitPriceValid = true,
@@ -24,6 +25,7 @@ class BillItemDraft {
   final int quantity;
   final int? unitPriceCents;
   final String category;
+  final bool isAdjustment;
   final bool amountValid;
   final bool quantityValid;
   final bool unitPriceValid;
@@ -36,6 +38,7 @@ class BillItemDraft {
     int? unitPriceCents,
     bool clearUnitPrice = false,
     String? category,
+    bool? isAdjustment,
     bool? amountValid,
     bool? quantityValid,
     bool? unitPriceValid,
@@ -49,6 +52,7 @@ class BillItemDraft {
         unitPriceCents:
             clearUnitPrice ? null : (unitPriceCents ?? this.unitPriceCents),
         category: category ?? this.category,
+        isAdjustment: isAdjustment ?? this.isAdjustment,
         amountValid: amountValid ?? this.amountValid,
         quantityValid: quantityValid ?? this.quantityValid,
         unitPriceValid: unitPriceValid ?? this.unitPriceValid,
@@ -83,7 +87,7 @@ class BillOcrDraft {
             item.quantityValid &&
             item.unitPriceValid &&
             item.quantity > 0 &&
-            item.amountCents > 0,
+            (item.isAdjustment ? item.amountCents != 0 : item.amountCents > 0),
       );
 
   bool get totalMatches =>
@@ -133,6 +137,22 @@ class BillTextParser {
     caseSensitive: false,
   );
 
+  static final RegExp _subtotalLine = RegExp(
+    r'^sub\\s*total\\b',
+    caseSensitive: false,
+  );
+
+  static final RegExp _adjustmentLine = RegExp(
+    r'^(?:vat|tax|service\\s*charge|delivery\\s*fee|packing\\s*fee|'
+    r'discount|coupon|promotion)\\b',
+    caseSensitive: false,
+  );
+
+  static final RegExp _discountLine = RegExp(
+    r'^(?:discount|coupon|promotion)\\b',
+    caseSensitive: false,
+  );
+
   static final RegExp _dateOnlyLine = RegExp(
     r'^(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|'
     r'\d{1,2}[-/]\d{1,2}[-/]\d{2,4})$',
@@ -170,6 +190,29 @@ class BillTextParser {
       if (_totalLine.hasMatch(line)) {
         final amount = _lastAmount(line);
         if (amount != null) total = amount;
+        continue;
+      }
+
+      if (_subtotalLine.hasMatch(line)) continue;
+
+      if (_adjustmentLine.hasMatch(line)) {
+        final match = _amountAtEnd.firstMatch(line);
+        if (match != null) {
+          final description = match.group(1)!.trim();
+          final amount = parseCents(match.group(2)!);
+          if (description.isNotEmpty && amount != null) {
+            if (amount == 0) continue;
+            final discount = _discountLine.hasMatch(line);
+            items.add(BillItemDraft(
+              id: 'ocr-$lineNumber',
+              description: description,
+              amountCents: discount ? -amount : amount,
+              isAdjustment: true,
+            ));
+            continue;
+          }
+        }
+        unresolved.add(line);
         continue;
       }
 
@@ -236,7 +279,19 @@ class BillTextParser {
     );
   }
 
-  int? _lastAmount(String line) {
+  int? parseSignedCents(String value) {
+  final trimmed = value.trim();
+  if (trimmed.startsWith('-')) {
+    final amount = parseCents(trimmed.substring(1));
+    return amount == null ? null : -amount;
+  }
+  if (trimmed.startsWith('+')) {
+    return parseCents(trimmed.substring(1));
+  }
+  return parseCents(trimmed);
+}
+
+int? _lastAmount(String line) {
     final matches = RegExp(
       r'(?:LKR\s*|Rs\.?\s*)?'
       r'((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)',
