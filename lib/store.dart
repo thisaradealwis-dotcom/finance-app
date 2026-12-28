@@ -10,6 +10,25 @@ import 'due.dart';
 import 'entry.dart';
 import 'matching.dart';
 
+/// One line of the SMS processing history.
+class SmsDecision {
+  const SmsDecision({
+    required this.sender,
+    required this.fingerprint,
+    required this.kind,
+    required this.decision,
+    required this.reason,
+    required this.occurredAt,
+  });
+
+  final String sender;
+  final String fingerprint;
+  final String kind;
+  final String decision;
+  final String reason;
+  final int occurredAt;
+}
+
 /// Local-first SQLite store. Every write that affects multiple records is
 /// committed in a single SQLite transaction.
 class Store {
@@ -31,7 +50,7 @@ class Store {
           CREATE TABLE entries (
             id TEXT PRIMARY KEY,
             is_income INTEGER NOT NULL CHECK (is_income IN (0, 1)),
-            amount_cents INTEGER NOT NULL CHECK (amount_cents != 0),
+            amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
             category TEXT NOT NULL,
             date TEXT NOT NULL,
             note TEXT NOT NULL,
@@ -165,9 +184,12 @@ class Store {
 
   /// Stores the user's answer for a line, with the new record if there is one.
   Future<void> saveLink(Link link, {Entry? add}) async {
-    if (add != null) await save(add);
-    await _db.insert('links', link.toMap(),
-        conflictAlgorithm: ConflictAlgorithm.replace);
+    if (add != null) _validateEntry(add);
+    await _db.transaction((txn) async {
+      if (add != null) await _saveEntry(txn, add);
+      await txn.insert('links', link.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace);
+    });
   }
 
   /// Takes back what was decided for a line. A record the import made is
@@ -361,19 +383,37 @@ class Store {
     required String decision,
     required String reason,
     required int occurredAt,
-  }) async {
-    final senderKey = _senderKey(sender);
-    if (senderKey.isEmpty || fingerprint.isEmpty || occurredAt < 0) return;
-    final id = 'audit-${_stableHash('$senderKey|$fingerprint|$occurredAt|$decision')}';
-    await _db.insert('sms_audit', {
-      'id': id,
-      'sender_key': senderKey,
-      'fingerprint': fingerprint,
-      'message_kind': kind,
-      'decision': decision,
-      'reason': reason,
-      'occurred_at': occurredAt,
-    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+  }) =>
+      recordSmsDecisions([
+        SmsDecision(
+          sender: sender,
+          fingerprint: fingerprint,
+          kind: kind,
+          decision: decision,
+          reason: reason,
+          occurredAt: occurredAt,
+        )
+      ]);
+
+  /// Writes the history of one SMS read in one go, which is much quicker than
+  /// one write for every message.
+  Future<void> recordSmsDecisions(List<SmsDecision> decisions) async {
+    final batch = _db.batch();
+    for (final d in decisions) {
+      final senderKey = _senderKey(d.sender);
+      if (senderKey.isEmpty || d.fingerprint.isEmpty || d.occurredAt < 0) continue;
+      final id = 'audit-${_stableHash('$senderKey|${d.fingerprint}|${d.occurredAt}|${d.decision}')}';
+      batch.insert('sms_audit', {
+        'id': id,
+        'sender_key': senderKey,
+        'fingerprint': d.fingerprint,
+        'message_kind': d.kind,
+        'decision': d.decision,
+        'reason': d.reason,
+        'occurred_at': d.occurredAt,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    }
+    await batch.commit(noResult: true);
   }
 
   Future<void> saveSmsOffer({
@@ -875,38 +915,40 @@ class Store {
 
   Future<void> save(Entry entry) async {
     _validateEntry(entry);
-    await _db.transaction((txn) async {
-      final rows = await txn.query(
-        'entries',
-        columns: ['updated_at'],
-        where: 'id = ?',
-        whereArgs: [entry.id],
-        limit: 1,
-      );
-      final row = entry.toMap();
-      if (rows.isNotEmpty) {
-        final previous = rows.first['updated_at'] as int;
-        if ((row['updated_at'] as int) <= previous) {
-          row['updated_at'] = previous + 1;
-        }
+    await _db.transaction((txn) => _saveEntry(txn, entry));
+  }
+
+  Future<void> _saveEntry(Transaction txn, Entry entry) async {
+    final rows = await txn.query(
+      'entries',
+      columns: ['updated_at'],
+      where: 'id = ?',
+      whereArgs: [entry.id],
+      limit: 1,
+    );
+    final row = entry.toMap();
+    if (rows.isNotEmpty) {
+      final previous = rows.first['updated_at'] as int;
+      if ((row['updated_at'] as int) <= previous) {
+        row['updated_at'] = previous + 1;
       }
-      final itemRows = await txn.query(
-        'bill_items',
-        columns: ['amount_cents'],
-        where: 'entry_id = ?',
-        whereArgs: [entry.id],
+    }
+    final itemRows = await txn.query(
+      'bill_items',
+      columns: ['amount_cents'],
+      where: 'entry_id = ?',
+      whereArgs: [entry.id],
+    );
+    if (itemRows.isNotEmpty) {
+      final itemTotal = itemRows.fold<int>(
+        0,
+        (sum, item) => sum + (item['amount_cents'] as int),
       );
-      if (itemRows.isNotEmpty) {
-        final itemTotal = itemRows.fold<int>(
-          0,
-          (sum, item) => sum + (item['amount_cents'] as int),
-        );
-        if (itemTotal != entry.amountCents || entry.isIncome || entry.billFile.isEmpty) {
-          throw ArgumentError('Expense amount cannot differ from its verified bill item total');
-        }
+      if (itemTotal != entry.amountCents || entry.isIncome || entry.billFile.isEmpty) {
+        throw ArgumentError('Expense amount cannot differ from its verified bill item total');
       }
-      await txn.insert('entries', row, conflictAlgorithm: ConflictAlgorithm.replace);
-    });
+    }
+    await txn.insert('entries', row, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   /// Inserts a batch of new transactions atomically. Existing IDs are ignored,

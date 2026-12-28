@@ -4,6 +4,7 @@ import 'package:finance_app/backup.dart';
 import 'package:finance_app/bill_item.dart';
 import 'package:finance_app/due.dart';
 import 'package:finance_app/entry.dart';
+import 'package:finance_app/matching.dart';
 import 'package:finance_app/store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite/sqflite.dart';
@@ -395,6 +396,52 @@ void main() {
     expect(await store.allIds(), {'entry-1'});
     final backup = await store.backup();
     expect(backup.entries.single.deleted, isTrue);
+  });
+
+  test('SMS history is written together and not repeated', () async {
+    const decision = SmsDecision(
+      sender: 'TESTBANK',
+      fingerprint: 'abc',
+      kind: 'purchase',
+      decision: 'review',
+      reason: 'Made-up',
+      occurredAt: 1000,
+    );
+    await store.recordSmsDecisions([decision, decision]);
+    await store.recordSmsDecisions([decision]);
+    expect(await store.smsAuditHistory(), hasLength(1));
+  });
+
+  test('answering a statement line saves the record and the answer', () async {
+    final line = Link(
+      id: 'stm-made-up',
+      account: 'Test account',
+      date: '2026-12-26',
+      description: 'MADE UP SHOP',
+      cents: 5000,
+      moneyIn: false,
+      status: 'ask',
+      updatedAt: 100,
+    );
+    await store.saveLink(line.change('added', line.id), add: line.toEntry());
+    expect((await store.all()).single.id, line.id);
+    expect((await store.links()).single.status, 'added');
+
+    // A record that cannot be saved must leave the answer unchanged.
+    final bad = Link(
+      id: 'stm-bad',
+      account: 'Test account',
+      date: '2026-12-26',
+      description: 'MADE UP SHOP',
+      cents: 0,
+      moneyIn: false,
+      status: 'ask',
+      updatedAt: 100,
+    );
+    await expectLater(
+        store.saveLink(bad.change('added', bad.id), add: bad.toEntry()),
+        throwsA(isA<ArgumentError>()));
+    expect(await store.links(), hasLength(1));
   });
 
   test('bill expense and verified item lines save atomically', () async {
