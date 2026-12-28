@@ -3,8 +3,8 @@
 /// This module is deliberately independent of the app store. Callers must
 /// provide amounts that have been reviewed and classified by the user.
 /// All money is represented as integer LKR cents.
-enum TaxIncomeSource { employment, business, investment, other }
-
+///
+/// Rule sources: IRD PN/IT/2025-01 and SEC/PN/IT/2026/02.
 class TaxIncomeAmounts {
   const TaxIncomeAmounts({
     this.employmentCents = 0,
