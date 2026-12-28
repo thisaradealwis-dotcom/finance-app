@@ -1,0 +1,191 @@
+package com.thisara.finance_app
+
+import android.content.Context
+import android.os.Build
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.security.KeyStore
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/**
+ * Device-bound wrapper for the SQLCipher database key.
+ *
+ * The database DEK is never persisted in plaintext. The wrapped envelope is
+ * stored in noBackupFilesDir and is intentionally excluded from Android cloud
+ * backup. Cross-device recovery is handled by the separate encrypted backup.
+ */
+internal class DatabaseKeyManager(private val context: Context) {
+    companion object {
+        private const val KEYSTORE = "AndroidKeyStore"
+        private const val KEY_ALIAS = "finance.database.wrap.v1"
+        private const val STATE_PREFS = "finance_database_key_state"
+        private const val INITIALIZED = "database_initialized"
+        private const val ENVELOPE_FILE = "finance-database-key-v1.json"
+        private const val ENVELOPE_MAGIC = "FINANCE_DATABASE_KEY"
+        private const val ENVELOPE_VERSION = 1
+        private const val AUTH_WINDOW_SECONDS = 30
+        private const val GCM_TAG_BITS = 128
+        private val AAD = "$ENVELOPE_MAGIC|$ENVELOPE_VERSION".toByteArray(Charsets.UTF_8)
+    }
+
+    private val envelopeFile: File
+        get() = File(context.noBackupFilesDir, ENVELOPE_FILE)
+
+    /**
+     * Returns a base64 DEK only after device credential authentication.
+     * Existing plaintext finance.db files are never opened or overwritten.
+     */
+    fun openKey(databaseExists: Boolean): String {
+        requireDeviceCredential()
+        val initialized = context.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
+            .getBoolean(INITIALIZED, false)
+
+        if (!envelopeFile.exists()) {
+            check(!databaseExists && !initialized) {
+                "Legacy database or previously initialized key material requires the approved migration process."
+            }
+            return createFirstKey()
+        }
+
+        check(databaseExists || !initialized) {
+            "The encrypted database is missing. Refusing to create an empty replacement."
+        }
+        return unwrapExistingKey()
+    }
+
+    /** Called only after SQLCipher has opened the database successfully. */
+    fun markInitialized() {
+        check(envelopeFile.exists()) { "Database key envelope is missing." }
+        check(
+            context.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(INITIALIZED, true)
+                .commit()
+        ) { "Could not persist database initialization state." }
+    }
+
+    private fun createFirstKey(): String {
+        val store = keyStore()
+        // An alias without an envelope can only be an interrupted first setup;
+        // no database has been initialized, so it is safe to replace.
+        if (store.containsAlias(KEY_ALIAS)) store.deleteEntry(KEY_ALIAS)
+
+        val dek = ByteArray(32).also(SecureRandom()::nextBytes)
+        try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, createWrappingKey())
+            cipher.updateAAD(AAD)
+            val ciphertext = cipher.doFinal(dek)
+            val envelope = JSONObject()
+                .put("magic", ENVELOPE_MAGIC)
+                .put("version", ENVELOPE_VERSION)
+                .put("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+                .put("ciphertext", Base64.encodeToString(ciphertext, Base64.NO_WRAP))
+                .toString()
+            writeEnvelopeAtomically(envelope)
+            return Base64.encodeToString(dek, Base64.NO_WRAP)
+        } catch (error: Exception) {
+            keyStore().deleteEntry(KEY_ALIAS)
+            throw IllegalStateException("Could not securely initialise the database key.", error)
+        } finally {
+            dek.fill(0)
+        }
+    }
+
+    private fun unwrapExistingKey(): String {
+        try {
+            val envelope = JSONObject(envelopeFile.readText(Charsets.UTF_8))
+            check(envelope.optString("magic") == ENVELOPE_MAGIC)
+            check(envelope.optInt("version") == ENVELOPE_VERSION)
+            val iv = Base64.decode(envelope.getString("iv"), Base64.NO_WRAP)
+            val ciphertext = Base64.decode(envelope.getString("ciphertext"), Base64.NO_WRAP)
+            check(iv.size == 12 && ciphertext.size == 48)
+
+            val key = keyStore().getKey(KEY_ALIAS, null) as? SecretKey
+                ?: throw IllegalStateException("The database wrapping key is unavailable.")
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+            cipher.updateAAD(AAD)
+            val dek = cipher.doFinal(ciphertext)
+            check(dek.size == 32)
+            return try {
+                Base64.encodeToString(dek, Base64.NO_WRAP)
+            } finally {
+                dek.fill(0)
+            }
+        } catch (error: Exception) {
+            throw IllegalStateException(
+                "The database key cannot be authenticated. No replacement key was created.",
+                error,
+            )
+        }
+    }
+
+    private fun createWrappingKey(): SecretKey {
+        val generator = KeyGenerator.getInstance(
+            KeyProperties.KEY_ALGORITHM_AES,
+            KEYSTORE,
+        )
+        val builder = KeyGenParameterSpec.Builder(
+            KEY_ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+        )
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true)
+            .setUserAuthenticationRequired(true)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            builder.setInvalidatedByBiometricEnrollment(true)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            builder.setUserAuthenticationParameters(
+                AUTH_WINDOW_SECONDS,
+                KeyProperties.AUTH_DEVICE_CREDENTIAL or KeyProperties.AUTH_BIOMETRIC_STRONG,
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            builder.setUserAuthenticationValidityDurationSeconds(AUTH_WINDOW_SECONDS)
+        }
+        generator.init(builder.build())
+        return generator.generateKey()
+    }
+
+    private fun requireDeviceCredential() {
+        val manager = context.getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
+        check(manager.isDeviceSecure) {
+            "A secure device PIN, pattern or password is required to protect financial records."
+        }
+    }
+
+    private fun keyStore(): KeyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
+
+    private fun writeEnvelopeAtomically(text: String) {
+        val parent = envelopeFile.parentFile
+            ?: throw IllegalStateException("Secure key storage is unavailable.")
+        if (!parent.exists() && !parent.mkdirs()) {
+            throw IllegalStateException("Secure key storage is unavailable.")
+        }
+        val temporary = File(parent, "$ENVELOPE_FILE.tmp")
+        FileOutputStream(temporary).use { stream ->
+            stream.write(text.toByteArray(Charsets.UTF_8))
+            stream.fd.sync()
+        }
+        if (envelopeFile.exists() && !envelopeFile.delete()) {
+            temporary.delete()
+            throw IllegalStateException("Could not replace the database key envelope.")
+        }
+        if (!temporary.renameTo(envelopeFile)) {
+            temporary.delete()
+            throw IllegalStateException("Could not save the database key envelope.")
+        }
+    }
+}
