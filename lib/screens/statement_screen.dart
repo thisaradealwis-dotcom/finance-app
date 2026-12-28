@@ -58,10 +58,10 @@ class _StatementScreenState extends State<StatementScreen> {
     try {
       await change();
       await _load();
-    } on PlatformException catch (e) {
+    } on PlatformException catch (_) {
       if (mounted) setState(() => _status = 'Could not read the file: ${e.message}');
-    } catch (e) {
-      if (mounted) setState(() => _status = 'Something went wrong: $e');
+    } catch (_) {
+      if (mounted) setState(() => _status = 'The statement could not be processed.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -96,7 +96,7 @@ class _StatementScreenState extends State<StatementScreen> {
     while (true) {
       try {
         return await _channel.invokeMethod<String>('text', {'password': password});
-      } on PlatformException catch (e) {
+      } on PlatformException catch (_) {
         if (e.code != 'password' || !mounted) rethrow;
         final typed = await _askPassword(tries++ > 0);
         if (typed == null) return null;
