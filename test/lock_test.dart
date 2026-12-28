@@ -6,16 +6,18 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   const channel = MethodChannel('finance/lock');
   var unlockAllowed = false;
+  var deviceSecure = true;
   var openedAfterUnlock = false;
 
   setUp(() {
     unlockAllowed = false;
+    deviceSecure = true;
     openedAfterUnlock = false;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
       switch (call.method) {
         case 'state':
-          return <String, bool>{'secure': true, 'on': true};
+          return <String, bool>{'secure': deviceSecure, 'on': true};
         case 'unlock':
           return unlockAllowed;
         default:
@@ -53,5 +55,33 @@ void main() {
     expect(find.text('Sensitive finance records'), findsOneWidget);
     expect(find.text('My Finance is locked'), findsNothing);
     expect(openedAfterUnlock, isTrue);
+  });
+
+  testWidgets('app lock fails closed when the phone credential has been removed',
+      (tester) async {
+    deviceSecure = false;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => LockGate(
+          child: child!,
+          onUnlocked: () => openedAfterUnlock = true,
+        ),
+        home: const Scaffold(body: Text('Sensitive finance records')),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('My Finance is locked'), findsOneWidget);
+    expect(find.textContaining('Set a PIN, pattern, or password'), findsOneWidget);
+    expect(find.text('Sensitive finance records'), findsNothing);
+    expect(openedAfterUnlock, isFalse);
+
+    await tester.tap(find.text('Unlock'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('My Finance is locked'), findsOneWidget);
+    expect(find.text('Sensitive finance records'), findsNothing);
+    expect(openedAfterUnlock, isFalse);
   });
 }
