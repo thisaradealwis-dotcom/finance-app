@@ -26,7 +26,10 @@ class BillAttachmentCipher {
     return true;
   }
 
-  static Future<SecretKey> _deriveKey(String databaseKey) async {
+  static Future<SecretKey> _deriveKey(
+    String databaseKey, {
+    String info = 'finance-bill-attachments-v1',
+  }) async {
     final rawKey = base64Decode(databaseKey);
     if (rawKey.length != 32) {
       throw const FormatException('The database key has an invalid length.');
@@ -37,7 +40,7 @@ class BillAttachmentCipher {
     ).deriveKey(
       secretKey: SecretKey(rawKey),
       nonce: const [],
-      info: utf8.encode('finance-bill-attachments-v1'),
+      info: utf8.encode(info),
     );
   }
 
@@ -366,7 +369,10 @@ class BillAttachmentCipher {
     List<Map<String, Object>> files,
     String databaseKey,
   ) async {
-    final key = await _deriveKey(databaseKey);
+    final key = await _deriveKey(
+      databaseKey,
+      info: 'finance-bill-directory-manifest-v1',
+    );
     final mac = await Hmac.sha256().calculateMac(
       utf8.encode(jsonEncode(files)),
       secretKey: key,
