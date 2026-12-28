@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:finance_app/backup.dart';
+import 'package:finance_app/bill_item.dart';
 import 'package:finance_app/due.dart';
 import 'package:finance_app/entry.dart';
 import 'package:finance_app/store.dart';
@@ -21,7 +22,7 @@ void main() {
     database = await databaseFactoryFfi.openDatabase(
       inMemoryDatabasePath,
       options: OpenDatabaseOptions(
-        version: 10,
+        version: 11,
         onCreate: (db, _) async {
           await db.execute('''
             CREATE TABLE entries (
@@ -128,6 +129,7 @@ void main() {
             )
           ''');
           await Store.addLinks(db);
+          await Store.addBillItems(db);
         },
       ),
     );
@@ -394,4 +396,114 @@ void main() {
     final backup = await store.backup();
     expect(backup.entries.single.deleted, isTrue);
   });
+
+  test('bill expense and verified item lines save atomically', () async {
+    final parent = Entry(
+      id: 'receipt-1',
+      isIncome: false,
+      amountCents: 30000,
+      category: 'Shopping',
+      date: '2026-12-26',
+      note: 'Grocery receipt',
+      billFile: 'receipt.jpg',
+      updatedAt: 100,
+    );
+    final items = [
+      BillItemRecord(
+        id: 'receipt-1-a',
+        entryId: parent.id,
+        description: 'Rice',
+        category: 'Food',
+        quantity: 2,
+        unitPriceCents: 10000,
+        amountCents: 20000,
+        updatedAt: 100,
+      ),
+      BillItemRecord(
+        id: 'receipt-1-b',
+        entryId: parent.id,
+        description: 'Milk',
+        category: 'Food',
+        quantity: 1,
+        unitPriceCents: 10000,
+        amountCents: 10000,
+        updatedAt: 100,
+      ),
+    ];
+
+    await store.saveBillExpense(parent, items);
+    expect((await store.all()).single.toMap(), parent.toMap());
+    expect((await store.billItems(parent.id)).map((i) => i.description),
+        ['Rice', 'Milk']);
+
+    expect(
+      () => store.saveBillExpense(parent, [items.first]),
+      throwsArgumentError,
+    );
+    expect((await store.billItems(parent.id)).length, 2);
+  });
+
+  test('bill item lines prevent parent expense amount drifting', () async {
+    final parent = Entry(
+      id: 'receipt-2',
+      isIncome: false,
+      amountCents: 15000,
+      category: 'Shopping',
+      date: '2026-12-26',
+      billFile: 'receipt-2.jpg',
+      updatedAt: 100,
+    );
+    final item = BillItemRecord(
+      id: 'receipt-2-a',
+      entryId: parent.id,
+      description: 'Soap',
+      category: 'Shopping',
+      quantity: 1,
+      amountCents: 15000,
+      updatedAt: 100,
+    );
+    await store.saveBillExpense(parent, [item]);
+
+    await expectLater(
+      store.save(parent.copyWithUnavailable),
+      throwsA(isA<ArgumentError>()),
+    );
+  });
+
+  test('bill items are included in backup and validated against parent totals', () {
+    final parent = Entry(
+      id: 'receipt-backup',
+      isIncome: false,
+      amountCents: 12500,
+      category: 'Shopping',
+      date: '2026-12-26',
+      billFile: 'bill.jpg',
+      updatedAt: 100,
+    );
+    final item = BillItemRecord(
+      id: 'receipt-backup-1',
+      entryId: parent.id,
+      description: 'Tea',
+      category: 'Food',
+      quantity: 1,
+      amountCents: 12500,
+      updatedAt: 100,
+    );
+    final backup = Backup([parent], [], const [], const [], [item]);
+    final restored = Backup.decode(backup.encode());
+
+    expect(restored.billItems.single.toMap(), item.toMap());
+    final invalid = backup.encode().replaceFirst('"amount_cents":12500,"updated_at":100}', '"amount_cents":12400,"updated_at":100}');
+    expect(() => Backup.decode(invalid), throwsFormatException);
+  });
+
+  test('bill item table migration is safe to run repeatedly', () async {
+    await Store.addBillItems(database);
+    await Store.addBillItems(database);
+    final columns = await database.rawQuery('PRAGMA table_info(bill_items)');
+    expect(columns.map((column) => column['name']),
+        containsAll(['id', 'entry_id', 'description', 'category', 'quantity',
+          'unit_price_cents', 'amount_cents', 'updated_at']));
+  });
+
 }
