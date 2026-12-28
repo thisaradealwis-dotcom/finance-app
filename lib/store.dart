@@ -63,6 +63,13 @@ class Store {
         databaseKey: databaseKey,
         billDirectory: billDir,
       );
+    } else {
+      // Also catches legacy/orphaned photo files if the database was
+      // recreated independently; no plaintext attachment is left behind.
+      await BillAttachmentCipher.migrateDirectory(
+        directory: billDir,
+        databaseKey: databaseKey,
+      );
     }
 
     final db = await openDatabase(
