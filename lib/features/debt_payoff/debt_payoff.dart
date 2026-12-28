@@ -12,10 +12,10 @@ class PayoffDebt {
   int? get requiredPaymentCents=>kind==DebtKind.creditCard?minimumPaymentCents:fixedPaymentCents;
 }
 class DebtPaymentLine {
-  const DebtPaymentLine({required this.debtId,required this.debtName,required this.dueDay,required this.openingBalanceCents,required this.interestCents,required this.requiredPaymentCents,required this.extraPaymentCents,required this.closingBalanceCents});
+  const DebtPaymentLine({required this.debtId,required this.debtName,required this.dueDay,required this.openingBalanceCents,required this.interestCents,required this.requiredPaymentCents,required this.extraPaymentCents,required this.closingBalanceCents,this.unpaidRequiredCents=0});
   final String debtId,debtName;
   final int dueDay;
-  final int openingBalanceCents,interestCents,requiredPaymentCents,extraPaymentCents,closingBalanceCents;
+  final int openingBalanceCents,interestCents,requiredPaymentCents,extraPaymentCents,closingBalanceCents,unpaidRequiredCents;
   int get totalPaymentCents=>requiredPaymentCents+extraPaymentCents;
 }
 class DebtPayoffMonth {
@@ -81,7 +81,44 @@ class DebtPayoffCalculator {
         interest[d.id]=charge;due[d.id]=amountDue;required[d.id]=minimum;minimumTotal+=minimum;
         if(minimum<=charge&&amountDue>0) warnings.add(d.name+': required payment does not exceed estimated monthly interest; balance may not reduce.');
       }
-      if(budget<minimumTotal) return DebtPayoffPlan(strategy:strategy,months:months,totalInterestCents:totalInterest,totalPaidCents:totalPaid,debtFreeMonth:null,isFeasible:false,minimumTotalCents:minimumTotal,budgetShortfallCents:minimumTotal-budget,unmetDebtNames:active.map((d)=>d.name).toList(),warnings:warnings.toList());
+      if(budget<minimumTotal){
+        // Deterministic shortfall policy: apply the available budget to minimums
+        // in due-day order, then debt ID. This identifies exactly which minimums
+        // remain unpaid; it does not claim this is the lender's preferred order.
+        final byDueDay=[...active]..sort((a,b){
+          final c=a.dueDay!.compareTo(b.dueDay!);
+          return c!=0?c:a.id.compareTo(b.id);
+        });
+        var remainingBudget=budget,monthInterest=0,monthPaid=0;
+        final shortfallLines=<DebtPaymentLine>[];
+        final unmet=<String>[];
+        for(final d in byDueDay){
+          final requiredAmount=required[d.id]!;
+          final paidAmount=math.min(requiredAmount,remainingBudget);
+          remainingBudget-=paidAmount;
+          final unpaid=requiredAmount-paidAmount;
+          if(unpaid>0)unmet.add(d.name);
+          final charge=interest[d.id]!;
+          monthInterest+=charge;monthPaid+=paidAmount;
+          shortfallLines.add(DebtPaymentLine(
+            debtId:d.id,debtName:d.name,dueDay:d.dueDay!,
+            openingBalanceCents:balances[d.id]!,interestCents:charge,
+            requiredPaymentCents:requiredAmount,extraPaymentCents:0,
+            closingBalanceCents:due[d.id]!-paidAmount,
+            unpaidRequiredCents:unpaid,
+          ));
+        }
+        final shortfallMonth=DebtPayoffMonth(
+          month:_addMonths(firstMonth,index),lines:shortfallLines,
+          totalInterestCents:monthInterest,totalPaymentCents:monthPaid,
+        );
+        return DebtPayoffPlan(strategy:strategy,months:[...months,shortfallMonth],
+          totalInterestCents:totalInterest+monthInterest,
+          totalPaidCents:totalPaid+monthPaid,debtFreeMonth:null,
+          isFeasible:false,minimumTotalCents:minimumTotal,
+          budgetShortfallCents:minimumTotal-budget,
+          unmetDebtNames:unmet,warnings:warnings.toList());
+      }
       final paid={for(final d in active)d.id:required[d.id]!};
       var extraBudget=budget-minimumTotal;
       final targets=[...active]..sort((a,b){
