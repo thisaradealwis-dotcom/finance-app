@@ -27,7 +27,7 @@ The branch now includes:
 - Schema-object and table-row-count comparisons, bounded per-table SHA-256 content digests, preservation of `user_version` and `application_id`, integrity checking, foreign-key checking, and bill-photo reference validation.
 - A retained plaintext original and same-directory candidate activation. The original is removed only after the normal encrypted Store opens and passes integrity validation.
 - A parallel bill-photo directory migration: all legacy photos are encrypted with an HKDF-derived AES-256-GCM key and filename-bound AAD into a separate candidate directory, authenticated against the original, then activated by restartable directory renames. An HMAC-authenticated manifest avoids full photo scans on every startup. Plaintext originals remain until the encrypted Store opens successfully.
-- Android integration tests for synthetic migration success and a missing-photo failure that must leave the source untouched.
+- Android integration tests for synthetic migration success and preservation of a pre-existing missing-photo reference.
 
 These are implementation claims, not a completed validation result. The exact current PR head must pass the integration test before this design is considered proven.
 
@@ -62,7 +62,7 @@ These are implementation claims, not a completed validation result. The exact cu
 - Require `PRAGMA integrity_check` to return exactly `ok`.
 - Compare table/index/trigger/view definitions and per-table row counts against the staged source.
 - Run `PRAGMA foreign_key_check` where the schema defines foreign keys.
-- Confirm the bill-photo directory and all referenced files remain unchanged and readable.
+- Confirm the bill-photo directory and all present referenced files remain unchanged and readable; pre-existing missing-photo references remain unchanged in the database.
 - Close the candidate before filesystem activation.
 
 ### 5. Crash-safe activation
@@ -86,7 +86,7 @@ These are implementation claims, not a completed validation result. The exact cu
 - Empty install creates an encrypted database and does not enter migration.
 - Existing plaintext database migrates with every table, schema object, row, ID, amount, date, timestamp, deleted flag, relationship, and bill-photo reference preserved.
 - WAL-backed committed writes are retained; uncommitted writes are not imported.
-- Corrupt source, missing sidecar, missing referenced photo, insufficient storage, wrong key, and export failure abort without changing the original.
+- Corrupt source, missing sidecar, unsafe attachment path, attachment symlink/directory, insufficient storage, wrong key, and export failure abort without changing the original. A pre-existing missing-photo reference is preserved without blocking migration.
 - Candidate integrity or count mismatch aborts activation.
 - Inject process interruption after every journal/file/key transition; next launch resumes or safely rolls back without data loss.
 - A database with an existing active key never enters legacy migration.
