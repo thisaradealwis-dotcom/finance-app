@@ -1114,20 +1114,32 @@ class Store {
     }
   }
 
+  Future<String> keepBillBytes(
+    List<int> bytes, {
+    String? extension,
+  }) async {
+    _ensureOpen();
+    final requestedExtension = (extension ?? '').toLowerCase();
+    final safeExtension =
+        RegExp(r'^\.[a-z0-9]{1,8}' + String.fromCharCode(36))
+                .hasMatch(requestedExtension)
+            ? requestedExtension
+            : '.img';
+    final name = newId() + safeExtension;
+    await writeBillBytes(name, bytes);
+    return name;
+  }
+
   Future<String> keepBill(String sourcePath) async {
     _ensureOpen();
     final source = File(sourcePath);
     if (!await source.exists()) {
       throw FileSystemException('Selected bill photo no longer exists');
     }
-    final extension = p.extension(sourcePath).toLowerCase();
-    final safeExtension = RegExp(r'^\.[a-z0-9]{1,8}' + String.fromCharCode(36))
-            .hasMatch(extension)
-        ? extension
-        : '.img';
-    final name = newId() + safeExtension;
-    await writeBillBytes(name, await source.readAsBytes());
-    return name;
+    return keepBillBytes(
+      await source.readAsBytes(),
+      extension: p.extension(sourcePath),
+    );
   }
 
   Future<void> removeBill(String name) async {
