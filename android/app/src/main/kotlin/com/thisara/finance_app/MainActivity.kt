@@ -6,6 +6,7 @@ import android.app.KeyguardManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.Build
+import android.os.StatFs
 import android.os.PersistableBundle
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -99,6 +100,26 @@ class MainActivity : FlutterActivity() {
                 }
             }
         hideInRecents()
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/storage")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "availableBytes" -> {
+                        try {
+                            val databaseDirectory = getDatabasePath("finance.db").parentFile
+                                ?: filesDir
+                            result.success(StatFs(databaseDirectory.absolutePath).availableBytes)
+                        } catch (_: Exception) {
+                            result.error(
+                                "storage_unavailable",
+                                "Available device storage could not be verified.",
+                                null
+                            )
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/database")
             .setMethodCallHandler { call, result ->
