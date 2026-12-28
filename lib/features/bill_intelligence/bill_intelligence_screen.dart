@@ -63,7 +63,7 @@ class _BillIntelligenceScreenState extends State<BillIntelligenceScreen> {
     setState(() {
       _draft = _draft.copyWith(
         billTotalCents: cents,
-        clearBillTotal: value.trim().isEmpty,
+        clearBillTotal: cents == null,
       );
     });
   }
@@ -183,6 +183,14 @@ class _BillIntelligenceScreenState extends State<BillIntelligenceScreen> {
               ),
             ),
             const SizedBox(height: 8),
+            if (item.quantity > 1)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Quantity: ${item.quantity}'
+                  '${item.unitPriceCents == null ? '' : ' × LKR ${formatCents(item.unitPriceCents!)}'}',
+                ),
+              ),
             TextFormField(
               initialValue: item.amountCents > 0
                   ? formatCents(item.amountCents)
