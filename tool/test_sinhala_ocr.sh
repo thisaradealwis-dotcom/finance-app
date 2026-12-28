@@ -3,11 +3,12 @@ set -euo pipefail
 
 readonly OUTPUT_DIR="$(mktemp -d)"
 trap 'rm -rf "$OUTPUT_DIR"' EXIT
-readonly IMAGE="$OUTPUT_DIR/sinhala_receipt.png"
+readonly CLEAN_IMAGE="$OUTPUT_DIR/sinhala_receipt.png"
+readonly THERMAL_IMAGE="$OUTPUT_DIR/sinhala_thermal_receipt.png"
 
-python3 - "$IMAGE" <<'PY'
+python3 - "$CLEAN_IMAGE" "$THERMAL_IMAGE" <<'PY'
 import sys
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 
 image = Image.new("RGB", (1200, 700), "white")
 draw = ImageDraw.Draw(image)
@@ -34,29 +35,34 @@ draw.text((50, y), "මුළු එකතුව", font=title, fill="black")
 draw.text((820, y + 10), "670.00", font=digits, fill="black")
 image.save(sys.argv[1])
 
+# Simulate a faint, slightly skewed thermal receipt. This is synthetic data,
+# not a photograph of a real person or merchant's receipt.
+thermal = image.rotate(1.2, expand=False, fillcolor="white").convert("L")
+thermal = ImageEnhance.Contrast(thermal).enhance(0.6)
+thermal = ImageEnhance.Brightness(thermal).enhance(0.94)
+thermal = thermal.filter(ImageFilter.GaussianBlur(0.5))
+thermal.save(sys.argv[2])
 PY
 
 run_ocr() {
-  local language="$1"
-  tesseract "$IMAGE" stdout \
+  local image="$1"
+  local language="$2"
+  tesseract "$image" stdout \
     --tessdata-dir assets/tessdata \
     -l "$language" --oem 1 --psm 6 2>/dev/null
 }
 
-sinhala_output="$(run_ocr sin)"
-combined_output="$(run_ocr eng+sin)"
-
-for expected in "ලංකා වෙළඳසැල" "කිරි" "පාන්" "මුළු එකතුව" "450.00" "220.00" "670.00"; do
-  if ! grep -Fq "$expected" <<< "$sinhala_output"; then
-    echo "Sinhala OCR did not recognize expected text: $expected" >&2
-    printf '%s\n' "$sinhala_output" >&2
-    exit 1
-  fi
-  if ! grep -Fq "$expected" <<< "$combined_output"; then
-    echo "Combined English+Sinhala OCR did not recognize expected text: $expected" >&2
-    printf '%s\n' "$combined_output" >&2
-    exit 1
-  fi
+for language in sin eng+sin; do
+  for image in "$CLEAN_IMAGE" "$THERMAL_IMAGE"; do
+    output="$(run_ocr "$image" "$language")"
+    for expected in "ලංකා වෙළඳසැල" "කිරි" "පාන්" "මුළු එකතුව" "450.00" "220.00" "670.00"; do
+      if ! grep -Fq "$expected" <<< "$output"; then
+        echo "OCR ($language) did not recognize expected text in $image: $expected" >&2
+        printf '%s\n' "$output" >&2
+        exit 1
+      fi
+    done
+  done
 done
 
-echo "Synthetic Sinhala receipt OCR passed for sin and eng+sin."
+echo "Clean and degraded synthetic Sinhala receipt OCR passed for sin and eng+sin."
