@@ -36,7 +36,12 @@ class EncryptedBackupBundle {
     var totalAttachmentBytes = 0;
     for (final name in referenced) {
       _validateFilename(name);
-      final bytes = await readAttachment(name);
+      List<int> bytes;
+      try {
+        bytes = await readAttachment(name);
+      } catch (_) {
+        throw const FormatException('A bill attachment is missing; backup was not created.');
+      }
       if (bytes.isEmpty || bytes.length > _maxAttachmentBytes) {
         throw const FormatException('A bill attachment is outside the supported size range.');
       }
