@@ -51,6 +51,7 @@ class MainActivity : FlutterActivity() {
     private var databaseKeyResult: MethodChannel.Result? = null
     private var pendingDatabaseKeyManager: DatabaseKeyManager? = null
     private var pendingDatabaseExists = false
+    private var lastDeviceAuthenticationAt = 0L
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
@@ -260,6 +261,12 @@ class MainActivity : FlutterActivity() {
             )
             return
         }
+        // Reuse the immediately preceding successful app-unlock prompt.
+        // Android Keystore enforces its own authentication validity window.
+        if (System.currentTimeMillis() - lastDeviceAuthenticationAt < 25_000L) {
+            releaseDatabaseKey(result, getDatabasePath("finance.db").exists())
+            return
+        }
         val intent = keyguard().createConfirmDeviceCredentialIntent(
             "Protect your financial records",
             "Authenticate to unlock your encrypted database",
@@ -283,6 +290,28 @@ class MainActivity : FlutterActivity() {
             result.error(
                 "device_authentication_unavailable",
                 "Device authentication could not be started. The database remains locked.",
+                null,
+            )
+        }
+    }
+
+    private fun releaseDatabaseKey(
+        result: MethodChannel.Result,
+        databaseExists: Boolean,
+        manager: DatabaseKeyManager = DatabaseKeyManager(applicationContext),
+    ) {
+        try {
+            result.success(manager.openKey(databaseExists))
+        } catch (error: DatabaseKeyException) {
+            result.error(
+                error.errorCode,
+                "The encrypted database could not be unlocked. No replacement key was created.",
+                null,
+            )
+        } catch (_: Exception) {
+            result.error(
+                "database_key_unavailable",
+                "The encrypted database could not be unlocked. No replacement key was created.",
                 null,
             )
         }
@@ -500,7 +529,9 @@ class MainActivity : FlutterActivity() {
             return
         }
         if (code == unlockCode) {
-            unlocking?.success(resultCode == RESULT_OK)
+            val authenticated = resultCode == RESULT_OK
+            if (authenticated) lastDeviceAuthenticationAt = System.currentTimeMillis()
+            unlocking?.success(authenticated)
             unlocking = null
             return
         }
@@ -518,21 +549,7 @@ class MainActivity : FlutterActivity() {
                 )
                 return
             }
-            try {
-                pending.success(manager.openKey(pendingDatabaseExists))
-            } catch (error: DatabaseKeyException) {
-                pending.error(
-                    error.errorCode,
-                    "The encrypted database could not be unlocked. No replacement key was created.",
-                    null,
-                )
-            } catch (_: Exception) {
-                pending.error(
-                    "database_key_unavailable",
-                    "The encrypted database could not be unlocked. No replacement key was created.",
-                    null,
-                )
-            }
+            releaseDatabaseKey(pending, pendingDatabaseExists, manager)
             return
         }
         if (code != pickCode) {
