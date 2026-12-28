@@ -58,7 +58,7 @@ class GoogleDriveApiTransport {
     _validateId(parentFolderId, 'parent folder ID');
     _validateName(name);
     if (encryptedBytes.isEmpty) throw ArgumentError('Encrypted file cannot be empty.');
-    final boundary = 'financeapp_\${DateTime.now().microsecondsSinceEpoch}';
+    final boundary = 'financeapp_${DateTime.now().microsecondsSinceEpoch}';
     final metadata = utf8.encode(jsonEncode({
       'name': name,
       'parents': [parentFolderId],
