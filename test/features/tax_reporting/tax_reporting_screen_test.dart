@@ -12,7 +12,7 @@ void main() {
     expect(find.text('2026/2027'), findsOneWidget);
     expect(find.text('Calculate tax estimate'), findsOneWidget);
 
-    await tester.enterText(find.widgetWithText(TextField, 'Employment income'), '3,600,000');
+    await tester.enterText(find.byWidgetPredicate((widget) => widget is TextField && widget.decoration?.labelText == 'Employment income'), '3,600,000');
     await tester.ensureVisible(find.text('Calculate tax estimate'));
     await tester.tap(find.text('Calculate tax estimate'));
     await tester.pumpAndSettle();
@@ -26,13 +26,13 @@ void main() {
       const MaterialApp(home: TaxReportingScreen()),
     );
 
-    await tester.enterText(find.widgetWithText(TextField, 'Employment income'), '3,600,000');
+    await tester.enterText(find.byWidgetPredicate((widget) => widget is TextField && widget.decoration?.labelText == 'Employment income'), '3,600,000');
     await tester.ensureVisible(find.text('Calculate tax estimate'));
     await tester.tap(find.text('Calculate tax estimate'));
     await tester.pumpAndSettle();
     expect(find.text('Estimated tax summary'), findsOneWidget);
 
-    await tester.enterText(find.widgetWithText(TextField, 'Employment income'), '3,60,000');
+    await tester.enterText(find.byWidgetPredicate((widget) => widget is TextField && widget.decoration?.labelText == 'Employment income'), '3,60,000');
     await tester.ensureVisible(find.text('Calculate tax estimate'));
     await tester.tap(find.text('Calculate tax estimate'));
     await tester.pumpAndSettle();
