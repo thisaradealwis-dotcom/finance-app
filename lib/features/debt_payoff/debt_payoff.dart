@@ -3,17 +3,18 @@ enum DebtKind { creditCard, loan, lease }
 enum PayoffStrategy { highestInterestFirst, smallestBalanceFirst }
 
 class PayoffDebt {
-  const PayoffDebt({required this.id,required this.name,required this.kind,required this.balanceCents,this.annualRateBps,this.minimumPaymentCents,this.fixedPaymentCents,this.extraPaymentsAllowed=false});
+  const PayoffDebt({required this.id,required this.name,required this.kind,required this.balanceCents,this.annualRateBps,this.minimumPaymentCents,this.fixedPaymentCents,this.dueDay,this.extraPaymentsAllowed=false});
   final String id,name;
   final DebtKind kind;
   final int balanceCents;
-  final int? annualRateBps,minimumPaymentCents,fixedPaymentCents;
+  final int? annualRateBps,minimumPaymentCents,fixedPaymentCents,dueDay;
   final bool extraPaymentsAllowed;
   int? get requiredPaymentCents=>kind==DebtKind.creditCard?minimumPaymentCents:fixedPaymentCents;
 }
 class DebtPaymentLine {
-  const DebtPaymentLine({required this.debtId,required this.debtName,required this.openingBalanceCents,required this.interestCents,required this.requiredPaymentCents,required this.extraPaymentCents,required this.closingBalanceCents});
+  const DebtPaymentLine({required this.debtId,required this.debtName,required this.dueDay,required this.openingBalanceCents,required this.interestCents,required this.requiredPaymentCents,required this.extraPaymentCents,required this.closingBalanceCents});
   final String debtId,debtName;
+  final int dueDay;
   final int openingBalanceCents,interestCents,requiredPaymentCents,extraPaymentCents,closingBalanceCents;
   int get totalPaymentCents=>requiredPaymentCents+extraPaymentCents;
 }
@@ -34,10 +35,10 @@ class DebtPayoffPlan {
   final List<String> unmetDebtNames,warnings;
 }
 class DebtPayoffResult {
-  const DebtPayoffResult({required this.missingRateDebtNames,required this.missingPaymentDebtNames,required this.avalanche,required this.snowball});
-  final List<String> missingRateDebtNames,missingPaymentDebtNames;
+  const DebtPayoffResult({required this.missingRateDebtNames,required this.missingPaymentDebtNames,required this.missingDueDayDebtNames,required this.avalanche,required this.snowball});
+  final List<String> missingRateDebtNames,missingPaymentDebtNames,missingDueDayDebtNames;
   final DebtPayoffPlan? avalanche,snowball;
-  bool get needsInput=>missingRateDebtNames.isNotEmpty||missingPaymentDebtNames.isNotEmpty;
+  bool get needsInput=>missingRateDebtNames.isNotEmpty||missingPaymentDebtNames.isNotEmpty||missingDueDayDebtNames.isNotEmpty;
 }
 class DebtPayoffCalculator {
   const DebtPayoffCalculator();
@@ -51,12 +52,14 @@ class DebtPayoffCalculator {
       if(d.name.trim().isEmpty||d.balanceCents<0) throw ArgumentError('Debt names and non-negative balances are required');
       if(d.annualRateBps!=null&&(d.annualRateBps!<0||d.annualRateBps!>100000)) throw ArgumentError('Annual rate must be between 0% and 1,000%');
       if(d.requiredPaymentCents!=null&&d.requiredPaymentCents!<0) throw ArgumentError('Required payment cannot be negative');
+      if(d.dueDay!=null&&(d.dueDay!<1||d.dueDay!>31)) throw ArgumentError('Due day must be between 1 and 31');
       if((d.kind==DebtKind.creditCard&&d.fixedPaymentCents!=null)||(d.kind!=DebtKind.creditCard&&d.minimumPaymentCents!=null)) throw ArgumentError('Payment field does not match debt type');
     }
     final rates=debts.where((d)=>d.balanceCents>0&&d.annualRateBps==null).map((d)=>d.name).toList();
     final payments=debts.where((d)=>d.balanceCents>0&&d.requiredPaymentCents==null).map((d)=>d.name).toList();
-    if(rates.isNotEmpty||payments.isNotEmpty) return DebtPayoffResult(missingRateDebtNames:rates,missingPaymentDebtNames:payments,avalanche:null,snowball:null);
-    return DebtPayoffResult(missingRateDebtNames:const [],missingPaymentDebtNames:const [],
+    final dueDays=debts.where((d)=>d.balanceCents>0&&d.dueDay==null).map((d)=>d.name).toList();
+    if(rates.isNotEmpty||payments.isNotEmpty||dueDays.isNotEmpty) return DebtPayoffResult(missingRateDebtNames:rates,missingPaymentDebtNames:payments,missingDueDayDebtNames:dueDays,avalanche:null,snowball:null);
+    return DebtPayoffResult(missingRateDebtNames:const [],missingPaymentDebtNames:const [],missingDueDayDebtNames:const [],
       avalanche:_simulate(debts,monthlyBudgetCents,firstMonth,PayoffStrategy.highestInterestFirst),
       snowball:_simulate(debts,monthlyBudgetCents,firstMonth,PayoffStrategy.smallestBalanceFirst));
   }
@@ -98,7 +101,7 @@ class DebtPayoffCalculator {
       for(final d in active){
         final opening=balances[d.id]!,charge=interest[d.id]!,payment=paid[d.id]!;
         final closing=due[d.id]!-payment;balances[d.id]=closing;
-        lines.add(DebtPaymentLine(debtId:d.id,debtName:d.name,openingBalanceCents:opening,interestCents:charge,requiredPaymentCents:required[d.id]!,extraPaymentCents:payment-required[d.id]!,closingBalanceCents:closing));
+        lines.add(DebtPaymentLine(debtId:d.id,debtName:d.name,dueDay:d.dueDay!,openingBalanceCents:opening,interestCents:charge,requiredPaymentCents:required[d.id]!,extraPaymentCents:payment-required[d.id]!,closingBalanceCents:closing));
         monthInterest+=charge;monthPaid+=payment;
       }
       totalInterest+=monthInterest;totalPaid+=monthPaid;
