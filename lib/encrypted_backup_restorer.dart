@@ -25,8 +25,11 @@ class EncryptedBackupRestorer {
     final billDirectory = store.billDir;
     await billDirectory.create(recursive: true);
 
+    // Keep staging beside, not inside, the bill directory. A process crash
+    // must not leave files whose filename-bound AAD no longer matches their
+    // relative path while the directory migration scans attachments.
     final staging = Directory(
-      p.join(billDirectory.path, '.restore-${newId()}'),
+      '${billDirectory.path}.restore-${newId()}',
     );
     await staging.create(recursive: true);
 
