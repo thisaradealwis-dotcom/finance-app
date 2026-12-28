@@ -67,8 +67,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await _scrollTo(tester, find.text('Calculate tax estimate'));
-    await tester.tap(find.text('Calculate tax estimate'));
-    await tester.pumpAndSettle();
+    await _tapCalculateTax(tester);
 
     expect(find.text('Estimated tax summary'), findsOneWidget);
     expect(find.text('LKR 222,000.00'), findsAtLeastNWidgets(1));
@@ -84,16 +83,14 @@ void main() {
     await tester.enterText(employmentField, '3,600,000');
 
     await _scrollTo(tester, find.text('Calculate tax estimate'));
-    await tester.tap(find.text('Calculate tax estimate'));
-    await tester.pumpAndSettle();
+    await _tapCalculateTax(tester);
     expect(find.text('Estimated tax summary'), findsOneWidget);
 
     await _scrollTo(tester, find.text('Employment income'), delta: -300);
     await tester.enterText(employmentField, '3,60,000');
 
     await _scrollTo(tester, find.text('Calculate tax estimate'));
-    await tester.tap(find.text('Calculate tax estimate'));
-    await tester.pumpAndSettle();
+    await _tapCalculateTax(tester);
 
     expect(find.textContaining('Enter valid LKR amounts'), findsOneWidget);
     expect(find.text('Estimated tax summary'), findsNothing);
@@ -113,7 +110,7 @@ void main() {
     await tester.enterText(
       find.byWidgetPredicate((widget) =>
           widget is TextField &&
-          widget.decoration?.labelText == 'Qualifying foreign-service income (gross profit)'),
+          widget.decoration?.labelText == 'Qualifying foreign-service profit (LKR)'),
       '2,000,000',
     );
     await _scrollTo(tester, find.text('Taxable foreign-service income after reliefs'));
@@ -124,8 +121,7 @@ void main() {
       '2,000,000',
     );
     await _scrollTo(tester, find.text('Calculate tax estimate'));
-    await tester.tap(find.text('Calculate tax estimate'));
-    await tester.pumpAndSettle();
+    await _tapCalculateTax(tester);
 
     expect(find.text('LKR 210,000.00'), findsAtLeastNWidgets(1));
     expect(find.textContaining('6% / 15%'), findsOneWidget);
@@ -138,12 +134,11 @@ void main() {
     await tester.enterText(
       find.byWidgetPredicate((widget) =>
           widget is TextField &&
-          widget.decoration?.labelText == 'Qualifying foreign-source income (gross)'),
+          widget.decoration?.labelText == 'Qualifying foreign-source gains/profits (LKR)'),
       '1,500,000',
     );
     await _scrollTo(tester, find.text('Calculate tax estimate'));
-    await tester.tap(find.text('Calculate tax estimate'));
-    await tester.pumpAndSettle();
+    await _tapCalculateTax(tester);
 
     expect(find.textContaining('Confirm the taxable foreign-service and foreign-source amounts after reliefs'), findsOneWidget);
     expect(find.text('Estimated tax summary'), findsNothing);
