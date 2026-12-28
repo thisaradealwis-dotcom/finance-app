@@ -104,9 +104,15 @@ class BillAttachmentCipher {
     final candidate = Directory('${directory.path}.encrypted-candidate');
 
     if (await directory.exists()) {
+      final hasLegacy = await legacy.exists();
       final encrypted = await _directoryIsEncrypted(directory, databaseKey);
-      if (encrypted) return;
-      if (await legacy.exists()) {
+      if (encrypted) {
+        if (hasLegacy) {
+          await _validateDirectoryMatches(legacy, directory, databaseKey);
+        }
+        return;
+      }
+      if (hasLegacy) {
         throw StateError('Conflicting bill-photo migration directories need recovery.');
       }
       await _buildCandidate(directory, candidate, databaseKey);
@@ -126,15 +132,15 @@ class BillAttachmentCipher {
     if (await legacy.exists()) {
       if (await candidate.exists()) {
         try {
-          await _validateEncryptedDirectory(candidate, databaseKey);
+          await _validateDirectoryMatches(legacy, candidate, databaseKey);
         } catch (_) {
           await candidate.delete(recursive: true);
           await _buildCandidate(legacy, candidate, databaseKey);
-          await _validateEncryptedDirectory(candidate, databaseKey);
+          await _validateDirectoryMatches(legacy, candidate, databaseKey);
         }
       } else {
         await _buildCandidate(legacy, candidate, databaseKey);
-        await _validateEncryptedDirectory(candidate, databaseKey);
+        await _validateDirectoryMatches(legacy, candidate, databaseKey);
       }
       await candidate.rename(directory.path);
       return;
@@ -212,6 +218,53 @@ class BillAttachmentCipher {
       await decryptBytes(bytes, databaseKey);
     }
     return allEncrypted;
+  }
+
+  static Future<void> _validateDirectoryMatches(
+    Directory source,
+    Directory encrypted,
+    String databaseKey,
+  ) async {
+    final sourceFiles = <String, File>{};
+    final encryptedFiles = <String, File>{};
+    await for (final entity in source.list(recursive: true, followLinks: false)) {
+      if (entity is Link) {
+        throw StateError('Bill-photo storage contains an unsupported link.');
+      }
+      if (entity is File) {
+        sourceFiles[p.relative(entity.path, from: source.path)] = entity;
+      }
+    }
+    await for (final entity in encrypted.list(recursive: true, followLinks: false)) {
+      if (entity is Link) {
+        throw StateError('Bill-photo storage contains an unsupported link.');
+      }
+      if (entity is File) {
+        encryptedFiles[p.relative(entity.path, from: encrypted.path)] = entity;
+      }
+    }
+    if (sourceFiles.length != encryptedFiles.length ||
+        !sourceFiles.keys.toSet().containsAll(encryptedFiles.keys)) {
+      throw StateError('The encrypted bill-photo directory does not match the original.');
+    }
+    for (final entry in sourceFiles.entries) {
+      final originalBytes = await entry.value.readAsBytes();
+      final originalPlaintext = isEncrypted(originalBytes)
+          ? await decryptBytes(originalBytes, databaseKey)
+          : originalBytes;
+      final encryptedFile = encryptedFiles[entry.key];
+      if (encryptedFile == null) {
+        throw StateError('An encrypted bill photo is missing.');
+      }
+      final encryptedBytes = await encryptedFile.readAsBytes();
+      if (!isEncrypted(encryptedBytes)) {
+        throw StateError('A bill photo is still stored without encryption.');
+      }
+      final plaintext = await decryptBytes(encryptedBytes, databaseKey);
+      if (!_sameBytes(originalPlaintext, plaintext)) {
+        throw StateError('Encrypted bill-photo content does not match the original.');
+      }
+    }
   }
 
   static Future<void> _validateEncryptedDirectory(
