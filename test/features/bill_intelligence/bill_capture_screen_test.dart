@@ -1,12 +1,9 @@
 import 'dart:io';
 
 import 'package:finance_app/features/bill_intelligence/bill_capture_screen.dart';
-import 'package:finance_app/store.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:sqflite/sqflite.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 class FakeBillOcrEngine implements BillOcrEngine {
   String? imagePath;
@@ -25,36 +22,34 @@ class FakeBillOcrEngine implements BillOcrEngine {
 
 void main() {
   late Directory temporaryDirectory;
-  late Directory billDirectory;
   late File sourcePhoto;
-  late Database database;
-  late Store store;
-
-  setUpAll(sqfliteFfiInit);
+  late File savedPhoto;
 
   setUp(() async {
     temporaryDirectory = await Directory.systemTemp.createTemp('bill-scan-test-');
-    billDirectory = Directory('${temporaryDirectory.path}/private-bills');
-    await billDirectory.create();
     sourcePhoto = File('${temporaryDirectory.path}/receipt.jpg');
+    savedPhoto = File('${temporaryDirectory.path}/private-receipt.jpg');
     await sourcePhoto.writeAsBytes([1, 2, 3, 4]);
-    database = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
-    store = Store.testing(database, billDirectory);
+    await savedPhoto.writeAsBytes([1, 2, 3, 4]);
   });
 
   tearDown(() async {
-    await store.close();
     await temporaryDirectory.delete(recursive: true);
   });
 
   testWidgets('copies selected photo privately and sends saved path to OCR', (tester) async {
     final engine = FakeBillOcrEngine();
     final pickedSources = <ImageSource>[];
+    final savedSources = <String>[];
     BillIntelligenceResult? result;
 
     await tester.pumpWidget(MaterialApp(
       home: BillCaptureScreen(
-        store: store,
+        keepPhoto: (sourcePath) async {
+          savedSources.add(sourcePath);
+          return 'private-receipt.jpg';
+        },
+        billPathForName: (_) => savedPhoto.path,
         ocrEngine: engine,
         pickImage: (source) async {
           pickedSources.add(source);
@@ -66,16 +61,13 @@ void main() {
 
     await tester.tap(find.text('Choose photo'));
     await tester.pump();
-    await tester.runAsync(() async {
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-    });
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 10));
 
     expect(pickedSources, [ImageSource.gallery]);
-    expect(engine.imagePath, isNot(sourcePhoto.path));
+    expect(savedSources, [sourcePhoto.path]);
+    expect(engine.imagePath, savedPhoto.path);
     expect(engine.language, BillOcrLanguage.english);
     expect(await File(engine.imagePath!).exists(), isTrue);
-    expect(await billDirectory.list().length, 1);
     expect(find.text('Bill photo saved privately'), findsOneWidget);
 
     await tester.tap(find.text('Review extracted items'));
@@ -89,8 +81,7 @@ void main() {
 
     expect(result, isNotNull);
     expect(result!.draft.canConfirm, isTrue);
-    expect(result!.billFileName, isNotEmpty);
-    expect(await store.billFile(result!.billFileName).exists(), isTrue);
+    expect(result!.billFileName, 'private-receipt.jpg');
   });
 
   testWidgets('uses selected Sinhala OCR language', (tester) async {
@@ -98,7 +89,8 @@ void main() {
 
     await tester.pumpWidget(MaterialApp(
       home: BillCaptureScreen(
-        store: store,
+        keepPhoto: (_) async => 'private-receipt.jpg',
+        billPathForName: (_) => savedPhoto.path,
         ocrEngine: engine,
         pickImage: (_) async => XFile(sourcePhoto.path),
         onConfirm: (_) {},
@@ -111,10 +103,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Choose photo'));
     await tester.pump();
-    await tester.runAsync(() async {
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-    });
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 10));
 
     expect(engine.language, BillOcrLanguage.sinhala);
   });
