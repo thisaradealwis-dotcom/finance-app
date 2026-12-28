@@ -1,58 +1,77 @@
-# Production encryption implementation — staged delivery
+# Production encryption implementation — status and release gates
 
-Status: implementation in progress; not production-ready.
+Status: implementation is present in PR #24. It is not yet approved for merge or production migration because exact-head automated validation and physical-device testing remain incomplete.
 
 ## Product Owner approval
 
-The Product Owner approved development of both:
+The Product Owner approved:
 1. SQLCipher protection for the primary local financial database.
 2. Authenticated encrypted backup and recovery, including bill-photo attachments and user-selected Google Drive storage.
+3. Eventual merge of PR #24 and migration of the existing local financial database.
 
-This branch is preparation only. It does not alter the live database, invoke a migration, change release/signing settings, or publish an APK.
+Approval does not waive validation gates. No live financial database has been opened, modified, migrated, or deleted by this branch. No merge or release has been performed.
 
-## Implemented in this slice
+## Implemented in PR #24
 
-- Adds the `cryptography` package.
-- Adds `BackupEncryption`, a versioned authenticated-encryption envelope using Argon2id (19 MiB, two iterations, one lane) and AES-256-GCM.
-- Generates a fresh random salt for each backup and relies on the AES-GCM implementation to generate a fresh nonce.
-- Authenticates the encrypted payload before returning plaintext.
-- Rejects unsupported KDF parameters before key derivation, limits payload size, and returns a generic authentication error for a wrong passphrase or damaged ciphertext.
-- Adds synthetic tests for round-trip, fresh salt/nonce, wrong passphrase, ciphertext tampering, unsupported KDF parameters, and passphrase length.
-- Adds a versioned backup bundle that includes all referenced bill photos, with SHA-256 checksums, safe filename validation, missing-file rejection, and bounded size limits.
-- Adds UI to create an encrypted backup in the user's chosen document location and verify an encrypted backup without changing local records.
-- Replaces the production `sqflite` import with `sqflite_sqlcipher` and opens `finance.db` with a random 256-bit key.
-- Verifies `PRAGMA cipher_version` returns a SQLCipher version before the store is exposed; an empty/unsupported result fails closed.
-- Adds an Android Keystore AES-GCM key envelope stored under `noBackupFilesDir`; key release requires successful device-credential authentication.
-- Adds a fail-closed legacy-database check: an existing `finance.db` without the matching wrapped key is not opened or overwritten. A missing database after initialization is also rejected.
-- Persists the database-initialized marker only after SQLCipher successfully opens the database; this handles a first-launch interruption without silently replacing an established key.
+### Database encryption and key management
+- Replaces the production SQLite driver with SQLCipher.
+- Uses a random 256-bit database DEK wrapped by an authentication-bound Android Keystore AES-GCM key.
+- Stores only the wrapped key envelope in app-private no-backup storage.
+- Requires device credential authentication before unwrapping the DEK.
+- Rejects an unknown/encrypted database without its key envelope; it never silently creates a replacement key for an established encrypted database.
+- Checks SQLCipher runtime availability before exposing the Store.
 
-## Not implemented yet
+### Existing plaintext database migration
+- Detects the legacy SQLite file by its SQLite header.
+- Creates a migration key and persists a migration-pending state.
+- Copies the source database and SQLite sidecars to staging; the original is not opened with the production key or modified during export.
+- Uses SQLCipher ATTACH + sqlcipher_export() to create a separate encrypted candidate.
+- Compares schema objects, table row counts, bounded per-table SHA-256 content digests, user_version and application_id.
+- Runs integrity and foreign-key checks and validates every bill-photo reference.
+- Preserves the original database and sidecars until the encrypted Store has reopened and passed validation.
+- Uses restartable migration state and recovery paths for interrupted activation.
 
-- Encrypted export is connected to the existing Android document chooser. Google Drive can be selected by the user through Android's Storage Access Framework; the app does not require an app-owned Drive folder or server.
-- Encrypted backup verification is available, but restore activation is not yet enabled. It currently validates authentication, records, attachment references and photo hashes without changing local records.
-- The current bundle is in-memory and capped at 12 MiB before encryption (5 MiB per attachment) to stay within the existing 20 MiB Android file-read limit. Streaming support and device-memory profiling are required before increasing this.
-- SQLCipher 3.4.1 requires Dart 3.9+ and Flutter 3.35+; the repository CI currently uses Flutter 3.50.4. The app SDK lower bound has been raised accordingly. The package also documents a required Android ProGuard keep rule.
-- Existing plaintext databases are deliberately blocked by the new opener until the separately reviewed copy-based migration is implemented. This branch must not be merged or released while this gate would lock out existing users.
-- The DEK briefly crosses the Android-to-Dart method channel as base64 because the current SQLCipher plugin accepts a passphrase string. It is not persisted in plaintext, but a future native-only key interface would reduce key exposure in managed memory.
-- The new SQLCipher driver and native key provider still require a current-head CI build and physical-device authentication tests.
-- The Android Keystore POC remains isolated in PR #18 and has not been promoted into production key management.
-- No production database has been opened, encrypted, copied, or migrated by this branch.
+### Bill-photo encryption
+- Encrypts local bill photographs with AES-256-GCM.
+- Derives a separate attachment key from the database DEK using HKDF.
+- Binds each ciphertext to its filename using authenticated associated data.
+- Builds and validates a separate encrypted candidate directory before activation.
+- Uses an authenticated directory manifest and retains plaintext originals until the encrypted Store is verified.
+- Decrypts previews in memory; it does not intentionally cache plaintext previews.
 
-## Security decisions and gates
+### Backup and restore
+- Uses Argon2id (fixed format-v1 parameters) and AES-256-GCM for user-passphrase-protected backups.
+- Uses fresh salt and nonce values and authenticates ciphertext before exposing plaintext.
+- Includes referenced bill-photo attachments with SHA-256 verification and safe filename/size checks.
+- Exports through Android's document picker so the user can choose a normal Google Drive location.
+- Implements merge restore: attachments are staged and encrypted before installation; existing files are never overwritten; conflicting names are remapped; database records are merged transactionally.
+- Restore is a merge, not a destructive full database replacement.
 
-- Recovery passphrase is used exactly as entered; it is not trimmed or normalised. The UI must warn users to store it safely.
-- Losing both the old device and recovery passphrase means the backup cannot be recovered. There is no vendor master key.
-- KDF parameters are fixed for format version 1 to prevent attacker-controlled memory/CPU settings.
-- The current KDF settings are a starting point and require timing/memory tests on supported Android devices before release.
-- The primitive currently buffers the payload in memory. A streaming archive/encryption design is required before large backups are supported.
-- Do not merge or release this branch until integration, attachment integrity, restore atomicity, physical-device testing, and independent security review pass.
+## Known limitations and residual risks
 
-## Next implementation steps
+- The SQLCipher key briefly crosses the Android-to-Dart method channel as base64 because the selected Flutter SQLCipher package accepts a passphrase string. It is not persisted in plaintext; a native-only database API would reduce exposure in managed memory.
+- Backup format v1 is currently in-memory and bounded (12 MiB total plaintext bundle, 5 MiB per attachment). A streaming format is needed for larger datasets.
+- Argon2id runtime and memory use must be measured on supported physical devices.
+- Flash storage does not guarantee forensic erasure of plaintext blocks after the legacy copies are deleted.
+- Interrupted restore can leave unreferenced encrypted photo files. This does not create committed records pointing to missing files, but orphan cleanup and failure-injection coverage remain required.
+- Existing app-lock and SQLCipher authentication lifecycles must be verified together, including device credential removal and app background/resume.
+- Android manifest, dependency ABI/size, release shrinking/ProGuard, and network/data-flow behavior must be checked on the exact release candidate.
 
-1. Integrate the SQLCipher database driver and authenticated Android Keystore key provider; keep a fail-closed migration gate for existing plaintext databases.
-2. Add a streaming archive format and stress tests for larger record sets and attachments.
-3. Build a temporary encrypted restore database, validate schema, foreign keys, record counts, attachments and integrity, then expose an explicit activation step.
-4. Complete current-head SQLCipher CI and physical-device key-authentication testing; keep the fail-closed legacy database gate in place.
-5. Implement copy-based migration of legacy plaintext databases only after encrypted backup export and temporary restore validation are complete.
-6. Add failure-injection tests for wrong key, corrupted file, missing attachment, interrupted write, low storage, process death, and restore rollback.
-7. Run CI and physical-device tests. Production migration remains a separate approval gate.
+## Validation still required
+
+1. Flutter analysis and complete test suite on the exact PR #24 head.
+2. Android release APK build and merged manifest/permission audit.
+3. Emulator integration test covering migration success, missing/corrupt attachment failure, and preservation of the source.
+4. Failure-injection tests for interruption at every migration journal/file/key transition, WAL recovery, low storage, and candidate mismatch.
+5. Backup tests for wrong passphrase, tampering, missing attachment, unsafe path, collision handling, transaction rollback, and process interruption.
+6. Android emulator app smoke test and update-over-existing-install test using disposable synthetic data.
+7. Physical-device testing on Android 11 and other supported versions for Keystore authentication, key invalidation, restart, app lock, migration, backup, restore, and Argon2id performance.
+8. Independent review of key lifecycle, temporary plaintext handling, migration rollback, and cleanup.
+
+## Operational rules
+
+- Never use the user's real financial database as the first migration test.
+- Before a live migration, require a verified encrypted backup, sufficient free storage, a closed database handle, and a tested recovery path.
+- Preserve the original database and plaintext photo directory until the encrypted database and all attachments are independently validated.
+- If any check fails, stop and leave the original data recoverable.
+- Do not publish or deploy a release without a separate explicit release approval.
