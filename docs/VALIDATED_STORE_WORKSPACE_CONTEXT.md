@@ -57,7 +57,7 @@ A durable `workspace_enrollment_invitations` table and `EnrollmentInvitationRepo
 
 - Unique invitation IDs with workspace, creator-device, signed-offer digest, creation and expiry metadata.
 - Pending, consumed, revoked and expired states.
-- Conditional state transition from pending to consumed, requiring the expected workspace, creator, offer digest, unexpired time, distinct accepting device and explicit owner fingerprint approval.
+- Conditional state transition from pending to consumed, requiring the expected workspace, creator, offer digest, unexpired time, distinct accepting device and explicit out-of-band fingerprint confirmation.
 - Replay prevention: only one pending-to-consumed update can succeed.
 - Expired pending invitations are marked expired; revoked/consumed invitations cannot be consumed again.
 - Duplicate invitation IDs fail rather than replacing existing rows.
@@ -79,7 +79,7 @@ The branch now includes `WorkspaceKeyDistribution` and `WorkspaceKeyEnvelope`:
 - Unwrap requires the original signed offer and acceptance, verifies them again, checks both public identities and owner fingerprint approval, verifies the envelope signature, then authenticates/decrypts the key.
 - The envelope serializes ciphertext and metadata only; the raw workspace key is not serialized.
 
-**Not yet implemented:** persisting the workspace key into a dedicated secure key store; a user-facing fingerprint confirmation screen; atomic enrollment orchestration joining invitation consumption, membership/device registration and key import; Drive permissions; member removal and key rotation. The approval boolean is an orchestration boundary, not a substitute for a real UI confirmation. This primitive must not be used by background jobs or automatic enrollment.
+**Not yet implemented:** persisting the workspace key into a dedicated secure key store; a user-facing fingerprint confirmation screen; atomic enrollment orchestration joining invitation consumption, membership/device registration and key import; Drive permissions; member removal and key rotation. The exact 20-character pairing fingerprint must now be supplied and is recomputed from both public device identities; callers still need a real UI to display and confirm it. This primitive must not be used by background jobs or automatic enrollment.
 
 The existing secure-storage adapter does not currently prove hardware-backed key protection. Family workspace activation and financial-data sharing remain disabled.
 
