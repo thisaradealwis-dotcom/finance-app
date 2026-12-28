@@ -17,18 +17,18 @@ class WorkspaceKeyRotationRecipient {
   final String signingPublicKey;
 
   Map<String, Object?> toJson() => {
-    'device_id': deviceId,
-    'encryption_public_key': encryptionPublicKey,
-    'signing_public_key': signingPublicKey,
-  };
+        'device_id': deviceId,
+        'encryption_public_key': encryptionPublicKey,
+        'signing_public_key': signingPublicKey,
+      };
 
   factory WorkspaceKeyRotationRecipient.fromJson(Object? value) {
-    if (value is! Map) throw const FormatException('Rotation recipient is malformed.');
+    if (value is! Map) throw const FormatException('Malformed recipient.');
     final map = Map<String, Object?>.from(value);
     if (map['device_id'] is! String ||
         map['encryption_public_key'] is! String ||
         map['signing_public_key'] is! String) {
-      throw const FormatException('Rotation recipient fields are malformed.');
+      throw const FormatException('Malformed recipient fields.');
     }
     return WorkspaceKeyRotationRecipient(
       deviceId: map['device_id'] as String,
@@ -38,7 +38,6 @@ class WorkspaceKeyRotationRecipient {
   }
 }
 
-/// Owner-signed statement of the new key version and the exact recipient set.
 class WorkspaceKeyRotationManifest {
   const WorkspaceKeyRotationManifest({
     required this.version,
@@ -67,74 +66,38 @@ class WorkspaceKeyRotationManifest {
   final String signature;
 
   Map<String, Object?> unsignedJson() => {
-    'version': version,
-    'workspace_id': workspaceId,
-    'rotation_id': rotationId,
-    'previous_key_version': previousKeyVersion,
-    'new_key_version': newKeyVersion,
-    'created_at_epoch_ms': createdAtEpochMs,
-    'sender_device_id': senderDeviceId,
-    'sender_encryption_public_key': senderEncryptionPublicKey,
-    'sender_signing_public_key': senderSigningPublicKey,
-    'recipients': recipients.map((r) => r.toJson()).toList(),
-  };
+        'version': version,
+        'workspace_id': workspaceId,
+        'rotation_id': rotationId,
+        'previous_key_version': previousKeyVersion,
+        'new_key_version': newKeyVersion,
+        'created_at_epoch_ms': createdAtEpochMs,
+        'sender_device_id': senderDeviceId,
+        'sender_encryption_public_key': senderEncryptionPublicKey,
+        'sender_signing_public_key': senderSigningPublicKey,
+        'recipients': recipients.map((r) => r.toJson()).toList(),
+      };
 
   Map<String, Object?> toJson() => {...unsignedJson(), 'signature': signature};
   String encode() => jsonEncode(toJson());
-
-  factory WorkspaceRotatedKeyEnvelope.decode(String encoded) {
-    try {
-      final value = jsonDecode(encoded);
-      if (value is! Map) throw const FormatException();
-      final map = Map<String, Object?>.from(value);
-      const fields = [
-        'workspace_id', 'rotation_id', 'manifest_digest', 'sender_device_id',
-        'sender_encryption_public_key', 'sender_signing_public_key',
-        'recipient_device_id', 'recipient_encryption_public_key',
-        'recipient_signing_public_key', 'nonce', 'ciphertext', 'mac', 'signature',
-      ];
-      if (map['version'] is! int || map['key_version'] is! int ||
-          fields.any((field) => map[field] is! String)) {
-        throw const FormatException();
-      }
-      final result = WorkspaceRotatedKeyEnvelope(
-        version: map['version'] as int,
-        workspaceId: map['workspace_id'] as String,
-        rotationId: map['rotation_id'] as String,
-        keyVersion: map['key_version'] as int,
-        manifestDigest: map['manifest_digest'] as String,
-        senderDeviceId: map['sender_device_id'] as String,
-        senderEncryptionPublicKey: map['sender_encryption_public_key'] as String,
-        senderSigningPublicKey: map['sender_signing_public_key'] as String,
-        recipientDeviceId: map['recipient_device_id'] as String,
-        recipientEncryptionPublicKey: map['recipient_encryption_public_key'] as String,
-        recipientSigningPublicKey: map['recipient_signing_public_key'] as String,
-        nonce: map['nonce'] as String,
-        ciphertext: map['ciphertext'] as String,
-        mac: map['mac'] as String,
-        signature: map['signature'] as String,
-      );
-      WorkspaceKeyRotationProtocol.validateEnvelopeShape(result);
-      return result;
-    } on FormatException {
-      rethrow;
-    } catch (_) {
-      throw const FormatException('Malformed rotated workspace-key envelope.');
-    }
-  }
 
   factory WorkspaceKeyRotationManifest.decode(String encoded) {
     try {
       final value = jsonDecode(encoded);
       if (value is! Map) throw const FormatException();
       final map = Map<String, Object?>.from(value);
-      final rawRecipients = map['recipients'];
-      if (rawRecipients is! List || map['version'] is! int ||
-          map['workspace_id'] is! String || map['rotation_id'] is! String ||
-          map['previous_key_version'] is! int || map['new_key_version'] is! int ||
-          map['created_at_epoch_ms'] is! int || map['sender_device_id'] is! String ||
+      final raw = map['recipients'];
+      if (map['version'] is! int ||
+          map['workspace_id'] is! String ||
+          map['rotation_id'] is! String ||
+          map['previous_key_version'] is! int ||
+          map['new_key_version'] is! int ||
+          map['created_at_epoch_ms'] is! int ||
+          map['sender_device_id'] is! String ||
           map['sender_encryption_public_key'] is! String ||
-          map['sender_signing_public_key'] is! String || map['signature'] is! String) {
+          map['sender_signing_public_key'] is! String ||
+          map['signature'] is! String ||
+          raw is! List) {
         throw const FormatException();
       }
       final result = WorkspaceKeyRotationManifest(
@@ -147,7 +110,9 @@ class WorkspaceKeyRotationManifest {
         senderDeviceId: map['sender_device_id'] as String,
         senderEncryptionPublicKey: map['sender_encryption_public_key'] as String,
         senderSigningPublicKey: map['sender_signing_public_key'] as String,
-        recipients: List<WorkspaceKeyRotationRecipient>.unmodifiable(rawRecipients.map(WorkspaceKeyRotationRecipient.fromJson)),
+        recipients: List<WorkspaceKeyRotationRecipient>.unmodifiable(
+          raw.map(WorkspaceKeyRotationRecipient.fromJson),
+        ),
         signature: map['signature'] as String,
       );
       WorkspaceKeyRotationProtocol.validateManifestShape(result);
@@ -196,24 +161,75 @@ class WorkspaceRotatedKeyEnvelope {
   final String signature;
 
   Map<String, Object?> unsignedJson() => {
-    'version': version,
-    'workspace_id': workspaceId,
-    'rotation_id': rotationId,
-    'key_version': keyVersion,
-    'manifest_digest': manifestDigest,
-    'sender_device_id': senderDeviceId,
-    'sender_encryption_public_key': senderEncryptionPublicKey,
-    'sender_signing_public_key': senderSigningPublicKey,
-    'recipient_device_id': recipientDeviceId,
-    'recipient_encryption_public_key': recipientEncryptionPublicKey,
-    'recipient_signing_public_key': recipientSigningPublicKey,
-    'nonce': nonce,
-    'ciphertext': ciphertext,
-    'mac': mac,
-  };
+        'version': version,
+        'workspace_id': workspaceId,
+        'rotation_id': rotationId,
+        'key_version': keyVersion,
+        'manifest_digest': manifestDigest,
+        'sender_device_id': senderDeviceId,
+        'sender_encryption_public_key': senderEncryptionPublicKey,
+        'sender_signing_public_key': senderSigningPublicKey,
+        'recipient_device_id': recipientDeviceId,
+        'recipient_encryption_public_key': recipientEncryptionPublicKey,
+        'recipient_signing_public_key': recipientSigningPublicKey,
+        'nonce': nonce,
+        'ciphertext': ciphertext,
+        'mac': mac,
+      };
 
   Map<String, Object?> toJson() => {...unsignedJson(), 'signature': signature};
   String encode() => jsonEncode(toJson());
+
+  factory WorkspaceRotatedKeyEnvelope.decode(String encoded) {
+    try {
+      final value = jsonDecode(encoded);
+      if (value is! Map) throw const FormatException();
+      final map = Map<String, Object?>.from(value);
+      const fields = [
+        'workspace_id',
+        'rotation_id',
+        'manifest_digest',
+        'sender_device_id',
+        'sender_encryption_public_key',
+        'sender_signing_public_key',
+        'recipient_device_id',
+        'recipient_encryption_public_key',
+        'recipient_signing_public_key',
+        'nonce',
+        'ciphertext',
+        'mac',
+        'signature',
+      ];
+      if (map['version'] is! int ||
+          map['key_version'] is! int ||
+          fields.any((field) => map[field] is! String)) {
+        throw const FormatException();
+      }
+      final result = WorkspaceRotatedKeyEnvelope(
+        version: map['version'] as int,
+        workspaceId: map['workspace_id'] as String,
+        rotationId: map['rotation_id'] as String,
+        keyVersion: map['key_version'] as int,
+        manifestDigest: map['manifest_digest'] as String,
+        senderDeviceId: map['sender_device_id'] as String,
+        senderEncryptionPublicKey: map['sender_encryption_public_key'] as String,
+        senderSigningPublicKey: map['sender_signing_public_key'] as String,
+        recipientDeviceId: map['recipient_device_id'] as String,
+        recipientEncryptionPublicKey: map['recipient_encryption_public_key'] as String,
+        recipientSigningPublicKey: map['recipient_signing_public_key'] as String,
+        nonce: map['nonce'] as String,
+        ciphertext: map['ciphertext'] as String,
+        mac: map['mac'] as String,
+        signature: map['signature'] as String,
+      );
+      WorkspaceKeyRotationProtocol.validateEnvelopeShape(result);
+      return result;
+    } on FormatException {
+      rethrow;
+    } catch (_) {
+      throw const FormatException('Malformed rotated workspace-key envelope.');
+    }
+  }
 }
 
 class WorkspaceKeyRotationAcknowledgement {
@@ -240,15 +256,15 @@ class WorkspaceKeyRotationAcknowledgement {
   final String signature;
 
   Map<String, Object?> unsignedJson() => {
-    'version': version,
-    'workspace_id': workspaceId,
-    'rotation_id': rotationId,
-    'key_version': keyVersion,
-    'manifest_digest': manifestDigest,
-    'envelope_digest': envelopeDigest,
-    'device_id': deviceId,
-    'acknowledged_at_epoch_ms': acknowledgedAtEpochMs,
-  };
+        'version': version,
+        'workspace_id': workspaceId,
+        'rotation_id': rotationId,
+        'key_version': keyVersion,
+        'manifest_digest': manifestDigest,
+        'envelope_digest': envelopeDigest,
+        'device_id': deviceId,
+        'acknowledged_at_epoch_ms': acknowledgedAtEpochMs,
+      };
 
   Map<String, Object?> toJson() => {...unsignedJson(), 'signature': signature};
   String encode() => jsonEncode(toJson());
@@ -258,10 +274,14 @@ class WorkspaceKeyRotationAcknowledgement {
       final value = jsonDecode(encoded);
       if (value is! Map) throw const FormatException();
       final map = Map<String, Object?>.from(value);
-      if (map['version'] is! int || map['workspace_id'] is! String ||
-          map['rotation_id'] is! String || map['key_version'] is! int ||
-          map['manifest_digest'] is! String || map['envelope_digest'] is! String ||
-          map['device_id'] is! String || map['acknowledged_at_epoch_ms'] is! int ||
+      if (map['version'] is! int ||
+          map['workspace_id'] is! String ||
+          map['rotation_id'] is! String ||
+          map['key_version'] is! int ||
+          map['manifest_digest'] is! String ||
+          map['envelope_digest'] is! String ||
+          map['device_id'] is! String ||
+          map['acknowledged_at_epoch_ms'] is! int ||
           map['signature'] is! String) {
         throw const FormatException();
       }
@@ -284,10 +304,7 @@ class WorkspaceKeyRotationAcknowledgement {
   }
 }
 
-/// Re-wraps a new workspace key for the non-revoked recipient set.
-///
-/// The manifest is signed by the current owner device. Removed devices must be
-/// excluded from recipients and must not receive envelopes for the new key.
+/// Signed key rotation for the exact set of non-revoked member devices.
 class WorkspaceKeyRotationProtocol {
   WorkspaceKeyRotationProtocol._();
 
@@ -305,13 +322,13 @@ class WorkspaceKeyRotationProtocol {
     required List<WorkspaceKeyRotationRecipient> recipients,
     DateTime? now,
   }) async {
-    _validateManifestFields(workspaceId, rotationId, previousKeyVersion,
-        newKeyVersion, recipients);
-    final sorted = [...recipients]
-      ..sort((a, b) => a.deviceId.compareTo(b.deviceId));
-    if (sorted.any((r) => r.deviceId == owner.deviceId)) {
-      throw ArgumentError('Owner device is not a remote rotation recipient.');
+    _validateManifestFields(
+      workspaceId, rotationId, previousKeyVersion, newKeyVersion, recipients,
+    );
+    if (recipients.any((r) => r.deviceId == owner.deviceId)) {
+      throw ArgumentError('Owner device must not be listed as a remote recipient.');
     }
+    final sorted = [...recipients]..sort((a, b) => a.deviceId.compareTo(b.deviceId));
     final unsigned = WorkspaceKeyRotationManifest(
       version: protocolVersion,
       workspaceId: workspaceId,
@@ -344,53 +361,6 @@ class WorkspaceKeyRotationProtocol {
     );
   }
 
-  static void validateManifestShape(WorkspaceKeyRotationManifest manifest) {
-    if (manifest.version != protocolVersion || manifest.createdAtEpochMs < 1 ||
-        !_validPublicKey(manifest.senderEncryptionPublicKey) ||
-        !_validPublicKey(manifest.senderSigningPublicKey) ||
-        !RegExp(r'^[A-Za-z0-9._:-]{1,128} {
-      throw const FormatException('Rotation manifest metadata is invalid.');
-    }
-    _validateManifestFields(
-      manifest.workspaceId, manifest.rotationId,
-      manifest.previousKeyVersion, manifest.newKeyVersion, manifest.recipients,
-    );
-    final sorted = [...manifest.recipients]
-      ..sort((a, b) => a.deviceId.compareTo(b.deviceId));
-    if (manifest.recipients.any((r) => r.deviceId == manifest.senderDeviceId) ||
-        jsonEncode(sorted.map((r) => r.toJson()).toList()) !=
-        jsonEncode(manifest.recipients.map((r) => r.toJson()).toList())) {
-      throw const FormatException('Rotation recipient list is invalid.');
-    }
-    _decodeLength(manifest.signature, 64, 'manifest signature');
-  }
-
-  static void validateEnvelopeShape(WorkspaceRotatedKeyEnvelope envelope) {
-    if (envelope.version != protocolVersion || envelope.keyVersion < 2 ||
-        envelope.workspaceId.isEmpty || envelope.rotationId.isEmpty ||
-        envelope.manifestDigest.isEmpty ||
-        !RegExp(r'^[A-Za-z0-9._:-]{1,128}
-        !_validPublicKey(envelope.senderEncryptionPublicKey) ||
-        !_validPublicKey(envelope.senderSigningPublicKey) ||
-        !_validPublicKey(envelope.recipientEncryptionPublicKey) ||
-        !_validPublicKey(envelope.recipientSigningPublicKey)) {
-      throw const FormatException('Rotated key envelope metadata is invalid.');
-    }
-    _decodeLength(envelope.manifestDigest, 32, 'manifest digest');
-    _decodeLength(envelope.nonce, 12, 'AES-GCM nonce');
-    _decodeLength(envelope.mac, 16, 'AES-GCM tag');
-    _decodeLength(envelope.signature, 64, 'envelope signature');
-    _decodeLength(envelope.ciphertext, 32, 'workspace-key ciphertext');
-  }
-
-  static void _decodeLength(String value, int length, String label) {
-    try {
-      if (base64Decode(value).length != length) throw const FormatException();
-    } catch (_) {
-      throw FormatException('$label is malformed.');
-    }
-  }
-
   static Future<bool> verifyManifest(WorkspaceKeyRotationManifest manifest) async {
     try {
       validateManifestShape(manifest);
@@ -416,8 +386,9 @@ class WorkspaceKeyRotationProtocol {
         manifest.senderEncryptionPublicKey != owner.encryptionPublicKey ||
         manifest.senderSigningPublicKey != owner.signingPublicKey ||
         newWorkspaceKey.length != 32 ||
+        newWorkspaceKey.any((v) => v < 0 || v > 255) ||
         !_manifestContains(manifest, recipient)) {
-      throw StateError('Rotation manifest or recipient is invalid.');
+      throw StateError('Rotation manifest, key or recipient is invalid.');
     }
     final digest = await _manifestDigest(manifest);
     final wrappingKey = await ownerVault.deriveWorkspaceWrappingKey(
@@ -426,9 +397,10 @@ class WorkspaceKeyRotationProtocol {
       workspaceId: manifest.workspaceId,
       invitationId: manifest.rotationId,
     );
-    final aad = _aad(manifest, digest, recipient);
     final box = await _aead.encrypt(
-      newWorkspaceKey, secretKey: SecretKey(wrappingKey), aad: aad,
+      newWorkspaceKey,
+      secretKey: SecretKey(wrappingKey),
+      aad: _aad(manifest, digest, recipient),
     );
     final unsigned = WorkspaceRotatedKeyEnvelope(
       version: protocolVersion,
@@ -452,15 +424,20 @@ class WorkspaceKeyRotationProtocol {
       message: utf8.encode(jsonEncode(unsigned.unsignedJson())),
     );
     return WorkspaceRotatedKeyEnvelope(
-      version: unsigned.version, workspaceId: unsigned.workspaceId,
-      rotationId: unsigned.rotationId, keyVersion: unsigned.keyVersion,
-      manifestDigest: unsigned.manifestDigest, senderDeviceId: unsigned.senderDeviceId,
+      version: unsigned.version,
+      workspaceId: unsigned.workspaceId,
+      rotationId: unsigned.rotationId,
+      keyVersion: unsigned.keyVersion,
+      manifestDigest: unsigned.manifestDigest,
+      senderDeviceId: unsigned.senderDeviceId,
       senderEncryptionPublicKey: unsigned.senderEncryptionPublicKey,
       senderSigningPublicKey: unsigned.senderSigningPublicKey,
       recipientDeviceId: unsigned.recipientDeviceId,
       recipientEncryptionPublicKey: unsigned.recipientEncryptionPublicKey,
       recipientSigningPublicKey: unsigned.recipientSigningPublicKey,
-      nonce: unsigned.nonce, ciphertext: unsigned.ciphertext, mac: unsigned.mac,
+      nonce: unsigned.nonce,
+      ciphertext: unsigned.ciphertext,
+      mac: unsigned.mac,
       signature: base64Encode(signature),
     );
   }
@@ -482,27 +459,25 @@ class WorkspaceKeyRotationProtocol {
         envelope.senderSigningPublicKey != manifest.senderSigningPublicKey ||
         envelope.recipientDeviceId != recipient.deviceId ||
         envelope.recipientEncryptionPublicKey != recipient.encryptionPublicKey ||
-        envelope.recipientSigningPublicKey != recipient.signingPublicKey) {
+        envelope.recipientSigningPublicKey != recipient.signingPublicKey ||
+        !_manifestContains(manifest, WorkspaceKeyRotationRecipient(
+          deviceId: recipient.deviceId,
+          encryptionPublicKey: recipient.encryptionPublicKey,
+          signingPublicKey: recipient.signingPublicKey,
+        ))) {
       throw StateError('Rotated workspace key is not addressed to this approved device.');
-    }
-    final recipientEntry = manifest.recipients.where((r) =>
-      r.deviceId == recipient.deviceId &&
-      r.encryptionPublicKey == recipient.encryptionPublicKey &&
-      r.signingPublicKey == recipient.signingPublicKey);
-    if (recipientEntry.length != 1) {
-      throw StateError('This device is not in the signed rotation recipient list.');
     }
     final digest = await _manifestDigest(manifest);
     if (digest != envelope.manifestDigest) {
       throw StateError('Rotation envelope is not bound to this manifest.');
     }
-    if (!await DeviceIdentityVault.verifySignature(
-      signingPublicKey: envelope.senderSigningPublicKey,
+    final signatureValid = await DeviceIdentityVault.verifySignature(
+      signingPublicKey: manifest.senderSigningPublicKey,
       message: utf8.encode(jsonEncode(envelope.unsignedJson())),
       signatureBytes: base64Decode(envelope.signature),
-    )) {
-      throw StateError('Rotated workspace-key signature is invalid.');
-    }
+    );
+    if (!signatureValid) throw StateError('Rotated workspace-key signature is invalid.');
+
     final wrappingKey = await recipientVault.deriveWorkspaceWrappingKey(
       deviceId: recipient.deviceId,
       remoteEncryptionPublicKey: envelope.senderEncryptionPublicKey,
@@ -536,7 +511,6 @@ class WorkspaceKeyRotationProtocol {
     required WorkspaceKeyRotationManifest manifest,
     required WorkspaceRotatedKeyEnvelope envelope,
   }) async {
-    // Acknowledge only after authenticating and decrypting the exact envelope.
     await unwrap(
       recipientVault: recipientVault,
       recipient: recipient,
@@ -597,18 +571,18 @@ class WorkspaceKeyRotationProtocol {
           acknowledgement.acknowledgedAtEpochMs < manifest.createdAtEpochMs) {
         return false;
       }
-      final envelopeSignatureValid = await DeviceIdentityVault.verifySignature(
-        signingPublicKey: manifest.senderSigningPublicKey,
-        message: utf8.encode(jsonEncode(envelope.unsignedJson())),
-        signatureBytes: base64Decode(envelope.signature),
-      );
-      if (!envelopeSignatureValid) return false;
       final recipient = manifest.recipients.where((r) =>
         r.deviceId == acknowledgement.deviceId &&
         r.deviceId == envelope.recipientDeviceId &&
         r.encryptionPublicKey == envelope.recipientEncryptionPublicKey &&
         r.signingPublicKey == envelope.recipientSigningPublicKey);
       if (recipient.length != 1) return false;
+      final senderSignatureValid = await DeviceIdentityVault.verifySignature(
+        signingPublicKey: manifest.senderSigningPublicKey,
+        message: utf8.encode(jsonEncode(envelope.unsignedJson())),
+        signatureBytes: base64Decode(envelope.signature),
+      );
+      if (!senderSignatureValid) return false;
       final manifestDigest = await _manifestDigest(manifest);
       final envelopeDigest = base64Encode((await _sha256.hash(
         utf8.encode(envelope.encode()),
@@ -627,8 +601,6 @@ class WorkspaceKeyRotationProtocol {
     }
   }
 
-  /// Activates an installed key only after every device in the signed
-  /// manifest has a valid signed acknowledgement for its exact envelope.
   static Future<void> activateAfterAcknowledgements({
     required WorkspaceKeyVault keyVault,
     required WorkspaceKeyRotationManifest manifest,
@@ -666,249 +638,63 @@ class WorkspaceKeyRotationProtocol {
     );
   }
 
-  static bool _manifestContains(
-    WorkspaceKeyRotationManifest manifest,
-    WorkspaceKeyRotationRecipient recipient,
-  ) => manifest.recipients.where((r) =>
-    r.deviceId == recipient.deviceId &&
-    r.encryptionPublicKey == recipient.encryptionPublicKey &&
-    r.signingPublicKey == recipient.signingPublicKey).length == 1;
-
-  static Future<String> _manifestDigest(WorkspaceKeyRotationManifest manifest) async =>
-      base64Encode((await _sha256.hash(
-        utf8.encode(jsonEncode(manifest.toJson())),
-      )).bytes);
-
-  static List<int> _aad(
-    WorkspaceKeyRotationManifest manifest,
-    String digest,
-    WorkspaceKeyRotationRecipient recipient,
-  ) => utf8.encode(jsonEncode({
-    'protocol': 'finance-app/workspace-key-rotation/v1',
-    'workspace_id': manifest.workspaceId,
-    'rotation_id': manifest.rotationId,
-    'key_version': manifest.newKeyVersion,
-    'manifest_digest': digest,
-    'sender_device_id': manifest.senderDeviceId,
-    'sender_encryption_public_key': manifest.senderEncryptionPublicKey,
-    'sender_signing_public_key': manifest.senderSigningPublicKey,
-    'recipient_device_id': recipient.deviceId,
-    'recipient_encryption_public_key': recipient.encryptionPublicKey,
-    'recipient_signing_public_key': recipient.signingPublicKey,
-  }));
-
-  static void _validateManifestFields(
-    String workspaceId,
-    String rotationId,
-    int previousVersion,
-    int newVersion,
-    List<WorkspaceKeyRotationRecipient> recipients,
-  ) {
-    final safe = RegExp(r'^[A-Za-z0-9._:-]{1,128}$');
-    if (!safe.hasMatch(workspaceId) || !safe.hasMatch(rotationId) ||
-        previousVersion < 1 || newVersion != previousVersion + 1 ||
-        recipients.length > 100 ||
-        recipients.map((r) => r.deviceId).toSet().length != recipients.length ||
-        recipients.any((r) => !safe.hasMatch(r.deviceId) ||
-          !_validPublicKey(r.encryptionPublicKey) || !_validPublicKey(r.signingPublicKey))) {
-      throw ArgumentError('Workspace-key rotation manifest fields are invalid.');
-    }
-  }
-
-  static bool _validPublicKey(String value) {
-    try { return base64Decode(value).length == 32; } catch (_) { return false; }
-  }
-}
-).hasMatch(manifest.senderDeviceId) ||
-        manifest.signature.isEmpty) {
+  static void validateManifestShape(WorkspaceKeyRotationManifest manifest) {
+    _validateManifestFields(
+      manifest.workspaceId,
+      manifest.rotationId,
+      manifest.previousKeyVersion,
+      manifest.newKeyVersion,
+      manifest.recipients,
+    );
+    if (manifest.version != protocolVersion ||
+        manifest.createdAtEpochMs < 1 ||
+        !_safeId.hasMatch(manifest.senderDeviceId) ||
+        !_validPublicKey(manifest.senderEncryptionPublicKey) ||
+        !_validPublicKey(manifest.senderSigningPublicKey)) {
       throw const FormatException('Rotation manifest metadata is invalid.');
     }
-    _validateManifestFields(
-      manifest.workspaceId, manifest.rotationId,
-      manifest.previousKeyVersion, manifest.newKeyVersion, manifest.recipients,
-    );
     final sorted = [...manifest.recipients]
       ..sort((a, b) => a.deviceId.compareTo(b.deviceId));
     if (manifest.recipients.any((r) => r.deviceId == manifest.senderDeviceId) ||
         jsonEncode(sorted.map((r) => r.toJson()).toList()) !=
-        jsonEncode(manifest.recipients.map((r) => r.toJson()).toList())) {
+            jsonEncode(manifest.recipients.map((r) => r.toJson()).toList())) {
       throw const FormatException('Rotation recipient list is invalid.');
     }
     _decodeLength(manifest.signature, 64, 'manifest signature');
   }
 
   static void validateEnvelopeShape(WorkspaceRotatedKeyEnvelope envelope) {
-    if (envelope.version != protocolVersion || envelope.keyVersion < 2 ||
-        envelope.workspaceId.isEmpty || envelope.rotationId.isEmpty ||
-        envelope.manifestDigest.isEmpty || envelope.senderDeviceId.isEmpty ||
-        envelope.recipientDeviceId.isEmpty ||
+    if (envelope.version != protocolVersion ||
+        envelope.keyVersion < 2 ||
+        !_safeId.hasMatch(envelope.workspaceId) ||
+        !_safeId.hasMatch(envelope.rotationId) ||
+        !_safeId.hasMatch(envelope.senderDeviceId) ||
+        !_safeId.hasMatch(envelope.recipientDeviceId) ||
         !_validPublicKey(envelope.senderEncryptionPublicKey) ||
         !_validPublicKey(envelope.senderSigningPublicKey) ||
         !_validPublicKey(envelope.recipientEncryptionPublicKey) ||
         !_validPublicKey(envelope.recipientSigningPublicKey)) {
       throw const FormatException('Rotated key envelope metadata is invalid.');
     }
+    _decodeLength(envelope.manifestDigest, 32, 'manifest digest');
     _decodeLength(envelope.nonce, 12, 'AES-GCM nonce');
     _decodeLength(envelope.mac, 16, 'AES-GCM tag');
     _decodeLength(envelope.signature, 64, 'envelope signature');
     _decodeLength(envelope.ciphertext, 32, 'workspace-key ciphertext');
   }
 
-  static void _decodeLength(String value, int length, String label) {
-    try {
-      if (base64Decode(value).length != length) throw const FormatException();
-    } catch (_) {
-      throw FormatException('$label is malformed.');
-    }
-  }
-
-  static Future<bool> verifyManifest(WorkspaceKeyRotationManifest manifest) async {
-    try {
-      validateManifestShape(manifest);
-      return await DeviceIdentityVault.verifySignature(
-        signingPublicKey: manifest.senderSigningPublicKey,
-        message: utf8.encode(jsonEncode(manifest.unsignedJson())),
-        signatureBytes: base64Decode(manifest.signature),
-      );
-    } catch (_) {
-      return false;
-    }
-  }
-
-  static Future<WorkspaceRotatedKeyEnvelope> wrapForRecipient({
-    required DeviceIdentityVault ownerVault,
-    required DeviceIdentity owner,
-    required WorkspaceKeyRotationManifest manifest,
-    required WorkspaceKeyRotationRecipient recipient,
-    required List<int> newWorkspaceKey,
-  }) async {
-    if (!await verifyManifest(manifest) ||
-        manifest.senderDeviceId != owner.deviceId ||
-        manifest.senderEncryptionPublicKey != owner.encryptionPublicKey ||
-        manifest.senderSigningPublicKey != owner.signingPublicKey ||
-        newWorkspaceKey.length != 32 ||
-        !_manifestContains(manifest, recipient)) {
-      throw StateError('Rotation manifest or recipient is invalid.');
-    }
-    final digest = await _manifestDigest(manifest);
-    final wrappingKey = await ownerVault.deriveWorkspaceWrappingKey(
-      deviceId: owner.deviceId,
-      remoteEncryptionPublicKey: recipient.encryptionPublicKey,
-      workspaceId: manifest.workspaceId,
-      invitationId: manifest.rotationId,
-    );
-    final aad = _aad(manifest, digest, recipient);
-    final box = await _aead.encrypt(
-      newWorkspaceKey, secretKey: SecretKey(wrappingKey), aad: aad,
-    );
-    final unsigned = WorkspaceRotatedKeyEnvelope(
-      version: protocolVersion,
-      workspaceId: manifest.workspaceId,
-      rotationId: manifest.rotationId,
-      keyVersion: manifest.newKeyVersion,
-      manifestDigest: digest,
-      senderDeviceId: owner.deviceId,
-      senderEncryptionPublicKey: owner.encryptionPublicKey,
-      senderSigningPublicKey: owner.signingPublicKey,
-      recipientDeviceId: recipient.deviceId,
-      recipientEncryptionPublicKey: recipient.encryptionPublicKey,
-      recipientSigningPublicKey: recipient.signingPublicKey,
-      nonce: base64Encode(box.nonce),
-      ciphertext: base64Encode(box.cipherText),
-      mac: base64Encode(box.mac.bytes),
-      signature: '',
-    );
-    final signature = await ownerVault.sign(
-      deviceId: owner.deviceId,
-      message: utf8.encode(jsonEncode(unsigned.unsignedJson())),
-    );
-    return WorkspaceRotatedKeyEnvelope(
-      version: unsigned.version, workspaceId: unsigned.workspaceId,
-      rotationId: unsigned.rotationId, keyVersion: unsigned.keyVersion,
-      manifestDigest: unsigned.manifestDigest, senderDeviceId: unsigned.senderDeviceId,
-      senderEncryptionPublicKey: unsigned.senderEncryptionPublicKey,
-      senderSigningPublicKey: unsigned.senderSigningPublicKey,
-      recipientDeviceId: unsigned.recipientDeviceId,
-      recipientEncryptionPublicKey: unsigned.recipientEncryptionPublicKey,
-      recipientSigningPublicKey: unsigned.recipientSigningPublicKey,
-      nonce: unsigned.nonce, ciphertext: unsigned.ciphertext, mac: unsigned.mac,
-      signature: base64Encode(signature),
-    );
-  }
-
-  static Future<List<int>> unwrap({
-    required DeviceIdentityVault recipientVault,
-    required DeviceIdentity recipient,
-    required WorkspaceKeyRotationManifest manifest,
-    required WorkspaceRotatedKeyEnvelope envelope,
-  }) async {
-    if (!await verifyManifest(manifest) ||
-        envelope.version != protocolVersion ||
-        envelope.workspaceId != manifest.workspaceId ||
-        envelope.rotationId != manifest.rotationId ||
-        envelope.keyVersion != manifest.newKeyVersion ||
-        envelope.senderDeviceId != manifest.senderDeviceId ||
-        envelope.senderEncryptionPublicKey != manifest.senderEncryptionPublicKey ||
-        envelope.senderSigningPublicKey != manifest.senderSigningPublicKey ||
-        envelope.recipientDeviceId != recipient.deviceId ||
-        envelope.recipientEncryptionPublicKey != recipient.encryptionPublicKey ||
-        envelope.recipientSigningPublicKey != recipient.signingPublicKey) {
-      throw StateError('Rotated workspace key is not addressed to this approved device.');
-    }
-    final recipientEntry = manifest.recipients.where((r) =>
-      r.deviceId == recipient.deviceId &&
-      r.encryptionPublicKey == recipient.encryptionPublicKey &&
-      r.signingPublicKey == recipient.signingPublicKey);
-    if (recipientEntry.length != 1) {
-      throw StateError('This device is not in the signed rotation recipient list.');
-    }
-    final digest = await _manifestDigest(manifest);
-    if (digest != envelope.manifestDigest) {
-      throw StateError('Rotation envelope is not bound to this manifest.');
-    }
-    if (!await DeviceIdentityVault.verifySignature(
-      signingPublicKey: envelope.senderSigningPublicKey,
-      message: utf8.encode(jsonEncode(envelope.unsignedJson())),
-      signatureBytes: base64Decode(envelope.signature),
-    )) {
-      throw StateError('Rotated workspace-key signature is invalid.');
-    }
-    final wrappingKey = await recipientVault.deriveWorkspaceWrappingKey(
-      deviceId: recipient.deviceId,
-      remoteEncryptionPublicKey: envelope.senderEncryptionPublicKey,
-      workspaceId: manifest.workspaceId,
-      invitationId: manifest.rotationId,
-    );
-    try {
-      final clear = await _aead.decrypt(
-        SecretBox(
-          base64Decode(envelope.ciphertext),
-          nonce: base64Decode(envelope.nonce),
-          mac: Mac(base64Decode(envelope.mac)),
-        ),
-        secretKey: SecretKey(wrappingKey),
-        aad: _aad(manifest, digest, WorkspaceKeyRotationRecipient(
-          deviceId: recipient.deviceId,
-          encryptionPublicKey: recipient.encryptionPublicKey,
-          signingPublicKey: recipient.signingPublicKey,
-        )),
-      );
-      if (clear.length != 32) throw const FormatException('Workspace key must be 256 bits.');
-      return clear;
-    } on SecretBoxAuthenticationError {
-      throw StateError('Rotated workspace-key authentication failed.');
-    }
-  }
-
   static bool _manifestContains(
     WorkspaceKeyRotationManifest manifest,
     WorkspaceKeyRotationRecipient recipient,
-  ) => manifest.recipients.where((r) =>
-    r.deviceId == recipient.deviceId &&
-    r.encryptionPublicKey == recipient.encryptionPublicKey &&
-    r.signingPublicKey == recipient.signingPublicKey).length == 1;
+  ) =>
+      manifest.recipients.where((r) =>
+        r.deviceId == recipient.deviceId &&
+        r.encryptionPublicKey == recipient.encryptionPublicKey &&
+        r.signingPublicKey == recipient.signingPublicKey).length == 1;
 
-  static Future<String> _manifestDigest(WorkspaceKeyRotationManifest manifest) async =>
+  static Future<String> _manifestDigest(
+    WorkspaceKeyRotationManifest manifest,
+  ) async =>
       base64Encode((await _sha256.hash(
         utf8.encode(jsonEncode(manifest.toJson())),
       )).bytes);
@@ -917,19 +703,20 @@ class WorkspaceKeyRotationProtocol {
     WorkspaceKeyRotationManifest manifest,
     String digest,
     WorkspaceKeyRotationRecipient recipient,
-  ) => utf8.encode(jsonEncode({
-    'protocol': 'finance-app/workspace-key-rotation/v1',
-    'workspace_id': manifest.workspaceId,
-    'rotation_id': manifest.rotationId,
-    'key_version': manifest.newKeyVersion,
-    'manifest_digest': digest,
-    'sender_device_id': manifest.senderDeviceId,
-    'sender_encryption_public_key': manifest.senderEncryptionPublicKey,
-    'sender_signing_public_key': manifest.senderSigningPublicKey,
-    'recipient_device_id': recipient.deviceId,
-    'recipient_encryption_public_key': recipient.encryptionPublicKey,
-    'recipient_signing_public_key': recipient.signingPublicKey,
-  }));
+  ) =>
+      utf8.encode(jsonEncode({
+        'protocol': 'finance-app/workspace-key-rotation/v1',
+        'workspace_id': manifest.workspaceId,
+        'rotation_id': manifest.rotationId,
+        'key_version': manifest.newKeyVersion,
+        'manifest_digest': digest,
+        'sender_device_id': manifest.senderDeviceId,
+        'sender_encryption_public_key': manifest.senderEncryptionPublicKey,
+        'sender_signing_public_key': manifest.senderSigningPublicKey,
+        'recipient_device_id': recipient.deviceId,
+        'recipient_encryption_public_key': recipient.encryptionPublicKey,
+        'recipient_signing_public_key': recipient.signingPublicKey,
+      }));
 
   static void _validateManifestFields(
     String workspaceId,
@@ -938,911 +725,35 @@ class WorkspaceKeyRotationProtocol {
     int newVersion,
     List<WorkspaceKeyRotationRecipient> recipients,
   ) {
-    final safe = RegExp(r'^[A-Za-z0-9._:-]{1,128}$');
-    if (!safe.hasMatch(workspaceId) || !safe.hasMatch(rotationId) ||
-        previousVersion < 1 || newVersion != previousVersion + 1 ||
+    if (!_safeId.hasMatch(workspaceId) ||
+        !_safeId.hasMatch(rotationId) ||
+        previousVersion < 1 ||
+        newVersion != previousVersion + 1 ||
         recipients.length > 100 ||
         recipients.map((r) => r.deviceId).toSet().length != recipients.length ||
-        recipients.any((r) => !safe.hasMatch(r.deviceId) ||
-          !_validPublicKey(r.encryptionPublicKey) || !_validPublicKey(r.signingPublicKey))) {
+        recipients.any((r) =>
+            !_safeId.hasMatch(r.deviceId) ||
+            !_validPublicKey(r.encryptionPublicKey) ||
+            !_validPublicKey(r.signingPublicKey))) {
       throw ArgumentError('Workspace-key rotation manifest fields are invalid.');
     }
   }
 
-  static bool _validPublicKey(String value) {
-    try { return base64Decode(value).length == 32; } catch (_) { return false; }
-  }
-}
-).hasMatch(envelope.senderDeviceId) ||
-        !RegExp(r'^[A-Za-z0-9._:-]{1,128}
-        !_validPublicKey(envelope.senderEncryptionPublicKey) ||
-        !_validPublicKey(envelope.senderSigningPublicKey) ||
-        !_validPublicKey(envelope.recipientEncryptionPublicKey) ||
-        !_validPublicKey(envelope.recipientSigningPublicKey)) {
-      throw const FormatException('Rotated key envelope metadata is invalid.');
-    }
-    _decodeLength(envelope.nonce, 12, 'AES-GCM nonce');
-    _decodeLength(envelope.mac, 16, 'AES-GCM tag');
-    _decodeLength(envelope.signature, 64, 'envelope signature');
-    _decodeLength(envelope.ciphertext, 32, 'workspace-key ciphertext');
-  }
-
-  static void _decodeLength(String value, int length, String label) {
+  static void _decodeLength(String value, int expected, String label) {
     try {
-      if (base64Decode(value).length != length) throw const FormatException();
+      if (base64Decode(value).length != expected) throw const FormatException();
     } catch (_) {
       throw FormatException('$label is malformed.');
     }
   }
 
-  static Future<bool> verifyManifest(WorkspaceKeyRotationManifest manifest) async {
+  static bool _validPublicKey(String value) {
     try {
-      validateManifestShape(manifest);
-      return await DeviceIdentityVault.verifySignature(
-        signingPublicKey: manifest.senderSigningPublicKey,
-        message: utf8.encode(jsonEncode(manifest.unsignedJson())),
-        signatureBytes: base64Decode(manifest.signature),
-      );
+      return base64Decode(value).length == 32;
     } catch (_) {
       return false;
     }
   }
 
-  static Future<WorkspaceRotatedKeyEnvelope> wrapForRecipient({
-    required DeviceIdentityVault ownerVault,
-    required DeviceIdentity owner,
-    required WorkspaceKeyRotationManifest manifest,
-    required WorkspaceKeyRotationRecipient recipient,
-    required List<int> newWorkspaceKey,
-  }) async {
-    if (!await verifyManifest(manifest) ||
-        manifest.senderDeviceId != owner.deviceId ||
-        manifest.senderEncryptionPublicKey != owner.encryptionPublicKey ||
-        manifest.senderSigningPublicKey != owner.signingPublicKey ||
-        newWorkspaceKey.length != 32 ||
-        !_manifestContains(manifest, recipient)) {
-      throw StateError('Rotation manifest or recipient is invalid.');
-    }
-    final digest = await _manifestDigest(manifest);
-    final wrappingKey = await ownerVault.deriveWorkspaceWrappingKey(
-      deviceId: owner.deviceId,
-      remoteEncryptionPublicKey: recipient.encryptionPublicKey,
-      workspaceId: manifest.workspaceId,
-      invitationId: manifest.rotationId,
-    );
-    final aad = _aad(manifest, digest, recipient);
-    final box = await _aead.encrypt(
-      newWorkspaceKey, secretKey: SecretKey(wrappingKey), aad: aad,
-    );
-    final unsigned = WorkspaceRotatedKeyEnvelope(
-      version: protocolVersion,
-      workspaceId: manifest.workspaceId,
-      rotationId: manifest.rotationId,
-      keyVersion: manifest.newKeyVersion,
-      manifestDigest: digest,
-      senderDeviceId: owner.deviceId,
-      senderEncryptionPublicKey: owner.encryptionPublicKey,
-      senderSigningPublicKey: owner.signingPublicKey,
-      recipientDeviceId: recipient.deviceId,
-      recipientEncryptionPublicKey: recipient.encryptionPublicKey,
-      recipientSigningPublicKey: recipient.signingPublicKey,
-      nonce: base64Encode(box.nonce),
-      ciphertext: base64Encode(box.cipherText),
-      mac: base64Encode(box.mac.bytes),
-      signature: '',
-    );
-    final signature = await ownerVault.sign(
-      deviceId: owner.deviceId,
-      message: utf8.encode(jsonEncode(unsigned.unsignedJson())),
-    );
-    return WorkspaceRotatedKeyEnvelope(
-      version: unsigned.version, workspaceId: unsigned.workspaceId,
-      rotationId: unsigned.rotationId, keyVersion: unsigned.keyVersion,
-      manifestDigest: unsigned.manifestDigest, senderDeviceId: unsigned.senderDeviceId,
-      senderEncryptionPublicKey: unsigned.senderEncryptionPublicKey,
-      senderSigningPublicKey: unsigned.senderSigningPublicKey,
-      recipientDeviceId: unsigned.recipientDeviceId,
-      recipientEncryptionPublicKey: unsigned.recipientEncryptionPublicKey,
-      recipientSigningPublicKey: unsigned.recipientSigningPublicKey,
-      nonce: unsigned.nonce, ciphertext: unsigned.ciphertext, mac: unsigned.mac,
-      signature: base64Encode(signature),
-    );
-  }
-
-  static Future<List<int>> unwrap({
-    required DeviceIdentityVault recipientVault,
-    required DeviceIdentity recipient,
-    required WorkspaceKeyRotationManifest manifest,
-    required WorkspaceRotatedKeyEnvelope envelope,
-  }) async {
-    if (!await verifyManifest(manifest) ||
-        envelope.version != protocolVersion ||
-        envelope.workspaceId != manifest.workspaceId ||
-        envelope.rotationId != manifest.rotationId ||
-        envelope.keyVersion != manifest.newKeyVersion ||
-        envelope.senderDeviceId != manifest.senderDeviceId ||
-        envelope.senderEncryptionPublicKey != manifest.senderEncryptionPublicKey ||
-        envelope.senderSigningPublicKey != manifest.senderSigningPublicKey ||
-        envelope.recipientDeviceId != recipient.deviceId ||
-        envelope.recipientEncryptionPublicKey != recipient.encryptionPublicKey ||
-        envelope.recipientSigningPublicKey != recipient.signingPublicKey) {
-      throw StateError('Rotated workspace key is not addressed to this approved device.');
-    }
-    final recipientEntry = manifest.recipients.where((r) =>
-      r.deviceId == recipient.deviceId &&
-      r.encryptionPublicKey == recipient.encryptionPublicKey &&
-      r.signingPublicKey == recipient.signingPublicKey);
-    if (recipientEntry.length != 1) {
-      throw StateError('This device is not in the signed rotation recipient list.');
-    }
-    final digest = await _manifestDigest(manifest);
-    if (digest != envelope.manifestDigest) {
-      throw StateError('Rotation envelope is not bound to this manifest.');
-    }
-    if (!await DeviceIdentityVault.verifySignature(
-      signingPublicKey: envelope.senderSigningPublicKey,
-      message: utf8.encode(jsonEncode(envelope.unsignedJson())),
-      signatureBytes: base64Decode(envelope.signature),
-    )) {
-      throw StateError('Rotated workspace-key signature is invalid.');
-    }
-    final wrappingKey = await recipientVault.deriveWorkspaceWrappingKey(
-      deviceId: recipient.deviceId,
-      remoteEncryptionPublicKey: envelope.senderEncryptionPublicKey,
-      workspaceId: manifest.workspaceId,
-      invitationId: manifest.rotationId,
-    );
-    try {
-      final clear = await _aead.decrypt(
-        SecretBox(
-          base64Decode(envelope.ciphertext),
-          nonce: base64Decode(envelope.nonce),
-          mac: Mac(base64Decode(envelope.mac)),
-        ),
-        secretKey: SecretKey(wrappingKey),
-        aad: _aad(manifest, digest, WorkspaceKeyRotationRecipient(
-          deviceId: recipient.deviceId,
-          encryptionPublicKey: recipient.encryptionPublicKey,
-          signingPublicKey: recipient.signingPublicKey,
-        )),
-      );
-      if (clear.length != 32) throw const FormatException('Workspace key must be 256 bits.');
-      return clear;
-    } on SecretBoxAuthenticationError {
-      throw StateError('Rotated workspace-key authentication failed.');
-    }
-  }
-
-  static bool _manifestContains(
-    WorkspaceKeyRotationManifest manifest,
-    WorkspaceKeyRotationRecipient recipient,
-  ) => manifest.recipients.where((r) =>
-    r.deviceId == recipient.deviceId &&
-    r.encryptionPublicKey == recipient.encryptionPublicKey &&
-    r.signingPublicKey == recipient.signingPublicKey).length == 1;
-
-  static Future<String> _manifestDigest(WorkspaceKeyRotationManifest manifest) async =>
-      base64Encode((await _sha256.hash(
-        utf8.encode(jsonEncode(manifest.toJson())),
-      )).bytes);
-
-  static List<int> _aad(
-    WorkspaceKeyRotationManifest manifest,
-    String digest,
-    WorkspaceKeyRotationRecipient recipient,
-  ) => utf8.encode(jsonEncode({
-    'protocol': 'finance-app/workspace-key-rotation/v1',
-    'workspace_id': manifest.workspaceId,
-    'rotation_id': manifest.rotationId,
-    'key_version': manifest.newKeyVersion,
-    'manifest_digest': digest,
-    'sender_device_id': manifest.senderDeviceId,
-    'sender_encryption_public_key': manifest.senderEncryptionPublicKey,
-    'sender_signing_public_key': manifest.senderSigningPublicKey,
-    'recipient_device_id': recipient.deviceId,
-    'recipient_encryption_public_key': recipient.encryptionPublicKey,
-    'recipient_signing_public_key': recipient.signingPublicKey,
-  }));
-
-  static void _validateManifestFields(
-    String workspaceId,
-    String rotationId,
-    int previousVersion,
-    int newVersion,
-    List<WorkspaceKeyRotationRecipient> recipients,
-  ) {
-    final safe = RegExp(r'^[A-Za-z0-9._:-]{1,128}$');
-    if (!safe.hasMatch(workspaceId) || !safe.hasMatch(rotationId) ||
-        previousVersion < 1 || newVersion != previousVersion + 1 ||
-        recipients.length > 100 ||
-        recipients.map((r) => r.deviceId).toSet().length != recipients.length ||
-        recipients.any((r) => !safe.hasMatch(r.deviceId) ||
-          !_validPublicKey(r.encryptionPublicKey) || !_validPublicKey(r.signingPublicKey))) {
-      throw ArgumentError('Workspace-key rotation manifest fields are invalid.');
-    }
-  }
-
-  static bool _validPublicKey(String value) {
-    try { return base64Decode(value).length == 32; } catch (_) { return false; }
-  }
-}
-).hasMatch(manifest.senderDeviceId) ||
-        manifest.signature.isEmpty) {
-      throw const FormatException('Rotation manifest metadata is invalid.');
-    }
-    _validateManifestFields(
-      manifest.workspaceId, manifest.rotationId,
-      manifest.previousKeyVersion, manifest.newKeyVersion, manifest.recipients,
-    );
-    final sorted = [...manifest.recipients]
-      ..sort((a, b) => a.deviceId.compareTo(b.deviceId));
-    if (manifest.recipients.any((r) => r.deviceId == manifest.senderDeviceId) ||
-        jsonEncode(sorted.map((r) => r.toJson()).toList()) !=
-        jsonEncode(manifest.recipients.map((r) => r.toJson()).toList())) {
-      throw const FormatException('Rotation recipient list is invalid.');
-    }
-    _decodeLength(manifest.signature, 64, 'manifest signature');
-  }
-
-  static void validateEnvelopeShape(WorkspaceRotatedKeyEnvelope envelope) {
-    if (envelope.version != protocolVersion || envelope.keyVersion < 2 ||
-        envelope.workspaceId.isEmpty || envelope.rotationId.isEmpty ||
-        envelope.manifestDigest.isEmpty || envelope.senderDeviceId.isEmpty ||
-        envelope.recipientDeviceId.isEmpty ||
-        !_validPublicKey(envelope.senderEncryptionPublicKey) ||
-        !_validPublicKey(envelope.senderSigningPublicKey) ||
-        !_validPublicKey(envelope.recipientEncryptionPublicKey) ||
-        !_validPublicKey(envelope.recipientSigningPublicKey)) {
-      throw const FormatException('Rotated key envelope metadata is invalid.');
-    }
-    _decodeLength(envelope.nonce, 12, 'AES-GCM nonce');
-    _decodeLength(envelope.mac, 16, 'AES-GCM tag');
-    _decodeLength(envelope.signature, 64, 'envelope signature');
-    _decodeLength(envelope.ciphertext, 32, 'workspace-key ciphertext');
-  }
-
-  static void _decodeLength(String value, int length, String label) {
-    try {
-      if (base64Decode(value).length != length) throw const FormatException();
-    } catch (_) {
-      throw FormatException('$label is malformed.');
-    }
-  }
-
-  static Future<bool> verifyManifest(WorkspaceKeyRotationManifest manifest) async {
-    try {
-      validateManifestShape(manifest);
-      return await DeviceIdentityVault.verifySignature(
-        signingPublicKey: manifest.senderSigningPublicKey,
-        message: utf8.encode(jsonEncode(manifest.unsignedJson())),
-        signatureBytes: base64Decode(manifest.signature),
-      );
-    } catch (_) {
-      return false;
-    }
-  }
-
-  static Future<WorkspaceRotatedKeyEnvelope> wrapForRecipient({
-    required DeviceIdentityVault ownerVault,
-    required DeviceIdentity owner,
-    required WorkspaceKeyRotationManifest manifest,
-    required WorkspaceKeyRotationRecipient recipient,
-    required List<int> newWorkspaceKey,
-  }) async {
-    if (!await verifyManifest(manifest) ||
-        manifest.senderDeviceId != owner.deviceId ||
-        manifest.senderEncryptionPublicKey != owner.encryptionPublicKey ||
-        manifest.senderSigningPublicKey != owner.signingPublicKey ||
-        newWorkspaceKey.length != 32 ||
-        !_manifestContains(manifest, recipient)) {
-      throw StateError('Rotation manifest or recipient is invalid.');
-    }
-    final digest = await _manifestDigest(manifest);
-    final wrappingKey = await ownerVault.deriveWorkspaceWrappingKey(
-      deviceId: owner.deviceId,
-      remoteEncryptionPublicKey: recipient.encryptionPublicKey,
-      workspaceId: manifest.workspaceId,
-      invitationId: manifest.rotationId,
-    );
-    final aad = _aad(manifest, digest, recipient);
-    final box = await _aead.encrypt(
-      newWorkspaceKey, secretKey: SecretKey(wrappingKey), aad: aad,
-    );
-    final unsigned = WorkspaceRotatedKeyEnvelope(
-      version: protocolVersion,
-      workspaceId: manifest.workspaceId,
-      rotationId: manifest.rotationId,
-      keyVersion: manifest.newKeyVersion,
-      manifestDigest: digest,
-      senderDeviceId: owner.deviceId,
-      senderEncryptionPublicKey: owner.encryptionPublicKey,
-      senderSigningPublicKey: owner.signingPublicKey,
-      recipientDeviceId: recipient.deviceId,
-      recipientEncryptionPublicKey: recipient.encryptionPublicKey,
-      recipientSigningPublicKey: recipient.signingPublicKey,
-      nonce: base64Encode(box.nonce),
-      ciphertext: base64Encode(box.cipherText),
-      mac: base64Encode(box.mac.bytes),
-      signature: '',
-    );
-    final signature = await ownerVault.sign(
-      deviceId: owner.deviceId,
-      message: utf8.encode(jsonEncode(unsigned.unsignedJson())),
-    );
-    return WorkspaceRotatedKeyEnvelope(
-      version: unsigned.version, workspaceId: unsigned.workspaceId,
-      rotationId: unsigned.rotationId, keyVersion: unsigned.keyVersion,
-      manifestDigest: unsigned.manifestDigest, senderDeviceId: unsigned.senderDeviceId,
-      senderEncryptionPublicKey: unsigned.senderEncryptionPublicKey,
-      senderSigningPublicKey: unsigned.senderSigningPublicKey,
-      recipientDeviceId: unsigned.recipientDeviceId,
-      recipientEncryptionPublicKey: unsigned.recipientEncryptionPublicKey,
-      recipientSigningPublicKey: unsigned.recipientSigningPublicKey,
-      nonce: unsigned.nonce, ciphertext: unsigned.ciphertext, mac: unsigned.mac,
-      signature: base64Encode(signature),
-    );
-  }
-
-  static Future<List<int>> unwrap({
-    required DeviceIdentityVault recipientVault,
-    required DeviceIdentity recipient,
-    required WorkspaceKeyRotationManifest manifest,
-    required WorkspaceRotatedKeyEnvelope envelope,
-  }) async {
-    if (!await verifyManifest(manifest) ||
-        envelope.version != protocolVersion ||
-        envelope.workspaceId != manifest.workspaceId ||
-        envelope.rotationId != manifest.rotationId ||
-        envelope.keyVersion != manifest.newKeyVersion ||
-        envelope.senderDeviceId != manifest.senderDeviceId ||
-        envelope.senderEncryptionPublicKey != manifest.senderEncryptionPublicKey ||
-        envelope.senderSigningPublicKey != manifest.senderSigningPublicKey ||
-        envelope.recipientDeviceId != recipient.deviceId ||
-        envelope.recipientEncryptionPublicKey != recipient.encryptionPublicKey ||
-        envelope.recipientSigningPublicKey != recipient.signingPublicKey) {
-      throw StateError('Rotated workspace key is not addressed to this approved device.');
-    }
-    final recipientEntry = manifest.recipients.where((r) =>
-      r.deviceId == recipient.deviceId &&
-      r.encryptionPublicKey == recipient.encryptionPublicKey &&
-      r.signingPublicKey == recipient.signingPublicKey);
-    if (recipientEntry.length != 1) {
-      throw StateError('This device is not in the signed rotation recipient list.');
-    }
-    final digest = await _manifestDigest(manifest);
-    if (digest != envelope.manifestDigest) {
-      throw StateError('Rotation envelope is not bound to this manifest.');
-    }
-    if (!await DeviceIdentityVault.verifySignature(
-      signingPublicKey: envelope.senderSigningPublicKey,
-      message: utf8.encode(jsonEncode(envelope.unsignedJson())),
-      signatureBytes: base64Decode(envelope.signature),
-    )) {
-      throw StateError('Rotated workspace-key signature is invalid.');
-    }
-    final wrappingKey = await recipientVault.deriveWorkspaceWrappingKey(
-      deviceId: recipient.deviceId,
-      remoteEncryptionPublicKey: envelope.senderEncryptionPublicKey,
-      workspaceId: manifest.workspaceId,
-      invitationId: manifest.rotationId,
-    );
-    try {
-      final clear = await _aead.decrypt(
-        SecretBox(
-          base64Decode(envelope.ciphertext),
-          nonce: base64Decode(envelope.nonce),
-          mac: Mac(base64Decode(envelope.mac)),
-        ),
-        secretKey: SecretKey(wrappingKey),
-        aad: _aad(manifest, digest, WorkspaceKeyRotationRecipient(
-          deviceId: recipient.deviceId,
-          encryptionPublicKey: recipient.encryptionPublicKey,
-          signingPublicKey: recipient.signingPublicKey,
-        )),
-      );
-      if (clear.length != 32) throw const FormatException('Workspace key must be 256 bits.');
-      return clear;
-    } on SecretBoxAuthenticationError {
-      throw StateError('Rotated workspace-key authentication failed.');
-    }
-  }
-
-  static bool _manifestContains(
-    WorkspaceKeyRotationManifest manifest,
-    WorkspaceKeyRotationRecipient recipient,
-  ) => manifest.recipients.where((r) =>
-    r.deviceId == recipient.deviceId &&
-    r.encryptionPublicKey == recipient.encryptionPublicKey &&
-    r.signingPublicKey == recipient.signingPublicKey).length == 1;
-
-  static Future<String> _manifestDigest(WorkspaceKeyRotationManifest manifest) async =>
-      base64Encode((await _sha256.hash(
-        utf8.encode(jsonEncode(manifest.toJson())),
-      )).bytes);
-
-  static List<int> _aad(
-    WorkspaceKeyRotationManifest manifest,
-    String digest,
-    WorkspaceKeyRotationRecipient recipient,
-  ) => utf8.encode(jsonEncode({
-    'protocol': 'finance-app/workspace-key-rotation/v1',
-    'workspace_id': manifest.workspaceId,
-    'rotation_id': manifest.rotationId,
-    'key_version': manifest.newKeyVersion,
-    'manifest_digest': digest,
-    'sender_device_id': manifest.senderDeviceId,
-    'sender_encryption_public_key': manifest.senderEncryptionPublicKey,
-    'sender_signing_public_key': manifest.senderSigningPublicKey,
-    'recipient_device_id': recipient.deviceId,
-    'recipient_encryption_public_key': recipient.encryptionPublicKey,
-    'recipient_signing_public_key': recipient.signingPublicKey,
-  }));
-
-  static void _validateManifestFields(
-    String workspaceId,
-    String rotationId,
-    int previousVersion,
-    int newVersion,
-    List<WorkspaceKeyRotationRecipient> recipients,
-  ) {
-    final safe = RegExp(r'^[A-Za-z0-9._:-]{1,128}$');
-    if (!safe.hasMatch(workspaceId) || !safe.hasMatch(rotationId) ||
-        previousVersion < 1 || newVersion != previousVersion + 1 ||
-        recipients.length > 100 ||
-        recipients.map((r) => r.deviceId).toSet().length != recipients.length ||
-        recipients.any((r) => !safe.hasMatch(r.deviceId) ||
-          !_validPublicKey(r.encryptionPublicKey) || !_validPublicKey(r.signingPublicKey))) {
-      throw ArgumentError('Workspace-key rotation manifest fields are invalid.');
-    }
-  }
-
-  static bool _validPublicKey(String value) {
-    try { return base64Decode(value).length == 32; } catch (_) { return false; }
-  }
-}
-).hasMatch(envelope.recipientDeviceId) ||
-        !_validPublicKey(envelope.senderEncryptionPublicKey) ||
-        !_validPublicKey(envelope.senderSigningPublicKey) ||
-        !_validPublicKey(envelope.recipientEncryptionPublicKey) ||
-        !_validPublicKey(envelope.recipientSigningPublicKey)) {
-      throw const FormatException('Rotated key envelope metadata is invalid.');
-    }
-    _decodeLength(envelope.nonce, 12, 'AES-GCM nonce');
-    _decodeLength(envelope.mac, 16, 'AES-GCM tag');
-    _decodeLength(envelope.signature, 64, 'envelope signature');
-    _decodeLength(envelope.ciphertext, 32, 'workspace-key ciphertext');
-  }
-
-  static void _decodeLength(String value, int length, String label) {
-    try {
-      if (base64Decode(value).length != length) throw const FormatException();
-    } catch (_) {
-      throw FormatException('$label is malformed.');
-    }
-  }
-
-  static Future<bool> verifyManifest(WorkspaceKeyRotationManifest manifest) async {
-    try {
-      validateManifestShape(manifest);
-      return await DeviceIdentityVault.verifySignature(
-        signingPublicKey: manifest.senderSigningPublicKey,
-        message: utf8.encode(jsonEncode(manifest.unsignedJson())),
-        signatureBytes: base64Decode(manifest.signature),
-      );
-    } catch (_) {
-      return false;
-    }
-  }
-
-  static Future<WorkspaceRotatedKeyEnvelope> wrapForRecipient({
-    required DeviceIdentityVault ownerVault,
-    required DeviceIdentity owner,
-    required WorkspaceKeyRotationManifest manifest,
-    required WorkspaceKeyRotationRecipient recipient,
-    required List<int> newWorkspaceKey,
-  }) async {
-    if (!await verifyManifest(manifest) ||
-        manifest.senderDeviceId != owner.deviceId ||
-        manifest.senderEncryptionPublicKey != owner.encryptionPublicKey ||
-        manifest.senderSigningPublicKey != owner.signingPublicKey ||
-        newWorkspaceKey.length != 32 ||
-        !_manifestContains(manifest, recipient)) {
-      throw StateError('Rotation manifest or recipient is invalid.');
-    }
-    final digest = await _manifestDigest(manifest);
-    final wrappingKey = await ownerVault.deriveWorkspaceWrappingKey(
-      deviceId: owner.deviceId,
-      remoteEncryptionPublicKey: recipient.encryptionPublicKey,
-      workspaceId: manifest.workspaceId,
-      invitationId: manifest.rotationId,
-    );
-    final aad = _aad(manifest, digest, recipient);
-    final box = await _aead.encrypt(
-      newWorkspaceKey, secretKey: SecretKey(wrappingKey), aad: aad,
-    );
-    final unsigned = WorkspaceRotatedKeyEnvelope(
-      version: protocolVersion,
-      workspaceId: manifest.workspaceId,
-      rotationId: manifest.rotationId,
-      keyVersion: manifest.newKeyVersion,
-      manifestDigest: digest,
-      senderDeviceId: owner.deviceId,
-      senderEncryptionPublicKey: owner.encryptionPublicKey,
-      senderSigningPublicKey: owner.signingPublicKey,
-      recipientDeviceId: recipient.deviceId,
-      recipientEncryptionPublicKey: recipient.encryptionPublicKey,
-      recipientSigningPublicKey: recipient.signingPublicKey,
-      nonce: base64Encode(box.nonce),
-      ciphertext: base64Encode(box.cipherText),
-      mac: base64Encode(box.mac.bytes),
-      signature: '',
-    );
-    final signature = await ownerVault.sign(
-      deviceId: owner.deviceId,
-      message: utf8.encode(jsonEncode(unsigned.unsignedJson())),
-    );
-    return WorkspaceRotatedKeyEnvelope(
-      version: unsigned.version, workspaceId: unsigned.workspaceId,
-      rotationId: unsigned.rotationId, keyVersion: unsigned.keyVersion,
-      manifestDigest: unsigned.manifestDigest, senderDeviceId: unsigned.senderDeviceId,
-      senderEncryptionPublicKey: unsigned.senderEncryptionPublicKey,
-      senderSigningPublicKey: unsigned.senderSigningPublicKey,
-      recipientDeviceId: unsigned.recipientDeviceId,
-      recipientEncryptionPublicKey: unsigned.recipientEncryptionPublicKey,
-      recipientSigningPublicKey: unsigned.recipientSigningPublicKey,
-      nonce: unsigned.nonce, ciphertext: unsigned.ciphertext, mac: unsigned.mac,
-      signature: base64Encode(signature),
-    );
-  }
-
-  static Future<List<int>> unwrap({
-    required DeviceIdentityVault recipientVault,
-    required DeviceIdentity recipient,
-    required WorkspaceKeyRotationManifest manifest,
-    required WorkspaceRotatedKeyEnvelope envelope,
-  }) async {
-    if (!await verifyManifest(manifest) ||
-        envelope.version != protocolVersion ||
-        envelope.workspaceId != manifest.workspaceId ||
-        envelope.rotationId != manifest.rotationId ||
-        envelope.keyVersion != manifest.newKeyVersion ||
-        envelope.senderDeviceId != manifest.senderDeviceId ||
-        envelope.senderEncryptionPublicKey != manifest.senderEncryptionPublicKey ||
-        envelope.senderSigningPublicKey != manifest.senderSigningPublicKey ||
-        envelope.recipientDeviceId != recipient.deviceId ||
-        envelope.recipientEncryptionPublicKey != recipient.encryptionPublicKey ||
-        envelope.recipientSigningPublicKey != recipient.signingPublicKey) {
-      throw StateError('Rotated workspace key is not addressed to this approved device.');
-    }
-    final recipientEntry = manifest.recipients.where((r) =>
-      r.deviceId == recipient.deviceId &&
-      r.encryptionPublicKey == recipient.encryptionPublicKey &&
-      r.signingPublicKey == recipient.signingPublicKey);
-    if (recipientEntry.length != 1) {
-      throw StateError('This device is not in the signed rotation recipient list.');
-    }
-    final digest = await _manifestDigest(manifest);
-    if (digest != envelope.manifestDigest) {
-      throw StateError('Rotation envelope is not bound to this manifest.');
-    }
-    if (!await DeviceIdentityVault.verifySignature(
-      signingPublicKey: envelope.senderSigningPublicKey,
-      message: utf8.encode(jsonEncode(envelope.unsignedJson())),
-      signatureBytes: base64Decode(envelope.signature),
-    )) {
-      throw StateError('Rotated workspace-key signature is invalid.');
-    }
-    final wrappingKey = await recipientVault.deriveWorkspaceWrappingKey(
-      deviceId: recipient.deviceId,
-      remoteEncryptionPublicKey: envelope.senderEncryptionPublicKey,
-      workspaceId: manifest.workspaceId,
-      invitationId: manifest.rotationId,
-    );
-    try {
-      final clear = await _aead.decrypt(
-        SecretBox(
-          base64Decode(envelope.ciphertext),
-          nonce: base64Decode(envelope.nonce),
-          mac: Mac(base64Decode(envelope.mac)),
-        ),
-        secretKey: SecretKey(wrappingKey),
-        aad: _aad(manifest, digest, WorkspaceKeyRotationRecipient(
-          deviceId: recipient.deviceId,
-          encryptionPublicKey: recipient.encryptionPublicKey,
-          signingPublicKey: recipient.signingPublicKey,
-        )),
-      );
-      if (clear.length != 32) throw const FormatException('Workspace key must be 256 bits.');
-      return clear;
-    } on SecretBoxAuthenticationError {
-      throw StateError('Rotated workspace-key authentication failed.');
-    }
-  }
-
-  static bool _manifestContains(
-    WorkspaceKeyRotationManifest manifest,
-    WorkspaceKeyRotationRecipient recipient,
-  ) => manifest.recipients.where((r) =>
-    r.deviceId == recipient.deviceId &&
-    r.encryptionPublicKey == recipient.encryptionPublicKey &&
-    r.signingPublicKey == recipient.signingPublicKey).length == 1;
-
-  static Future<String> _manifestDigest(WorkspaceKeyRotationManifest manifest) async =>
-      base64Encode((await _sha256.hash(
-        utf8.encode(jsonEncode(manifest.toJson())),
-      )).bytes);
-
-  static List<int> _aad(
-    WorkspaceKeyRotationManifest manifest,
-    String digest,
-    WorkspaceKeyRotationRecipient recipient,
-  ) => utf8.encode(jsonEncode({
-    'protocol': 'finance-app/workspace-key-rotation/v1',
-    'workspace_id': manifest.workspaceId,
-    'rotation_id': manifest.rotationId,
-    'key_version': manifest.newKeyVersion,
-    'manifest_digest': digest,
-    'sender_device_id': manifest.senderDeviceId,
-    'sender_encryption_public_key': manifest.senderEncryptionPublicKey,
-    'sender_signing_public_key': manifest.senderSigningPublicKey,
-    'recipient_device_id': recipient.deviceId,
-    'recipient_encryption_public_key': recipient.encryptionPublicKey,
-    'recipient_signing_public_key': recipient.signingPublicKey,
-  }));
-
-  static void _validateManifestFields(
-    String workspaceId,
-    String rotationId,
-    int previousVersion,
-    int newVersion,
-    List<WorkspaceKeyRotationRecipient> recipients,
-  ) {
-    final safe = RegExp(r'^[A-Za-z0-9._:-]{1,128}$');
-    if (!safe.hasMatch(workspaceId) || !safe.hasMatch(rotationId) ||
-        previousVersion < 1 || newVersion != previousVersion + 1 ||
-        recipients.length > 100 ||
-        recipients.map((r) => r.deviceId).toSet().length != recipients.length ||
-        recipients.any((r) => !safe.hasMatch(r.deviceId) ||
-          !_validPublicKey(r.encryptionPublicKey) || !_validPublicKey(r.signingPublicKey))) {
-      throw ArgumentError('Workspace-key rotation manifest fields are invalid.');
-    }
-  }
-
-  static bool _validPublicKey(String value) {
-    try { return base64Decode(value).length == 32; } catch (_) { return false; }
-  }
-}
-).hasMatch(manifest.senderDeviceId) ||
-        manifest.signature.isEmpty) {
-      throw const FormatException('Rotation manifest metadata is invalid.');
-    }
-    _validateManifestFields(
-      manifest.workspaceId, manifest.rotationId,
-      manifest.previousKeyVersion, manifest.newKeyVersion, manifest.recipients,
-    );
-    final sorted = [...manifest.recipients]
-      ..sort((a, b) => a.deviceId.compareTo(b.deviceId));
-    if (manifest.recipients.any((r) => r.deviceId == manifest.senderDeviceId) ||
-        jsonEncode(sorted.map((r) => r.toJson()).toList()) !=
-        jsonEncode(manifest.recipients.map((r) => r.toJson()).toList())) {
-      throw const FormatException('Rotation recipient list is invalid.');
-    }
-    _decodeLength(manifest.signature, 64, 'manifest signature');
-  }
-
-  static void validateEnvelopeShape(WorkspaceRotatedKeyEnvelope envelope) {
-    if (envelope.version != protocolVersion || envelope.keyVersion < 2 ||
-        envelope.workspaceId.isEmpty || envelope.rotationId.isEmpty ||
-        envelope.manifestDigest.isEmpty || envelope.senderDeviceId.isEmpty ||
-        envelope.recipientDeviceId.isEmpty ||
-        !_validPublicKey(envelope.senderEncryptionPublicKey) ||
-        !_validPublicKey(envelope.senderSigningPublicKey) ||
-        !_validPublicKey(envelope.recipientEncryptionPublicKey) ||
-        !_validPublicKey(envelope.recipientSigningPublicKey)) {
-      throw const FormatException('Rotated key envelope metadata is invalid.');
-    }
-    _decodeLength(envelope.nonce, 12, 'AES-GCM nonce');
-    _decodeLength(envelope.mac, 16, 'AES-GCM tag');
-    _decodeLength(envelope.signature, 64, 'envelope signature');
-    _decodeLength(envelope.ciphertext, 32, 'workspace-key ciphertext');
-  }
-
-  static void _decodeLength(String value, int length, String label) {
-    try {
-      if (base64Decode(value).length != length) throw const FormatException();
-    } catch (_) {
-      throw FormatException('$label is malformed.');
-    }
-  }
-
-  static Future<bool> verifyManifest(WorkspaceKeyRotationManifest manifest) async {
-    try {
-      validateManifestShape(manifest);
-      return await DeviceIdentityVault.verifySignature(
-        signingPublicKey: manifest.senderSigningPublicKey,
-        message: utf8.encode(jsonEncode(manifest.unsignedJson())),
-        signatureBytes: base64Decode(manifest.signature),
-      );
-    } catch (_) {
-      return false;
-    }
-  }
-
-  static Future<WorkspaceRotatedKeyEnvelope> wrapForRecipient({
-    required DeviceIdentityVault ownerVault,
-    required DeviceIdentity owner,
-    required WorkspaceKeyRotationManifest manifest,
-    required WorkspaceKeyRotationRecipient recipient,
-    required List<int> newWorkspaceKey,
-  }) async {
-    if (!await verifyManifest(manifest) ||
-        manifest.senderDeviceId != owner.deviceId ||
-        manifest.senderEncryptionPublicKey != owner.encryptionPublicKey ||
-        manifest.senderSigningPublicKey != owner.signingPublicKey ||
-        newWorkspaceKey.length != 32 ||
-        !_manifestContains(manifest, recipient)) {
-      throw StateError('Rotation manifest or recipient is invalid.');
-    }
-    final digest = await _manifestDigest(manifest);
-    final wrappingKey = await ownerVault.deriveWorkspaceWrappingKey(
-      deviceId: owner.deviceId,
-      remoteEncryptionPublicKey: recipient.encryptionPublicKey,
-      workspaceId: manifest.workspaceId,
-      invitationId: manifest.rotationId,
-    );
-    final aad = _aad(manifest, digest, recipient);
-    final box = await _aead.encrypt(
-      newWorkspaceKey, secretKey: SecretKey(wrappingKey), aad: aad,
-    );
-    final unsigned = WorkspaceRotatedKeyEnvelope(
-      version: protocolVersion,
-      workspaceId: manifest.workspaceId,
-      rotationId: manifest.rotationId,
-      keyVersion: manifest.newKeyVersion,
-      manifestDigest: digest,
-      senderDeviceId: owner.deviceId,
-      senderEncryptionPublicKey: owner.encryptionPublicKey,
-      senderSigningPublicKey: owner.signingPublicKey,
-      recipientDeviceId: recipient.deviceId,
-      recipientEncryptionPublicKey: recipient.encryptionPublicKey,
-      recipientSigningPublicKey: recipient.signingPublicKey,
-      nonce: base64Encode(box.nonce),
-      ciphertext: base64Encode(box.cipherText),
-      mac: base64Encode(box.mac.bytes),
-      signature: '',
-    );
-    final signature = await ownerVault.sign(
-      deviceId: owner.deviceId,
-      message: utf8.encode(jsonEncode(unsigned.unsignedJson())),
-    );
-    return WorkspaceRotatedKeyEnvelope(
-      version: unsigned.version, workspaceId: unsigned.workspaceId,
-      rotationId: unsigned.rotationId, keyVersion: unsigned.keyVersion,
-      manifestDigest: unsigned.manifestDigest, senderDeviceId: unsigned.senderDeviceId,
-      senderEncryptionPublicKey: unsigned.senderEncryptionPublicKey,
-      senderSigningPublicKey: unsigned.senderSigningPublicKey,
-      recipientDeviceId: unsigned.recipientDeviceId,
-      recipientEncryptionPublicKey: unsigned.recipientEncryptionPublicKey,
-      recipientSigningPublicKey: unsigned.recipientSigningPublicKey,
-      nonce: unsigned.nonce, ciphertext: unsigned.ciphertext, mac: unsigned.mac,
-      signature: base64Encode(signature),
-    );
-  }
-
-  static Future<List<int>> unwrap({
-    required DeviceIdentityVault recipientVault,
-    required DeviceIdentity recipient,
-    required WorkspaceKeyRotationManifest manifest,
-    required WorkspaceRotatedKeyEnvelope envelope,
-  }) async {
-    if (!await verifyManifest(manifest) ||
-        envelope.version != protocolVersion ||
-        envelope.workspaceId != manifest.workspaceId ||
-        envelope.rotationId != manifest.rotationId ||
-        envelope.keyVersion != manifest.newKeyVersion ||
-        envelope.senderDeviceId != manifest.senderDeviceId ||
-        envelope.senderEncryptionPublicKey != manifest.senderEncryptionPublicKey ||
-        envelope.senderSigningPublicKey != manifest.senderSigningPublicKey ||
-        envelope.recipientDeviceId != recipient.deviceId ||
-        envelope.recipientEncryptionPublicKey != recipient.encryptionPublicKey ||
-        envelope.recipientSigningPublicKey != recipient.signingPublicKey) {
-      throw StateError('Rotated workspace key is not addressed to this approved device.');
-    }
-    final recipientEntry = manifest.recipients.where((r) =>
-      r.deviceId == recipient.deviceId &&
-      r.encryptionPublicKey == recipient.encryptionPublicKey &&
-      r.signingPublicKey == recipient.signingPublicKey);
-    if (recipientEntry.length != 1) {
-      throw StateError('This device is not in the signed rotation recipient list.');
-    }
-    final digest = await _manifestDigest(manifest);
-    if (digest != envelope.manifestDigest) {
-      throw StateError('Rotation envelope is not bound to this manifest.');
-    }
-    if (!await DeviceIdentityVault.verifySignature(
-      signingPublicKey: envelope.senderSigningPublicKey,
-      message: utf8.encode(jsonEncode(envelope.unsignedJson())),
-      signatureBytes: base64Decode(envelope.signature),
-    )) {
-      throw StateError('Rotated workspace-key signature is invalid.');
-    }
-    final wrappingKey = await recipientVault.deriveWorkspaceWrappingKey(
-      deviceId: recipient.deviceId,
-      remoteEncryptionPublicKey: envelope.senderEncryptionPublicKey,
-      workspaceId: manifest.workspaceId,
-      invitationId: manifest.rotationId,
-    );
-    try {
-      final clear = await _aead.decrypt(
-        SecretBox(
-          base64Decode(envelope.ciphertext),
-          nonce: base64Decode(envelope.nonce),
-          mac: Mac(base64Decode(envelope.mac)),
-        ),
-        secretKey: SecretKey(wrappingKey),
-        aad: _aad(manifest, digest, WorkspaceKeyRotationRecipient(
-          deviceId: recipient.deviceId,
-          encryptionPublicKey: recipient.encryptionPublicKey,
-          signingPublicKey: recipient.signingPublicKey,
-        )),
-      );
-      if (clear.length != 32) throw const FormatException('Workspace key must be 256 bits.');
-      return clear;
-    } on SecretBoxAuthenticationError {
-      throw StateError('Rotated workspace-key authentication failed.');
-    }
-  }
-
-  static bool _manifestContains(
-    WorkspaceKeyRotationManifest manifest,
-    WorkspaceKeyRotationRecipient recipient,
-  ) => manifest.recipients.where((r) =>
-    r.deviceId == recipient.deviceId &&
-    r.encryptionPublicKey == recipient.encryptionPublicKey &&
-    r.signingPublicKey == recipient.signingPublicKey).length == 1;
-
-  static Future<String> _manifestDigest(WorkspaceKeyRotationManifest manifest) async =>
-      base64Encode((await _sha256.hash(
-        utf8.encode(jsonEncode(manifest.toJson())),
-      )).bytes);
-
-  static List<int> _aad(
-    WorkspaceKeyRotationManifest manifest,
-    String digest,
-    WorkspaceKeyRotationRecipient recipient,
-  ) => utf8.encode(jsonEncode({
-    'protocol': 'finance-app/workspace-key-rotation/v1',
-    'workspace_id': manifest.workspaceId,
-    'rotation_id': manifest.rotationId,
-    'key_version': manifest.newKeyVersion,
-    'manifest_digest': digest,
-    'sender_device_id': manifest.senderDeviceId,
-    'sender_encryption_public_key': manifest.senderEncryptionPublicKey,
-    'sender_signing_public_key': manifest.senderSigningPublicKey,
-    'recipient_device_id': recipient.deviceId,
-    'recipient_encryption_public_key': recipient.encryptionPublicKey,
-    'recipient_signing_public_key': recipient.signingPublicKey,
-  }));
-
-  static void _validateManifestFields(
-    String workspaceId,
-    String rotationId,
-    int previousVersion,
-    int newVersion,
-    List<WorkspaceKeyRotationRecipient> recipients,
-  ) {
-    final safe = RegExp(r'^[A-Za-z0-9._:-]{1,128}$');
-    if (!safe.hasMatch(workspaceId) || !safe.hasMatch(rotationId) ||
-        previousVersion < 1 || newVersion != previousVersion + 1 ||
-        recipients.length > 100 ||
-        recipients.map((r) => r.deviceId).toSet().length != recipients.length ||
-        recipients.any((r) => !safe.hasMatch(r.deviceId) ||
-          !_validPublicKey(r.encryptionPublicKey) || !_validPublicKey(r.signingPublicKey))) {
-      throw ArgumentError('Workspace-key rotation manifest fields are invalid.');
-    }
-  }
-
-  static bool _validPublicKey(String value) {
-    try { return base64Decode(value).length == 32; } catch (_) { return false; }
-  }
+  static final RegExp _safeId = RegExp(r'^[A-Za-z0-9._:-]{1,128}$');
 }
