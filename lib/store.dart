@@ -42,6 +42,14 @@ class Store {
   Store.testing(Database database, Directory billDirectory)
       : this._(database, billDirectory);
 
+  /// Test-only constructor for exercising the same attachment cipher used by
+  /// production Store instances.
+  Store.testingWithEncryption(
+    Database database,
+    Directory billDirectory,
+    String databaseKey,
+  ) : this._(database, billDirectory, databaseKey: databaseKey);
+
   final Database _db;
   final Directory billDir;
 
