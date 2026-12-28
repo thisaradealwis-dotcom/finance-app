@@ -28,11 +28,11 @@ void main() {
     expect(confirmationButton(tester).onPressed, isNull);
 
     await tester.scrollUntilVisible(
-      find.byType(CheckboxListTile).first,
+      find.byKey(const ValueKey('bill-item-verify-ocr-1')),
       180,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.tap(find.byType(CheckboxListTile).first);
+    await tester.tap(find.byKey(const ValueKey('bill-item-verify-ocr-1')));
     await tester.pump();
 
     await revealConfirmation(tester);
@@ -71,11 +71,11 @@ void main() {
     await tester.pump();
 
     await tester.scrollUntilVisible(
-      find.byType(CheckboxListTile).first,
+      find.byKey(const ValueKey('bill-item-verify-ocr-2')),
       180,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.tap(find.byType(CheckboxListTile).first);
+    await tester.tap(find.byKey(const ValueKey('bill-item-verify-ocr-2')));
     await tester.pump();
     await revealConfirmation(tester);
     expect(confirmationButton(tester).onPressed, isNotNull);
@@ -90,11 +90,11 @@ void main() {
     ));
 
     await tester.scrollUntilVisible(
-      find.byType(CheckboxListTile).first,
+      find.byKey(const ValueKey('bill-item-verify-ocr-1')),
       180,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.tap(find.byType(CheckboxListTile).first);
+    await tester.tap(find.byKey(const ValueKey('bill-item-verify-ocr-1')));
     await tester.pump();
 
     await tester.scrollUntilVisible(
