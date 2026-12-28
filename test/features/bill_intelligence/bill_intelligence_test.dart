@@ -91,5 +91,39 @@ Grand Total 100.00
         isFalse,
       );
     });
+
+    test('does not mistake total-like product names or item counts for bill totals', () {
+      final draft = BillTextParser().parse('''
+Total care soap 120.00
+Total items 1
+Grand Total 120.00
+''');
+
+      expect(draft.items.single.description, 'Total care soap');
+      expect(draft.billTotalCents, 12000);
+      expect(draft.unresolvedLines, ['Total items 1']);
+      expect(draft.canConfirm, isFalse);
+    });
+
+    test('keeps quantity lines without a printed line total unresolved', () {
+      final draft = BillTextParser().parse('''
+Rice 2 x 150.00
+Grand Total 300.00
+''');
+
+      expect(draft.items, isEmpty);
+      expect(draft.unresolvedLines, ['Rice 2 x 150.00']);
+      expect(draft.canConfirm, isFalse);
+    });
+
+    test('recognizes total payable labels', () {
+      final draft = BillTextParser().parse('''
+Soap 120.00
+Total payable Rs. 120.00
+''');
+
+      expect(draft.billTotalCents, 12000);
+      expect(draft.items.single.amountCents, 12000);
+    });
   });
 }
