@@ -65,7 +65,11 @@ void main() {
     ));
 
     await tester.tap(find.text('Choose photo'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await tester.pump();
 
     expect(pickedSources, [ImageSource.gallery]);
     expect(engine.imagePath, isNot(sourcePhoto.path));
@@ -106,7 +110,11 @@ void main() {
     await tester.tap(find.text('Sinhala').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Choose photo'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await tester.pump();
 
     expect(engine.language, BillOcrLanguage.sinhala);
   });
