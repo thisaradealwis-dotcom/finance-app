@@ -1081,18 +1081,18 @@ class Store {
     final stored = await file.readAsBytes();
     final key = _databaseKey;
     if (key == null) return Uint8List.fromList(stored);
-    return BillAttachmentCipher.decryptBytes(stored, key);
+    return BillAttachmentCipher.decryptBytes(stored, key, fileName: name);
   }
 
-  Future<Uint8List> encodeBillBytes(List<int> plaintext) async {
+  Future<Uint8List> encodeBillBytes(String name, List<int> plaintext) async {
     _ensureOpen();
     final key = _databaseKey;
     if (key == null) return Uint8List.fromList(plaintext);
-    return BillAttachmentCipher.encryptBytes(plaintext, key);
+    return BillAttachmentCipher.encryptBytes(plaintext, key, fileName: name);
   }
 
   Future<void> writeBillBytes(String name, List<int> plaintext) async {
-    final encoded = await encodeBillBytes(plaintext);
+    final encoded = await encodeBillBytes(name, plaintext);
     await _billFile(name).writeAsBytes(encoded, flush: true);
   }
 
