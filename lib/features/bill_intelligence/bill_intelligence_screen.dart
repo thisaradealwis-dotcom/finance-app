@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../../entry.dart';
@@ -13,10 +15,12 @@ class BillIntelligenceScreen extends StatefulWidget {
     super.key,
     required this.ocrText,
     required this.onConfirm,
+    this.photoPath,
   });
 
   final String ocrText;
   final ValueChanged<BillOcrDraft> onConfirm;
+  final String? photoPath;
 
   @override
   State<BillIntelligenceScreen> createState() => _BillIntelligenceScreenState();
@@ -81,6 +85,35 @@ class _BillIntelligenceScreenState extends State<BillIntelligenceScreen> {
             'quantities and prices. Nothing is saved until you confirm.',
           ),
           const SizedBox(height: 16),
+          if (widget.photoPath != null) ...[
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Original bill photo — pinch to zoom',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 8),
+                    InteractiveViewer(
+                      minScale: 1,
+                      maxScale: 4,
+                      child: Image.file(
+                        File(widget.photoPath!),
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, __, ___) => const Text(
+                          'The original photo could not be displayed. The private attachment is retained.',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           if (_draft.items.isEmpty)
             const Card(
               child: Padding(
