@@ -83,7 +83,11 @@ class Store {
         databaseKey: databaseKey,
       );
     }
-    await BillAttachmentCipher.cleanupRestoreStaging(billDir);
+    // Abandoned restore staging files are already encrypted; cleanup failure
+    // is a storage-hygiene issue, not a reason to expose or replace data.
+    try {
+      await BillAttachmentCipher.cleanupRestoreStaging(billDir);
+    } catch (_) {}
 
     final db = await openDatabase(
       databasePath,
