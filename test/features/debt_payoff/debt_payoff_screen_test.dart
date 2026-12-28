@@ -171,8 +171,15 @@ void main() {
     await tester.tap(find.text('Calculate both plans'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('has no feasible debt-free result'), findsNWidgets(2));
-    expect(find.textContaining('Aggregate interest and total-payment figures are withheld.'), findsNWidgets(2));
+    expect(find.textContaining('Highest interest first has no feasible debt-free result'), findsOneWidget);
+    expect(find.textContaining('Aggregate interest and total-payment figures are withheld.'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.textContaining('Smallest balance first has no feasible debt-free result'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('Smallest balance first has no feasible debt-free result'), findsOneWidget);
+    expect(find.textContaining('Aggregate interest and total-payment figures are withheld.'), findsOneWidget);
     expect(find.textContaining('Estimated interest:'), findsNothing);
     expect(find.textContaining('Total paid:'), findsNothing);
   });
