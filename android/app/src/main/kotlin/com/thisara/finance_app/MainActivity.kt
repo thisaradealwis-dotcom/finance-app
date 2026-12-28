@@ -28,7 +28,6 @@ import io.flutter.embedding.android.FlutterActivity
 import java.util.concurrent.TimeUnit
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
-import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 
 /** Reads SMS and statement files when the Dart side asks for it. */
@@ -606,7 +605,7 @@ class MainActivity : FlutterActivity() {
             try {
                 val statement = pickedStatementBytes
                     ?: throw IllegalStateException("No statement is selected")
-                val text = PDDocument.load(ByteArrayInputStream(statement), password).use { document ->
+                val text = PDDocument.load(statement, password).use { document ->
                     PDFTextStripper().apply { sortByPosition = true }.getText(document)
                 }
                 runOnUiThread { result.success(text) }
