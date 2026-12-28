@@ -73,10 +73,12 @@ class FinanceWorkspace {
       throw ArgumentError('Workspace account IDs must not be empty');
     }
     final ids = this.members.map((m) => m.memberId).toSet();
-    final principals = this.members.map((m) => m.principalDigest).toSet();
+    final activeMembers = this.members.where((m) => m.isActive).toList();
+    final activePrincipals =
+        activeMembers.map((m) => m.principalDigest).toSet();
     if (ids.length != this.members.length ||
-        principals.length != this.members.length) {
-      throw ArgumentError('Member IDs and principal digests must be unique');
+        activePrincipals.length != activeMembers.length) {
+      throw ArgumentError('Member IDs and active principal digests must be unique');
     }
     final owners = this.members
         .where((m) => m.role == WorkspaceRole.owner && m.isActive)
@@ -111,7 +113,7 @@ class FinanceWorkspace {
 
   WorkspaceMember? memberByPrincipalDigest(String digest) {
     for (final item in members) {
-      if (item.principalDigest == digest) return item;
+      if (item.principalDigest == digest && item.isActive) return item;
     }
     return null;
   }
