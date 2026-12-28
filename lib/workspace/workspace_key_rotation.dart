@@ -533,13 +533,27 @@ class WorkspaceKeyRotationProtocol {
     );
     // A device must durably install and activate the new key locally before
     // it signs an acknowledgement claiming successful receipt.
-    await recipientKeyVault.rotate(
-      workspaceId: manifest.workspaceId,
-      newVersion: manifest.newKeyVersion,
-      newKey: newWorkspaceKey,
-      expectedDeviceIds: const {},
-      acknowledgedDeviceIds: const {},
-    );
+    final currentVersion = await recipientKeyVault.activeVersion(manifest.workspaceId);
+    if (currentVersion == manifest.newKeyVersion) {
+      final installed = await recipientKeyVault.readKey(
+        workspaceId: manifest.workspaceId,
+        version: manifest.newKeyVersion,
+      );
+      if (!_sameKey(installed, newWorkspaceKey)) {
+        throw StateError('A different rotated key is already installed for this version.');
+      }
+    } else {
+      if (currentVersion != null && currentVersion > manifest.newKeyVersion) {
+        throw StateError('Rotated key import cannot roll back the active version.');
+      }
+      await recipientKeyVault.rotate(
+        workspaceId: manifest.workspaceId,
+        newVersion: manifest.newKeyVersion,
+        newKey: newWorkspaceKey,
+        expectedDeviceIds: const {},
+        acknowledgedDeviceIds: const {},
+      );
+    }
     final manifestDigest = await _manifestDigest(manifest);
     final envelopeDigest = base64Encode((await _sha256.hash(
       utf8.encode(envelope.encode()),
@@ -713,6 +727,15 @@ class WorkspaceKeyRotationProtocol {
     _decodeLength(envelope.mac, 16, 'AES-GCM tag');
     _decodeLength(envelope.signature, 64, 'envelope signature');
     _decodeLength(envelope.ciphertext, 32, 'workspace-key ciphertext');
+  }
+
+  static bool _sameKey(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+    var difference = 0;
+    for (var i = 0; i < a.length; i++) {
+      difference |= a[i] ^ b[i];
+    }
+    return difference == 0;
   }
 
   static bool _manifestContains(
