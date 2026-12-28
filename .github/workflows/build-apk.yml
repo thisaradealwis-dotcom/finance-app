@@ -68,6 +68,12 @@ jobs:
       - name: Prepare bundled offline OCR language models
         run: bash tool/prepare_ocr_assets.sh
 
+      - name: Validate Sinhala and mixed-language OCR
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tesseract-ocr fonts-noto-core python3-pil
+          bash tool/test_sinhala_ocr.sh
+
       - run: flutter pub get
 
       - name: List outdated packages
