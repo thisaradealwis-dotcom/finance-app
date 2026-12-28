@@ -396,8 +396,17 @@ class LegacyDatabaseMigration {
           name.contains('..')) {
         throw StateError('A bill attachment reference is invalid.');
       }
-      if (!await File('${billDirectory.path}/$name').exists()) {
-        throw StateError('A referenced bill attachment is missing.');
+      final attachmentPath = '${billDirectory.path}/$name';
+      final attachmentType = await FileSystemEntity.type(
+        attachmentPath,
+        followLinks: false,
+      );
+      // Some older installs already contain dangling bill_file references.
+      // Preserve those records and references rather than blocking access to
+      // the entire ledger. Reject links/directories because they are unsafe.
+      if (attachmentType == FileSystemEntityType.link ||
+          attachmentType == FileSystemEntityType.directory) {
+        throw StateError('A bill attachment reference is not a regular file.');
       }
     }
   }
