@@ -14,6 +14,7 @@ class BillAttachmentCipher {
 
   static const _magic = <int>[0x46, 0x49, 0x4E, 0x42, 0x49, 0x4C, 0x4C, 0x31]; // FINBILL1
   static final _algorithm = AesGcm.with256bits();
+  static const _markerName = '.finance-attachment-encryption-v1';
   static List<int> _aad(String fileName) =>
       utf8.encode('finance-bill-photo-v1:$fileName');
 
@@ -104,6 +105,7 @@ class BillAttachmentCipher {
 
     if (await directory.exists()) {
       final hasLegacy = await legacy.exists();
+      if (!hasLegacy && await _hasValidMarker(directory, databaseKey)) return;
       final encrypted = await _directoryIsEncrypted(directory, databaseKey);
       if (encrypted) {
         if (hasLegacy) {
@@ -118,6 +120,8 @@ class BillAttachmentCipher {
               databaseKey: databaseKey,
             );
           }
+        } else {
+          await _writeMarker(directory, databaseKey);
         }
         return;
       }
@@ -203,6 +207,7 @@ class BillAttachmentCipher {
           relative.split(p.separator).any((part) => part == '..')) {
         throw StateError('Bill-photo storage contains an unsafe path.');
       }
+      if (relative == _markerName) continue;
       final original = await entity.readAsBytes();
       final encrypted = isEncrypted(original)
           ? Uint8List.fromList(original)
@@ -232,6 +237,7 @@ class BillAttachmentCipher {
         throw StateError('Bill-photo storage contains an unsupported link.');
       }
       if (entity is! File) continue;
+      if (p.basename(entity.path) == _markerName) continue;
       final bytes = await entity.readAsBytes();
       if (!isEncrypted(bytes)) {
         allEncrypted = false;
@@ -259,7 +265,8 @@ class BillAttachmentCipher {
         throw StateError('Bill-photo storage contains an unsupported link.');
       }
       if (entity is File) {
-        sourceFiles[p.relative(entity.path, from: source.path)] = entity;
+        final relative = p.relative(entity.path, from: source.path);
+        if (relative != _markerName) sourceFiles[relative] = entity;
       }
     }
     await for (final entity in encrypted.list(recursive: true, followLinks: false)) {
@@ -267,10 +274,12 @@ class BillAttachmentCipher {
         throw StateError('Bill-photo storage contains an unsupported link.');
       }
       if (entity is File) {
-        encryptedFiles[p.relative(entity.path, from: encrypted.path)] = entity;
+        final relative = p.relative(entity.path, from: encrypted.path);
+        if (relative != _markerName) encryptedFiles[relative] = entity;
       }
     }
-    if (sourceFiles.length != encryptedFiles.length ||
+    if (!await _hasValidMarker(encrypted, databaseKey) ||
+        sourceFiles.length != encryptedFiles.length ||
         !sourceFiles.keys.toSet().containsAll(encryptedFiles.keys)) {
       throw StateError('The encrypted bill-photo directory does not match the original.');
     }
@@ -296,6 +305,39 @@ class BillAttachmentCipher {
         throw StateError('Encrypted bill-photo content does not match the original.');
       }
     }
+  }
+
+  static Future<String> _markerValue(String databaseKey) async {
+    final key = await _deriveKey(databaseKey);
+    final mac = await Hmac.sha256().calculateMac(
+      utf8.encode('finance-bill-directory-encryption-v1'),
+      secretKey: key,
+    );
+    return base64Encode(mac.bytes);
+  }
+
+  static Future<bool> _hasValidMarker(
+    Directory directory,
+    String databaseKey,
+  ) async {
+    final marker = File(p.join(directory.path, _markerName));
+    if (!await marker.exists()) return false;
+    try {
+      return (await marker.readAsString()) == await _markerValue(databaseKey);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> _writeMarker(
+    Directory directory,
+    String databaseKey,
+  ) async {
+    final marker = File(p.join(directory.path, _markerName));
+    await marker.writeAsString(
+      await _markerValue(databaseKey),
+      flush: true,
+    );
   }
 
   static bool _sameBytes(List<int> left, List<int> right) {
