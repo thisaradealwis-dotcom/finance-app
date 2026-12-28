@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import android.system.Os
 import android.util.Base64
 import org.json.JSONObject
 import java.io.File
@@ -197,13 +198,13 @@ internal class DatabaseKeyManager(private val context: Context) {
             stream.write(text.toByteArray(Charsets.UTF_8))
             stream.fd.sync()
         }
-        if (envelopeFile.exists() && !envelopeFile.delete()) {
+        try {
+            // Same-directory rename is atomic and replaces the previous envelope
+            // without a delete-then-write window that could strand the database.
+            Os.rename(temporary.absolutePath, envelopeFile.absolutePath)
+        } catch (error: Exception) {
             temporary.delete()
-            throw IllegalStateException("Could not replace the database key envelope.")
-        }
-        if (!temporary.renameTo(envelopeFile)) {
-            temporary.delete()
-            throw IllegalStateException("Could not save the database key envelope.")
+            throw IllegalStateException("Could not save the database key envelope.", error)
         }
     }
 }
