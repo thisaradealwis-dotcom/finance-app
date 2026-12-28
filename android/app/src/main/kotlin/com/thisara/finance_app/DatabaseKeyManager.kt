@@ -22,7 +22,9 @@ import javax.crypto.spec.GCMParameterSpec
  * stored in noBackupFilesDir and is intentionally excluded from Android cloud
  * backup. Cross-device recovery is handled by the separate encrypted backup.
  */
-internal class DatabaseKeyException(val errorCode: String) : Exception(errorCode)\n\ninternal class DatabaseKeyManager(private val context: Context) {
+internal class DatabaseKeyException(val errorCode: String) : Exception(errorCode)
+
+internal class DatabaseKeyManager(private val context: Context) {
     companion object {
         private const val KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "finance.database.wrap.v1"
