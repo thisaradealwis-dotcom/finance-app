@@ -105,7 +105,16 @@ class _PlanCard extends StatelessWidget{
   final String title;
   final DebtPayoffPlan plan;
   @override Widget build(BuildContext context){
-    if(!plan.isFeasible)return _Notice(title+' is not feasible. Required minimums/instalments: LKR '+formatCents(plan.minimumTotalCents)+'. Monthly shortfall: LKR '+formatCents(plan.budgetShortfallCents)+'. Debts requiring attention: '+plan.unmetDebtNames.join(', ')+'.');
+    if(!plan.isFeasible)return Card(color:Theme.of(context).colorScheme.errorContainer,child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Text(title+' is not feasible',style:const TextStyle(fontWeight:FontWeight.w800)),
+      Text('Required minimums/instalments: LKR '+formatCents(plan.minimumTotalCents)),
+      Text('Monthly shortfall: LKR '+formatCents(plan.budgetShortfallCents)),
+      const SizedBox(height:8),
+      const Text('Available budget is allocated to minimum payments by earliest due day, then debt ID. This is an illustrative allocation, not a lender instruction.'),
+      for(final line in plan.months.isEmpty?const <DebtPaymentLine>[]:plan.months.last.lines)
+        Padding(padding:const EdgeInsets.only(top:8),child:Text(line.debtName+': required LKR '+formatCents(line.requiredPaymentCents)+', allocated LKR '+formatCents(line.requiredPaymentCents-line.unpaidRequiredCents)+', unpaid LKR '+formatCents(line.unpaidRequiredCents))),
+      Text('Unpaid minimums: '+(plan.unmetDebtNames.isEmpty?'None':' '+plan.unmetDebtNames.join(', '))),
+    ])));
     return Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Text(title,style:const TextStyle(fontSize:17,fontWeight:FontWeight.w800)),
       Text('Debt-free month: '+(plan.debtFreeMonth??'Not reached within 50 years')),
