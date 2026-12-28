@@ -242,4 +242,91 @@ void main() {
       createdAt: 2, expiresAt: 2,
     ), throwsArgumentError);
   });
+
+  test('empty account allow-list grants non-owner no account access', () {
+    final w = workspace(members: [
+      owner(),
+      WorkspaceMember(
+        memberId: 'restricted', principalDigest: 'p-restricted',
+        role: WorkspaceRole.member, joinedAt: 5,
+      ),
+    ]);
+    expect(policy.canViewAccount(w, 'restricted', 'a'), isFalse);
+    expect(policy.canCreateRecord(w, 'restricted', 'a'), isFalse);
+  });
+
+  test('revoked actors cannot invite, change roles or revoke members', () {
+    final revokedOwner = WorkspaceMember(
+      memberId: 'former-owner', principalDigest: 'p-former-owner',
+      role: WorkspaceRole.owner, joinedAt: 1, revokedAt: 10,
+    );
+    // The active owner remains the only authority; a revoked member ID is inert.
+    final w = workspace(members: [
+      owner(),
+      revokedOwner,
+      admin(),
+      member(),
+    ]);
+    expect(policy.canInvite(
+      workspace: w, memberId: 'former-owner', invitedRole: WorkspaceRole.member,
+    ), isFalse);
+    expect(policy.canChangeRole(
+      workspace: w, actorMemberId: 'former-owner', targetMemberId: 'member',
+      newRole: WorkspaceRole.readOnly,
+    ), isFalse);
+    expect(policy.canRevokeMember(
+      workspace: w, actorMemberId: 'former-owner', targetMemberId: 'member',
+    ), isFalse);
+  });
+
+  test('members and readers cannot administer membership or workspace settings', () {
+    final w = workspace();
+    expect(policy.canInvite(
+      workspace: w, memberId: 'member', invitedRole: WorkspaceRole.readOnly,
+    ), isFalse);
+    expect(policy.canInvite(
+      workspace: w, memberId: 'reader', invitedRole: WorkspaceRole.member,
+    ), isFalse);
+    expect(policy.hasPermission(
+      w, 'admin', WorkspacePermission.manageWorkspace,
+    ), isFalse);
+    expect(policy.hasPermission(
+      w, 'member', WorkspacePermission.exportWorkspace,
+    ), isFalse);
+  });
+
+  test('workspace rejects duplicate active principals and unknown account grants', () {
+    expect(() => workspace(members: [
+      owner(),
+      WorkspaceMember(
+        memberId: 'duplicate', principalDigest: 'p-admin',
+        role: WorkspaceRole.member, joinedAt: 5, visibleAccountIds: {'a'},
+      ),
+      admin(),
+    ]), throwsArgumentError);
+
+    expect(() => workspace(members: [
+      owner(),
+      WorkspaceMember(
+        memberId: 'unknown-account', principalDigest: 'p-unknown',
+        role: WorkspaceRole.member, joinedAt: 5,
+        visibleAccountIds: {'account-not-in-workspace'},
+      ),
+    ]), throwsArgumentError);
+  });
+
+  test('workspace collections are immutable snapshots', () {
+    final accounts = <String>{'a', 'b'};
+    final members = <WorkspaceMember>[owner()];
+    final w = FinanceWorkspace(
+      workspaceId: 'immutable', name: 'Immutable', type: WorkspaceType.shared,
+      ownerMemberId: 'owner', members: members, accountIds: accounts,
+    );
+    accounts.add('c');
+    members.clear();
+    expect(w.accountIds, {'a', 'b'});
+    expect(w.members, hasLength(1));
+    expect(() => w.accountIds.add('c'), throwsUnsupportedError);
+    expect(() => w.members.add(admin()), throwsUnsupportedError);
+  });
 }
