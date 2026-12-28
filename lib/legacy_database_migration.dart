@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:cryptography/cryptography.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
+import 'bill_attachment_cipher.dart';
+
 /// Copy-based migration from the app's legacy plaintext SQLite database.
 ///
 /// The original database is never opened with the production key or modified
@@ -65,6 +67,10 @@ class LegacyDatabaseMigration {
           billDirectory,
         );
       }
+      await BillAttachmentCipher.migrateDirectory(
+        directory: billDirectory,
+        databaseKey: databaseKey,
+      );
       return;
     }
 
@@ -155,11 +161,19 @@ class LegacyDatabaseMigration {
       }
       rethrow;
     }
+
+    await BillAttachmentCipher.migrateDirectory(
+      directory: billDirectory,
+      databaseKey: databaseKey,
+    );
   }
 
   /// Called only after Store.open() successfully opens the encrypted database
   /// and the native key manager persists the initialized marker.
-  static Future<void> cleanupAfterVerifiedOpen(String databasePath) async {
+  static Future<void> cleanupAfterVerifiedOpen(
+    String databasePath,
+    Directory billDirectory,
+  ) async {
     final legacy = legacyPath(databasePath);
     await _deleteDatabaseSet(legacy);
     await _deleteDatabaseSet(_sourcePath(databasePath));
@@ -169,6 +183,7 @@ class LegacyDatabaseMigration {
     if (await journal.exists()) await journal.delete();
     final journalTemporary = File('${journal.path}.tmp');
     if (await journalTemporary.exists()) await journalTemporary.delete();
+    await BillAttachmentCipher.cleanupLegacyDirectory(billDirectory);
   }
 
   static Future<void> _validateCandidate(
