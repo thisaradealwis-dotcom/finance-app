@@ -529,7 +529,7 @@ void main() {
     final columns = await database.rawQuery('PRAGMA table_info(bill_items)');
     expect(columns.map((column) => column['name']),
         containsAll(['id', 'entry_id', 'description', 'category', 'quantity',
-          'unit_price_cents', 'amount_cents', 'updated_at', 'verified']));
+          'unit_price_cents', 'amount_cents', 'updated_at', 'verified', 'is_adjustment']));
   });
 
 
@@ -563,4 +563,44 @@ void main() {
         containsPair('description', 'Tea'));
   });
 
+
+  test('persists discounts as negative adjustment rows', () async {
+    final parent = Entry(
+      id: 'receipt-discount',
+      isIncome: false,
+      amountCents: 17000,
+      category: 'Shopping',
+      date: '2026-12-26',
+      billFile: 'discount.jpg',
+      updatedAt: 700,
+    );
+    final items = [
+      BillItemRecord(
+        id: 'receipt-discount-tea',
+        entryId: parent.id,
+        description: 'Tea',
+        category: 'Food',
+        quantity: 1,
+        amountCents: 18000,
+        updatedAt: 700,
+        verified: true,
+      ),
+      BillItemRecord(
+        id: 'receipt-discount-promo',
+        entryId: parent.id,
+        description: 'Discount',
+        category: 'Other',
+        quantity: 1,
+        amountCents: -1000,
+        updatedAt: 700,
+        verified: true,
+        isAdjustment: true,
+      ),
+    ];
+
+    await store.saveBillExpense(parent, items);
+    final saved = await store.billItems(parent.id);
+    expect(saved.map((item) => item.amountCents), [18000, -1000]);
+    expect(saved.fold<int>(0, (sum, item) => sum + item.amountCents), 17000);
+  });
 }
