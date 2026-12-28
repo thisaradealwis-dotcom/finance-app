@@ -326,6 +326,29 @@ class WorkspaceKeyDistribution {
     }
   }
 
+  static void _validateShape(WorkspaceKeyEnvelope envelope) {
+    if (envelope.version != envelopeVersion ||
+        envelope.workspaceId.trim().isEmpty ||
+        envelope.workspaceId.length > 128 ||
+        envelope.invitationId.trim().isEmpty ||
+        envelope.invitationId.length > 128 ||
+        envelope.senderDeviceId.trim().isEmpty ||
+        envelope.senderDeviceId.length > 128 ||
+        envelope.recipientDeviceId.trim().isEmpty ||
+        envelope.recipientDeviceId.length > 128 ||
+        envelope.workspaceKeyVersion < 1) {
+      throw const FormatException('Invalid workspace-key envelope metadata.');
+    }
+    _decodeLength(envelope.senderEncryptionPublicKey, 32, 'Sender X25519 key');
+    _decodeLength(envelope.senderSigningPublicKey, 32, 'Sender Ed25519 key');
+    _decodeLength(envelope.recipientEncryptionPublicKey, 32, 'Recipient X25519 key');
+    _decodeLength(envelope.recipientSigningPublicKey, 32, 'Recipient Ed25519 key');
+    _decodeLength(envelope.nonce, 12, 'AES-GCM nonce');
+    _decodeLength(envelope.mac, 16, 'AES-GCM tag');
+    _decodeLength(envelope.signature, 64, 'Ed25519 signature');
+    _decodeLength(envelope.ciphertext, 32, 'Workspace-key ciphertext');
+  }
+
   static void _validateEnvelope(WorkspaceKeyEnvelope envelope) {
     if (envelope.version != envelopeVersion ||
         envelope.workspaceId.trim().isEmpty ||
