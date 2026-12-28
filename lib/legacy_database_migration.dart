@@ -366,7 +366,8 @@ class LegacyDatabaseMigration {
     final handle = await file.open();
     try {
       final header = await handle.read(16);
-      return String.fromCharCodes(header) == 'SQLite format 3\u0000';
+      return header.length == 16 &&
+          String.fromCharCodes(header) == 'SQLite format 3\u0000';
     } finally {
       await handle.close();
     }
