@@ -11,11 +11,9 @@ import 'store.dart';
 
 /// Safely merges an authenticated encrypted backup into the existing store.
 ///
-/// Attachments are staged and moved into place before the database transaction.
-/// Existing files are never overwritten. If the transaction fails, files
-/// created by this operation are removed. A process interruption can leave
-/// only unreferenced orphan files, never database rows pointing to missing
-/// files.
+/// Attachments are authenticated by the bundle decoder, staged outside the
+/// live directory, encrypted for local storage, and moved into place before
+/// the database transaction. Existing files are never overwritten.
 class EncryptedBackupRestorer {
   EncryptedBackupRestorer._();
 
@@ -26,24 +24,21 @@ class EncryptedBackupRestorer {
     final billDirectory = store.billDir;
     await billDirectory.create(recursive: true);
 
-    // Keep staging beside, not inside, the bill directory. A process crash
-    // must not leave files whose filename-bound AAD no longer matches their
-    // relative path while the directory migration scans attachments.
-    final staging = Directory(
-      '${billDirectory.path}.restore-${newId()}',
-    );
+    // Keep staging outside the directory migration scans.
+    final staging = Directory('${billDirectory.path}.restore-${newId()}');
     await staging.create(recursive: true);
 
-    final renamed = <File>[];
-    final stagedFiles = <({File staged, File target})>[];
+    final installed = <File>[];
+    final staged = <({File source, File target})>[];
     final attachmentNames = <String, String>{};
+
     try {
-      // First stage and validate every attachment without touching live files.
       for (final item in bundle.attachments.entries) {
         final originalName = item.key;
         if (!_safeName(originalName)) {
           throw const FormatException('The backup contains an unsafe attachment name.');
         }
+
         final existing = File(p.join(billDirectory.path, originalName));
         if (await existing.exists()) {
           final current = await store.readBillBytes(originalName);
@@ -56,25 +51,24 @@ class EncryptedBackupRestorer {
         final targetName = await existing.exists()
             ? await _availableName(billDirectory, originalName)
             : originalName;
-        final staged = File(p.join(staging.path, targetName));
+        final source = File(p.join(staging.path, targetName));
         final target = File(p.join(billDirectory.path, targetName));
-        final encryptedBytes = await store.encodeBillBytes(targetName, item.value);
-        await staged.writeAsBytes(encryptedBytes, flush: true);
-        if (await staged.length() != encryptedBytes.length) {
+        final encrypted = await store.encodeBillBytes(targetName, item.value);
+        await source.writeAsBytes(encrypted, flush: true);
+        if (await source.length() != encrypted.length) {
           throw const FormatException('A backup attachment could not be staged.');
         }
-        stagedFiles.add((staged: staged, target: target));
+        staged.add((source: source, target: target));
         attachmentNames[originalName] = targetName;
       }
 
-      // Files are renamed within the same filesystem. No existing file is
-      // replaced; a conflicting name receives a new unique filename.
-      for (final item in stagedFiles) {
+      // Install only into names that are still free. Rename is same-filesystem.
+      for (final item in staged) {
         if (await item.target.exists()) {
           throw const FileSystemException('An attachment destination already exists.');
         }
-        await item.staged.rename(item.target.path);
-        renamed.add(item.target);
+        await item.source.rename(item.target.path);
+        installed.add(item.target);
       }
       await store.refreshBillAttachmentManifest();
 
@@ -102,15 +96,14 @@ class EncryptedBackupRestorer {
         bundle.backup.billItems,
       );
 
-      // Store.restore performs the row merge in one SQLite transaction. Newer
-      // local records win; equal-timestamp conflicts abort the whole merge.
+      // Store.restore is responsible for the single SQLite merge transaction.
       return await store.restore(mappedBackup);
     } catch (_) {
-      for (final file in renamed.reversed) {
+      for (final file in installed.reversed) {
         try {
           if (await file.exists()) await file.delete();
         } catch (_) {
-          // A leftover unreferenced attachment is safer than losing records.
+          // A leftover unreferenced encrypted photo is safer than data loss.
         }
       }
       rethrow;
@@ -118,30 +111,13 @@ class EncryptedBackupRestorer {
       try {
         if (await staging.exists()) await staging.delete(recursive: true);
       } catch (_) {
-        // Staging files are unreferenced and can be cleaned on a later run.
+        // Staging is unreferenced and can be cleaned on a later launch.
       }
     }
   }
 
   static bool _safeName(String value) =>
-      RegExp(r'^[A-Za-z0-9._-]{1,128}
-
-  static Future<String> _availableName(
-    Directory directory,
-    String originalName,
-  ) async {
-    final extension = p.extension(originalName);
-    final stem = p.basenameWithoutExtension(originalName);
-    for (var attempt = 0; attempt < 10; attempt++) {
-      final candidate = '$stem-restored-${newId()}$extension';
-      if (!await File(p.join(directory.path, candidate)).exists()) {
-        return candidate;
-      }
-    }
-    throw const FileSystemException('A unique attachment filename could not be allocated.');
-  }
-}
-).hasMatch(value) &&
+      RegExp(r'^[A-Za-z0-9._-]{1,128}$').hasMatch(value) &&
       value != BillAttachmentCipher.directoryMarkerFileName &&
       !value.contains('..');
 
