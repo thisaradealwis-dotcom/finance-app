@@ -1,5 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:cryptography/cryptography.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
 /// Copy-based migration from the app's legacy plaintext SQLite database.
@@ -278,15 +281,61 @@ class LegacyDatabaseMigration {
         .map((row) => row['name'] as String)
         .toList();
     final counts = <String, int>{};
+    final digests = <String, String>{};
     for (final table in tables) {
-      final quoted = '"${table.replaceAll('"', '""')}"';
+      final quoted = _quoteIdentifier(table);
       final rows = await db.rawQuery('SELECT COUNT(*) AS row_count FROM $quoted');
       counts[table] = rows.single['row_count'] as int;
+      digests[table] = await _tableDigest(db, table);
     }
     final userVersion = (await db.rawQuery('PRAGMA user_version')).single.values.first as int;
     final applicationId =
         (await db.rawQuery('PRAGMA application_id')).single.values.first as int;
-    return _DatabaseSnapshot(objects, counts, userVersion, applicationId);
+    return _DatabaseSnapshot(objects, counts, digests, userVersion, applicationId);
+  }
+
+  static String _quoteIdentifier(String value) =>
+      '"${value.replaceAll('"', '""')}"';
+
+  /// Hashes table contents in bounded pages so migration verification does not
+  /// load an entire financial table into memory.
+  static Future<String> _tableDigest(Database db, String table) async {
+    const pageSize = 256;
+    final quoted = _quoteIdentifier(table);
+    final columns = await db.rawQuery('PRAGMA table_info($quoted)');
+    final primaryKey = columns
+        .where((column) => (column['pk'] as int? ?? 0) > 0)
+        .toList()
+      ..sort((a, b) => (a['pk'] as int).compareTo(b['pk'] as int));
+    final orderBy = primaryKey.isEmpty
+        ? 'rowid'
+        : primaryKey
+            .map((column) => _quoteIdentifier(column['name'] as String))
+            .join(', ');
+
+    final aggregate = <int>[];
+    var offset = 0;
+    while (true) {
+      final rows = await db.rawQuery(
+        'SELECT * FROM $quoted ORDER BY $orderBy LIMIT ? OFFSET ?',
+        [pageSize, offset],
+      );
+      if (rows.isEmpty) break;
+      final canonicalRows = rows.map((row) {
+        final keys = row.keys.toList()..sort();
+        final canonical = <String, Object?>{};
+        for (final key in keys) {
+          final value = row[key];
+          canonical[key] = value is Uint8List ? base64Encode(value) : value;
+        }
+        return jsonEncode(canonical);
+      }).join('\\n');
+      final pageHash = await Sha256().hash(utf8.encode(canonicalRows));
+      aggregate.addAll(pageHash.bytes);
+      offset += rows.length;
+    }
+    final digest = await Sha256().hash(aggregate);
+    return base64Encode(digest.bytes);
   }
 
   static Future<void> _validateBillReferences(
@@ -373,23 +422,27 @@ class _DatabaseSnapshot {
   const _DatabaseSnapshot(
     this.objects,
     this.counts,
+    this.digests,
     this.userVersion,
     this.applicationId,
   );
 
   final List<Map<String, Object?>> objects;
   final Map<String, int> counts;
+  final Map<String, String> digests;
   final int userVersion;
   final int applicationId;
 
   bool matches(_DatabaseSnapshot other) {
     if (userVersion != other.userVersion ||
         applicationId != other.applicationId ||
-        counts.length != other.counts.length) {
+        counts.length != other.counts.length ||
+        digests.length != other.digests.length) {
       return false;
     }
     for (final entry in counts.entries) {
       if (other.counts[entry.key] != entry.value) return false;
+      if (other.digests[entry.key] != digests[entry.key]) return false;
     }
     if (objects.length != other.objects.length) return false;
     for (var i = 0; i < objects.length; i++) {
