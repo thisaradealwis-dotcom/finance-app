@@ -60,6 +60,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Highest interest first'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Smallest balance first'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Smallest balance first'), findsOneWidget);
     expect(confirmed, isNotNull);
     expect(confirmed, hasLength(1));
@@ -93,6 +98,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Highest interest first is not feasible'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Smallest balance first is not feasible'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Smallest balance first is not feasible'), findsOneWidget);
     expect(find.textContaining('Monthly shortfall: LKR 50.00'), findsNWidgets(2));
     expect(
