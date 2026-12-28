@@ -58,7 +58,7 @@ class BillCaptureScreen extends StatefulWidget {
 }
 
 class _BillCaptureScreenState extends State<BillCaptureScreen> {
-  BillOcrLanguage _language = BillOcrLanguage.english;
+  BillOcrLanguage _language = BillOcrLanguage.englishAndSinhala;
   bool _busy = false;
   String? _billFileName;
   String? _error;
