@@ -1121,7 +1121,7 @@ class Store {
       throw FileSystemException('Selected bill photo no longer exists');
     }
     final extension = p.extension(sourcePath).toLowerCase();
-    final safeExtension = RegExp(r'^\\.[a-z0-9]{1,8}' + String.fromCharCode(36))
+    final safeExtension = RegExp(r'^\.[a-z0-9]{1,8}' + String.fromCharCode(36))
             .hasMatch(extension)
         ? extension
         : '.img';
