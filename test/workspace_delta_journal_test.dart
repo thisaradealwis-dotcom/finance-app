@@ -1,0 +1,117 @@
+import 'package:finance_app/workspace/workspace_delta_journal.dart';
+import 'package:finance_app/workspace/workspace_delta_sync.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+void main() {
+  late Database db;
+  late WorkspaceDeltaJournal journal;
+  const workspace = 'family-1';
+  const localDevice = 'device-local';
+  final key = List<int>.filled(32, 7);
+
+  setUpAll(sqfliteFfiInit);
+  setUp(() async {
+    db = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
+    await WorkspaceDeltaJournal.ensureSchema(db);
+    journal = WorkspaceDeltaJournal(db);
+  });
+  tearDown(() => db.close());
+
+  Future<WorkspaceDeltaEnvelope> envelope({
+    String device = localDevice,
+    String change = 'change-1',
+    String record = 'record-1',
+    int clock = 1,
+  }) => WorkspaceDeltaEnvelope.encrypt(
+    workspaceId: workspace, deviceId: device, changeId: change,
+    recordId: record, lamportClock: clock, keyVersion: 1,
+    createdAtEpochMs: 1800000000000, workspaceKey: key, payload: [1, 2, 3],
+  );
+
+  test('outbox is append-only, deduplicates identical changes and rejects ID reuse', () async {
+    final item = await envelope();
+    expect(await journal.enqueueOutgoing(
+      envelope: item, activeWorkspaceId: workspace, localDeviceId: localDevice,
+    ), isTrue);
+    expect(await journal.enqueueOutgoing(
+      envelope: item, activeWorkspaceId: workspace, localDeviceId: localDevice,
+    ), isFalse);
+    final conflicting = await envelope(change: 'change-1', clock: 2);
+    await expectLater(
+      journal.enqueueOutgoing(
+        envelope: conflicting, activeWorkspaceId: workspace, localDeviceId: localDevice,
+      ),
+      throwsStateError,
+    );
+    expect(await journal.pendingOutgoing(workspaceId: workspace), hasLength(1));
+  });
+
+  test('outgoing delta must belong to active workspace and local device', () async {
+    final wrongWorkspace = await WorkspaceDeltaEnvelope.encrypt(
+      workspaceId: 'another', deviceId: localDevice, changeId: 'c2',
+      recordId: 'r2', lamportClock: 2, keyVersion: 1,
+      createdAtEpochMs: 1800000000000, workspaceKey: key, payload: [2],
+    );
+    await expectLater(
+      journal.enqueueOutgoing(
+        envelope: wrongWorkspace, activeWorkspaceId: workspace, localDeviceId: localDevice,
+      ),
+      throwsStateError,
+    );
+    final remote = await envelope(device: 'remote-device', change: 'c3');
+    await expectLater(
+      journal.enqueueOutgoing(
+        envelope: remote, activeWorkspaceId: workspace, localDeviceId: localDevice,
+      ),
+      throwsStateError,
+    );
+  });
+
+  test('upload receipt marks a delta once and preserves history', () async {
+    final item = await envelope();
+    await journal.enqueueOutgoing(
+      envelope: item, activeWorkspaceId: workspace, localDeviceId: localDevice,
+    );
+    await journal.markUploaded(
+      workspaceId: workspace, changeId: item.changeId, uploadedAtEpochMs: 1800000000100,
+    );
+    expect(await journal.pendingOutgoing(workspaceId: workspace), isEmpty);
+    await journal.markUploaded(
+      workspaceId: workspace, changeId: item.changeId, uploadedAtEpochMs: 1800000000200,
+    );
+    expect(await db.query('workspace_delta_outbox'), hasLength(1));
+  });
+
+  test('inbox deduplicates immutable change IDs and records applied state', () async {
+    final incoming = await envelope(device: 'remote-device', change: 'remote-change');
+    expect(await journal.enqueueIncoming(
+      envelope: incoming, activeWorkspaceId: workspace, receivedAtEpochMs: 1800000000100,
+    ), isTrue);
+    expect(await journal.enqueueIncoming(
+      envelope: incoming, activeWorkspaceId: workspace, receivedAtEpochMs: 1800000000200,
+    ), isFalse);
+    await journal.markIncomingApplied(
+      workspaceId: workspace, changeId: incoming.changeId, appliedAtEpochMs: 1800000000300,
+    );
+    expect((await db.query('workspace_delta_inbox')).single['applied_at'], 1800000000300);
+    await expectLater(
+      journal.markIncomingApplied(
+        workspaceId: workspace, changeId: incoming.changeId, appliedAtEpochMs: 1800000000400,
+      ),
+      throwsStateError,
+    );
+  });
+
+  test('losing encrypted versions are retained in conflict history', () async {
+    final losing = await envelope(device: 'remote-device', change: 'conflict-change', clock: 5);
+    await journal.retainConflict(
+      losingEnvelope: losing, activeWorkspaceId: workspace,
+      retainedAtEpochMs: 1800000000500, reason: 'Concurrent offline edit lost LWW comparison',
+    );
+    final rows = await journal.conflicts(workspaceId: workspace, recordId: 'record-1');
+    expect(rows, hasLength(1));
+    expect(rows.single['encrypted_envelope'], losing.encode());
+    expect(rows.single['reason'], contains('offline edit'));
+  });
+}
