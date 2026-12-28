@@ -91,6 +91,29 @@ void main() {
     expect(await vault.activeVersion('family-1'), 2);
   });
 
+
+  test('direct activation cannot roll back to an older installed key', () async {
+    await vault.rotate(
+      workspaceId: 'family-1', newVersion: 1, newKey: List<int>.filled(32, 1),
+      expectedDeviceIds: {'owner'}, acknowledgedDeviceIds: {'owner'},
+    );
+    await vault.storeKey(
+      workspaceId: 'family-1', version: 2, key: List<int>.filled(32, 2),
+    );
+    await vault.activateVersion(
+      workspaceId: 'family-1', version: 2,
+      expectedDeviceIds: {'owner'}, acknowledgedDeviceIds: {'owner'},
+    );
+    await expectLater(
+      vault.activateVersion(
+        workspaceId: 'family-1', version: 1,
+        expectedDeviceIds: {'owner'}, acknowledgedDeviceIds: {'owner'},
+      ),
+      throwsStateError,
+    );
+    expect(await vault.activeVersion('family-1'), 2);
+  });
+
   test('detects malformed stored key and active version pointer', () async {
     storage.values['finance.workspace_key.v1.family-1.1'] = 'not-base64!';
     await expectLater(
