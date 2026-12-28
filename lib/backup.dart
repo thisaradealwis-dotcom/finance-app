@@ -103,9 +103,7 @@ class Backup {
             (map['minimum_cents'] != null && !validInt(map['minimum_cents'])) ||
             !validFlag(map['paid']) ||
             !validFlag(map['deleted']) ||
-            !validInt(map['updated_at']) ||
-            !validFlag(map['verified']) ||
-            map['verified'] != 1) {
+            !validInt(map['updated_at'])) {
           throw bad;
         }
         final d = Due.fromMap(map);
@@ -160,7 +158,9 @@ class Backup {
             !validInt(map['amount_cents']) ||
             (map['unit_price_cents'] != null &&
                 !validInt(map['unit_price_cents'])) ||
-            !validInt(map['updated_at'])) {
+            !validInt(map['updated_at']) ||
+            !validFlag(map['verified']) ||
+            map['verified'] != 1) {
           throw bad;
         }
         final item = BillItemRecord.fromMap(map);
