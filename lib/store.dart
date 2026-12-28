@@ -1071,7 +1071,16 @@ class Store {
     if (await file.exists()) await file.delete();
   }
 
-  Future<void> close() => _db.close();
+  void _ensureOpen() {
+    if (_closed) throw StateError('The financial store is closed.');
+  }
+
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    _databaseKey = null;
+    await _db.close();
+  }
 }
 ).hasMatch(name)) {
       throw ArgumentError('Invalid bill attachment name');
@@ -1080,6 +1089,7 @@ class Store {
   }
 
   Future<Uint8List> readBillBytes(String name) async {
+    _ensureOpen();
     final file = _billFile(name);
     if (!await file.exists()) {
       throw FileSystemException('Bill attachment is unavailable');
@@ -1091,6 +1101,7 @@ class Store {
   }
 
   Future<Uint8List> encodeBillBytes(List<int> plaintext) async {
+    _ensureOpen();
     final key = _databaseKey;
     if (key == null) return Uint8List.fromList(plaintext);
     return BillAttachmentCipher.encryptBytes(plaintext, key);
