@@ -126,7 +126,10 @@ class Store {
       // A plaintext retention copy is removed only after the encrypted store
       // has opened and passed its runtime integrity checks.
       try {
-        await LegacyDatabaseMigration.cleanupAfterVerifiedOpen(databasePath);
+        await LegacyDatabaseMigration.cleanupAfterVerifiedOpen(
+          databasePath,
+          billDir,
+        );
       } catch (_) {
         // A cleanup failure must not make a verified encrypted database
         // inaccessible. The next successful open retries the cleanup.
