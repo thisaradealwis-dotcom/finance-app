@@ -384,6 +384,7 @@ class MainActivity : FlutterActivity() {
             result.error("busy", "Already choosing a file", null)
             return
         }
+        forgetPickedStatement()
         picking = result
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
@@ -578,20 +579,23 @@ class MainActivity : FlutterActivity() {
                 ?: throw IllegalStateException("The file could not be opened")
             // Keep statement bytes in memory only. A plaintext PDF in cache could
             // survive a crash or be exposed by a later file-system inspection.
-            val output = ByteArrayOutputStream()
-            source.use { input ->
-                val buffer = ByteArray(65536)
-                var total = 0L
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    total += count
-                    check(total <= 15L * 1024 * 1024) { "The file is larger than 15 MB" }
-                    output.write(buffer, 0, count)
+            val output = WipingByteArrayOutputStream()
+            val buffer = ByteArray(65536)
+            try {
+                source.use { input ->
+                    var total = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        check(total <= 15L * 1024 * 1024) { "The file is larger than 15 MB" }
+                        output.write(buffer, 0, count)
+                    }
                 }
+            } finally {
+                buffer.fill(0)
             }
-            forgetPickedStatement()
-            pickedStatementBytes = output.toByteArray()
+            pickedStatementBytes = output.takeAndWipe()
             result.success(true)
         } catch (e: Exception) {
             forgetPickedStatement()
@@ -662,5 +666,14 @@ class MainActivity : FlutterActivity() {
         } catch (e: Exception) {
             result.error("failed", e.message, null)
         }
+    }
+}
+
+private class WipingByteArrayOutputStream : ByteArrayOutputStream() {
+    fun takeAndWipe(): ByteArray {
+        val result = toByteArray()
+        buf.fill(0)
+        reset()
+        return result
     }
 }
