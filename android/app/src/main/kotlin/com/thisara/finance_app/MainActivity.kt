@@ -46,6 +46,10 @@ class MainActivity : FlutterActivity() {
     private var saving: MethodChannel.Result? = null
     private var savingText = ""
     private var opening: MethodChannel.Result? = null
+    private val databaseKeyCode = 4107
+    private var databaseKeyResult: MethodChannel.Result? = null
+    private var pendingDatabaseKeyManager: DatabaseKeyManager? = null
+    private var pendingDatabaseExists = false
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -72,6 +76,26 @@ class MainActivity : FlutterActivity() {
                 }
             }
         hideInRecents()
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/database")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "openKey" -> requestDatabaseKey(result)
+                    "markInitialized" -> {
+                        try {
+                            DatabaseKeyManager(applicationContext).markInitialized()
+                            result.success(null)
+                        } catch (_: Exception) {
+                            result.error(
+                                "database_key_unavailable",
+                                "Secure database setup could not be completed.",
+                                null,
+                            )
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/files")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -189,6 +213,53 @@ class MainActivity : FlutterActivity() {
         manager.enqueueUniquePeriodicWork(
             "finance-weekly-sms-scan", ExistingPeriodicWorkPolicy.KEEP, work,
         )
+    }
+
+
+    /**
+     * Requests device credential authentication before unwrapping the SQLCipher
+     * key. Existing plaintext databases are rejected for a separate migration.
+     */
+    @Suppress("DEPRECATION")
+    private fun requestDatabaseKey(result: MethodChannel.Result) {
+        if (databaseKeyResult != null) {
+            result.error("busy", "Database authentication is already in progress.", null)
+            return
+        }
+        if (!keyguard().isDeviceSecure) {
+            result.error(
+                "device_credential_required",
+                "Set a secure device PIN, pattern or password before using financial records.",
+                null,
+            )
+            return
+        }
+        val intent = keyguard().createConfirmDeviceCredentialIntent(
+            "Protect your financial records",
+            "Authenticate to unlock your encrypted database",
+        )
+        if (intent == null) {
+            result.error(
+                "device_authentication_unavailable",
+                "Device authentication is unavailable. The database remains locked.",
+                null,
+            )
+            return
+        }
+        databaseKeyResult = result
+        pendingDatabaseKeyManager = DatabaseKeyManager(applicationContext)
+        pendingDatabaseExists = getDatabasePath("finance.db").exists()
+        try {
+            startActivityForResult(intent, databaseKeyCode)
+        } catch (_: Exception) {
+            databaseKeyResult = null
+            pendingDatabaseKeyManager = null
+            result.error(
+                "device_authentication_unavailable",
+                "Device authentication could not be started. The database remains locked.",
+                null,
+            )
+        }
     }
 
     private fun keyguard() = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
@@ -392,6 +463,31 @@ class MainActivity : FlutterActivity() {
         if (code == unlockCode) {
             unlocking?.success(resultCode == RESULT_OK)
             unlocking = null
+            return
+        }
+        if (code == databaseKeyCode) {
+            val pending = databaseKeyResult
+            val manager = pendingDatabaseKeyManager
+            databaseKeyResult = null
+            pendingDatabaseKeyManager = null
+            if (pending == null) return
+            if (resultCode != RESULT_OK || manager == null) {
+                pending.error(
+                    "authentication_cancelled",
+                    "Authentication was cancelled. The database remains locked.",
+                    null,
+                )
+                return
+            }
+            try {
+                pending.success(manager.openKey(pendingDatabaseExists))
+            } catch (_: Exception) {
+                pending.error(
+                    "database_key_unavailable",
+                    "The encrypted database could not be unlocked. No replacement key was created.",
+                    null,
+                )
+            }
             return
         }
         if (code != pickCode) {
