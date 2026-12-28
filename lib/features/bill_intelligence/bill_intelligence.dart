@@ -77,6 +77,7 @@ class BillOcrDraft {
         (item) =>
             item.verified &&
             item.description.trim().isNotEmpty &&
+            item.category.trim().isNotEmpty &&
             item.amountValid &&
             item.quantityValid &&
             item.unitPriceValid &&
