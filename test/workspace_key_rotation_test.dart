@@ -57,20 +57,22 @@ void main() {
 
   test('owner signs manifest and remaining member decrypts new key', () async {
     final signed = await manifest();
-    expect(await WorkspaceKeyRotationProtocol.verifyManifest(signed), isTrue);
+    final decodedManifest = WorkspaceKeyRotationManifest.decode(signed.encode());
+    expect(await WorkspaceKeyRotationProtocol.verifyManifest(decodedManifest), isTrue);
     final newKey = List<int>.generate(32, (i) => (i * 5 + 17) % 256);
     final wrapped = await WorkspaceKeyRotationProtocol.wrapForRecipient(
       ownerVault: ownerVault,
       owner: owner,
-      manifest: signed,
+      manifest: decodedManifest,
       recipient: recipient(member),
       newWorkspaceKey: newKey,
     );
+    final decodedEnvelope = WorkspaceRotatedKeyEnvelope.decode(wrapped.encode());
     final recovered = await WorkspaceKeyRotationProtocol.unwrap(
       recipientVault: memberVault,
       recipient: member,
-      manifest: signed,
-      envelope: wrapped,
+      manifest: decodedManifest,
+      envelope: decodedEnvelope,
     );
     expect(recovered, newKey);
     expect(wrapped.encode(), isNot(contains(base64Encode(newKey))));
@@ -106,6 +108,12 @@ void main() {
       signature: signed.signature,
     );
     expect(await WorkspaceKeyRotationProtocol.verifyManifest(tampered), isFalse);
+  });
+
+
+  test('malformed rotation serialization is rejected', () {
+    expect(() => WorkspaceKeyRotationManifest.decode('{bad'), throwsFormatException);
+    expect(() => WorkspaceRotatedKeyEnvelope.decode('{bad'), throwsFormatException);
   });
 
   test('duplicate recipients, non-incrementing version and invalid keys are rejected', () async {
