@@ -213,7 +213,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final backup = await widget.store.backup();
       final encrypted = await EncryptedBackupBundle.create(
         backup: backup,
-        billDirectory: widget.store.billDir,
+        readAttachment: widget.store.readBillBytes,
         recoveryPassphrase: recoveryPassphrase,
       );
       final name = 'finance-backup-${formatDate(DateTime.now())}.finbackup';
