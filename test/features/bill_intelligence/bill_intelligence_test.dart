@@ -154,7 +154,7 @@ Grand Total 120.00
 
       expect(draft.items.single.description, 'Total care soap');
       expect(draft.billTotalCents, 12000);
-      expect(draft.unresolvedLines, ['Total items 1']);
+      expect(draft.unresolvedLines, isEmpty);
       expect(draft.canConfirm, isFalse);
     });
 
