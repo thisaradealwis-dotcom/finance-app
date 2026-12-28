@@ -3,6 +3,10 @@ import 'package:flutter/services.dart';
 
 const _channel = MethodChannel('finance/lock');
 
+/// Shared MaterialApp builder so every startup state uses the same lock gate.
+Widget lockGateBuilder(BuildContext context, Widget? child) =>
+    LockGate(child: child ?? const SizedBox.shrink());
+
 /// Copies private text without Android showing it in a preview.
 Future<void> copyPrivately(String text) async {
   try {
