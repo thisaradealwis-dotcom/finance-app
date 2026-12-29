@@ -97,14 +97,16 @@ void main() {
       MaterialApp(
         builder: (context, child) => LockGate(
           child: child!,
-          onUnlocked: () async { openedAfterUnlock = true; },
+          onUnlocked: () async { openedAfterUnlock = true; unlockCount++; },
           onLocked: () async { closedAfterRelock = true; },
+          clock: () => currentTime,
         ),
         home: const Scaffold(body: Text('Sensitive finance records')),
       ),
     );
     await tester.pumpAndSettle();
     expect(openedAfterUnlock, isTrue);
+    expect(unlockCount, 1);
     expect(find.text('Sensitive finance records'), findsOneWidget);
 
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
@@ -124,6 +126,7 @@ void main() {
     await tester.tap(find.text('Unlock'));
     await tester.pumpAndSettle();
     expect(find.text('Sensitive finance records'), findsOneWidget);
+    expect(unlockCount, 2);
   });
 
   testWidgets('app lock fails closed when the phone credential has been removed',
