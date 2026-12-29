@@ -1,10 +1,7 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../backup.dart';
-import '../backup_bundle.dart';
-import '../encrypted_backup_restorer.dart';
 import '../entry.dart';
 import '../lock.dart';
 import '../export.dart';
@@ -57,7 +54,7 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     } catch (_) {
       if (mounted && key == _monthKey) {
-        setState(() { _error = 'Could not load records. Your stored data has not been intentionally deleted.'; _loading = false; });
+        setState(() { _error = 'Could not load records. Check available storage and try again.'; _loading = false; });
       }
     }
   }
@@ -104,187 +101,33 @@ class _HomeScreenState extends State<HomeScreen> {
         content: Text('Copied ${entries.length} records. Paste them into a spreadsheet.'),
       ));
     } catch (_) {
-      if (mounted) _say('Could not export records.');
+      if (mounted) _say('Could not export records. Please try again.');
     }
   }
 
   void _say(String text) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
-  Future<String?> _askRecoveryPassphrase({required bool confirm}) async {
-    final passphrase = TextEditingController();
-    final confirmation = TextEditingController();
-    String? errorText;
-    final result = await showDialog<String>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: Text(confirm ? 'Protect your backup' : 'Unlock backup'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                confirm
-                    ? 'Create a recovery passphrase with at least 12 characters. You will need this exact passphrase to restore the backup. It is not sent to any server.'
-                    : 'Enter the exact recovery passphrase used when this backup was created.',
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: passphrase,
-                obscureText: true,
-                enableSuggestions: false,
-                autocorrect: false,
-                decoration: const InputDecoration(labelText: 'Recovery passphrase'),
-              ),
-              if (confirm) ...[
-                const SizedBox(height: 12),
-                TextField(
-                  controller: confirmation,
-                  obscureText: true,
-                  enableSuggestions: false,
-                  autocorrect: false,
-                  decoration: const InputDecoration(labelText: 'Confirm passphrase'),
-                ),
-              ],
-              if (errorText != null) ...[
-                const SizedBox(height: 10),
-                Text(errorText!, style: const TextStyle(color: Colors.red)),
-              ],
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () {
-                if (passphrase.text.trim().length < 12) {
-                  setDialogState(() => errorText = 'Use at least 12 characters.');
-                  return;
-                }
-                if (confirm && passphrase.text != confirmation.text) {
-                  setDialogState(() => errorText = 'The passphrases do not match.');
-                  return;
-                }
-                Navigator.pop(dialogContext, passphrase.text);
-              },
-              child: Text(confirm ? 'Create backup' : 'Unlock'),
-            ),
-          ],
-        ),
-      ),
-    );
-    passphrase.dispose();
-    confirmation.dispose();
-    return result;
-  }
-
-  Future<void> _saveEncryptedBackup() async {
-    final recoveryPassphrase = await _askRecoveryPassphrase(confirm: true);
-    if (recoveryPassphrase == null) return;
+  Future<void> _copyBackup() async {
     try {
       final backup = await widget.store.backup();
-      final encrypted = await EncryptedBackupBundle.create(
-        backup: backup,
-        readAttachment: widget.store.readBillBytes,
-        recoveryPassphrase: recoveryPassphrase,
-      );
-      final name = 'finance-backup-${formatDate(DateTime.now())}.finbackup';
-      if (!await saveTextFile(name, utf8.decode(encrypted))) return;
-      if (!mounted) return;
-      _say('Encrypted backup saved. Keep the recovery passphrase somewhere safe; it cannot be reset by us.');
-      await _load();
-    } on FormatException catch (error) {
-      if (mounted) _say(error.message);
+      await copyPrivately(backup.encode());
+      if (mounted) _say('Backup copied. It is plain text and contains financial data; store it securely.');
     } catch (_) {
-      if (mounted) _say('Could not create the encrypted backup. Your records were not changed.');
+      if (mounted) _say('Could not create the backup. Check available storage and try again.');
     }
   }
 
-  Future<void> _verifyEncryptedBackup() async {
+  Future<void> _saveBackup() async {
     try {
-      final text = await openTextFile();
-      if (text == null) return;
-      final recoveryPassphrase = await _askRecoveryPassphrase(confirm: false);
-      if (recoveryPassphrase == null) return;
-      final bundle = await EncryptedBackupBundle.open(
-        encryptedBundle: utf8.encode(text),
-        recoveryPassphrase: recoveryPassphrase,
-      );
+      final backup = await widget.store.backup();
+      final name = 'finance-backup-${formatDate(DateTime.now())}.json';
+      if (!await saveTextFile(name, backup.encode())) return;
       if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Backup verified'),
-          content: Text(
-            'Authentication and integrity checks passed. '
-            '${bundle.backup.entries.length} records, '
-            '${bundle.backup.dues.length} bills, and '
-            '${bundle.attachments.length} bill photos were verified. '
-            'No records on this phone have been changed by this verification.',
-          ),
-          actions: [
-            FilledButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Close'),
-            ),
-          ],
-        ),
-      );
-    } on FormatException {
-      if (mounted) _say('The passphrase is incorrect or this backup is damaged. Nothing was changed.');
-    } catch (_) {
-      if (mounted) _say('Could not verify this backup. Nothing was changed.');
-    }
-  }
-
-  Future<void> _restoreEncryptedBackup() async {
-    try {
-      final text = await openTextFile();
-      if (text == null) return;
-      final recoveryPassphrase = await _askRecoveryPassphrase(confirm: false);
-      if (recoveryPassphrase == null) return;
-      final bundle = await EncryptedBackupBundle.open(
-        encryptedBundle: utf8.encode(text),
-        recoveryPassphrase: recoveryPassphrase,
-      );
-      if (!mounted) return;
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Restore encrypted backup?'),
-          content: Text(
-            'Merge ${bundle.backup.entries.length} records, '
-            '${bundle.backup.dues.length} bills, and '
-            '${bundle.attachments.length} bill photos into this phone. '
-            'Newer local records will be kept. Existing bill photos will not be overwritten.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Restore'),
-            ),
-          ],
-        ),
-      );
-      if (confirmed != true) return;
-      final changed = await EncryptedBackupRestorer.restore(
-        store: widget.store,
-        bundle: bundle,
-      );
-      if (!mounted) return;
-      _say('Encrypted backup merged. $changed records were added or updated.');
+      _say('Backup saved. Anyone who opens the file can read it.');
       await _load();
-    } on FormatException {
-      if (mounted) _say('The passphrase is incorrect or the backup is damaged. Nothing was changed.');
     } catch (_) {
-      if (mounted) _say('The encrypted backup could not be restored. Your existing records were kept.');
+      if (mounted) _say('Could not save the backup. Please try again.');
     }
   }
 
@@ -293,8 +136,13 @@ class _HomeScreenState extends State<HomeScreen> {
       final text = await openTextFile();
       if (text != null) await _restoreText(text);
     } catch (_) {
-      if (mounted) _say('Could not open the selected backup file.');
+      if (mounted) _say('Could not open that file. Check that it is a supported backup and try again.');
     }
+  }
+
+  Future<void> _restore() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    await _restoreText(data?.text ?? '');
   }
 
   Future<void> _restoreText(String text) async {
@@ -321,7 +169,7 @@ class _HomeScreenState extends State<HomeScreen> {
     } on FormatException {
       if (mounted) _say('This is not a complete backup. Nothing was changed.');
     } catch (_) {
-      if (mounted) _say('Could not restore the legacy backup. Your existing records were kept.');
+      if (mounted) _say('Could not restore the backup. Your existing records have not been intentionally changed.');
     }
   }
 
@@ -355,16 +203,16 @@ class _HomeScreenState extends State<HomeScreen> {
             icon: const Icon(Icons.more_vert),
             onSelected: (choice) {
               if (choice == 'csv') _export();
-              if (choice == 'encrypted') _saveEncryptedBackup();
-              if (choice == 'verifyEncrypted') _verifyEncryptedBackup();
-              if (choice == 'restoreEncrypted') _restoreEncryptedBackup();
+              if (choice == 'save') _saveBackup();
               if (choice == 'open') _restoreFile();
+              if (choice == 'backup') _copyBackup();
+              if (choice == 'restore') _restore();
             },
             itemBuilder: (_) => const [
-              PopupMenuItem(value: 'encrypted', child: Text('Save encrypted backup')),
-              PopupMenuItem(value: 'verifyEncrypted', child: Text('Verify encrypted backup')),
-              PopupMenuItem(value: 'restoreEncrypted', child: Text('Restore encrypted backup')),
-              PopupMenuItem(value: 'open', child: Text('Import legacy plain-text backup (unsafe)')),
+              PopupMenuItem(value: 'save', child: Text('Save unencrypted backup file')),
+              PopupMenuItem(value: 'open', child: Text('Restore from a file')),
+              PopupMenuItem(value: 'backup', child: Text('Copy unencrypted backup')),
+              PopupMenuItem(value: 'restore', child: Text('Restore copied backup')),
               PopupMenuItem(value: 'csv', child: Text('Copy spreadsheet (CSV)')),
             ],
           ),
@@ -390,7 +238,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 dense: true,
                 leading: const Icon(Icons.warning_amber_rounded, color: Color(0xFFB26A00)),
                 title: Text(_lastBackup == 0 ? 'No backup file yet' : 'Backup is over a week old'),
-                trailing: TextButton(onPressed: _saveEncryptedBackup, child: const Text('Back up')),
+                trailing: TextButton(onPressed: _saveBackup, child: const Text('Back up')),
               ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
