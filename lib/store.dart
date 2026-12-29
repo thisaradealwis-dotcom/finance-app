@@ -1,8 +1,14 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_sqlcipher/sqflite.dart';
+
+import 'bill_attachment_cipher.dart';
+import 'database_key_provider.dart';
+import 'database_storage.dart';
+import 'legacy_database_migration.dart';
 
 import 'backup.dart';
 import 'bill_item.dart';
@@ -32,18 +38,62 @@ class SmsDecision {
 /// Local-first SQLite store. Every write that affects multiple records is
 /// committed in a single SQLite transaction.
 class Store {
-  Store._(this._db, this.billDir);
+  Store._(this._db, this.billDir, {String? databaseKey})
+      : _databaseKey = databaseKey;
 
   /// Creates a store around an already-open database for integration tests.
   Store.testing(Database database, Directory billDirectory)
       : this._(database, billDirectory);
 
+  /// Test-only constructor for exercising the same attachment cipher used by
+  /// production Store instances.
+  Store.testingWithEncryption(
+    Database database,
+    Directory billDirectory,
+    String databaseKey,
+  ) : this._(database, billDirectory, databaseKey: databaseKey);
+
   final Database _db;
   final Directory billDir;
+  String? _databaseKey;
+  bool _closed = false;
 
   static Future<Store> open() async {
+    final databasePath = p.join(await getDatabasesPath(), 'finance.db');
+    final databaseKey = await DatabaseKeyProvider.openKey();
+
+    // The bill directory is outside SQLite. Create it before migration so all
+    // referenced receipt photos can be validated without moving or rewriting
+    // any attachment.
+    final docs = await getApplicationDocumentsDirectory();
+    final billDir = Directory(p.join(docs.path, 'bills'));
+    await billDir.create(recursive: true);
+
+    final migrationPending = await DatabaseKeyProvider.migrationPending();
+    if (migrationPending) {
+      await LegacyDatabaseMigration.migrate(
+        databasePath: databasePath,
+        databaseKey: databaseKey,
+        billDirectory: billDir,
+        availableBytesProvider: DatabaseStorage.availableBytes,
+      );
+    } else {
+      // Also catches legacy/orphaned photo files if the database was
+      // recreated independently; no plaintext attachment is left behind.
+      await BillAttachmentCipher.migrateDirectory(
+        directory: billDir,
+        databaseKey: databaseKey,
+      );
+    }
+    // Abandoned restore staging files are already encrypted; cleanup failure
+    // is a storage-hygiene issue, not a reason to expose or replace data.
+    try {
+      await BillAttachmentCipher.cleanupRestoreStaging(billDir);
+    } catch (_) {}
+
     final db = await openDatabase(
-      p.join(await getDatabasesPath(), 'finance.db'),
+      databasePath,
+      password: databaseKey,
       version: 11,
       onCreate: (db, _) async {
         await db.execute('''
@@ -84,10 +134,30 @@ class Store {
       },
     );
     try {
-      final docs = await getApplicationDocumentsDirectory();
-      final billDir = Directory(p.join(docs.path, 'bills'));
-      await billDir.create(recursive: true);
-      return Store._(db, billDir);
+      final cipherVersion = await db.rawQuery('PRAGMA cipher_version');
+      final versionValue = cipherVersion.isEmpty || cipherVersion.first.isEmpty
+          ? null
+          : cipherVersion.first.values.first;
+      if (versionValue is! String || versionValue.isEmpty) {
+        throw StateError('SQLCipher is not active. The financial database remains locked.');
+      }
+      if (migrationPending) {
+        final integrity = await db.rawQuery('PRAGMA integrity_check');
+        if (integrity.length != 1 || integrity.first.values.first != 'ok') {
+          throw StateError('The encrypted database failed integrity validation.');
+        }
+      }
+      // Keep the native migration-pending marker until the encrypted
+      // database and every attachment have been re-validated and all retained
+      // plaintext copies have been safely retired.
+      await LegacyDatabaseMigration.cleanupAfterVerifiedOpen(
+        databasePath,
+        billDir,
+        databaseKey,
+        activeDatabase: db,
+      );
+      await DatabaseKeyProvider.markInitialized();
+      return Store._(db, billDir, databaseKey: databaseKey);
     } catch (_) {
       await db.close();
       rethrow;
@@ -573,8 +643,10 @@ class Store {
     if (entry.updatedAt < 0) {
       throw ArgumentError('Record update timestamp cannot be negative');
     }
+    final end = String.fromCharCode(36);
     if (entry.billFile.isNotEmpty &&
-        (!RegExp(r'^[A-Za-z0-9._-]{1,128}$').hasMatch(entry.billFile) ||
+        (entry.billFile == BillAttachmentCipher.directoryMarkerFileName ||
+            !RegExp('^[A-Za-z0-9._-]{1,128}' + end).hasMatch(entry.billFile) ||
             entry.billFile.contains('..'))) {
       throw ArgumentError('Invalid bill attachment name');
     }
@@ -997,35 +1069,102 @@ class Store {
     });
   }
 
-  File billFile(String name) {
+  File _billFile(String name) {
+    final end = String.fromCharCode(36);
     if (name.isEmpty ||
         p.basename(name) != name ||
         name.contains('..') ||
-        !RegExp(r'^[A-Za-z0-9._-]{1,128}$').hasMatch(name)) {
+        name == BillAttachmentCipher.directoryMarkerFileName ||
+        !RegExp('^[A-Za-z0-9._-]{1,128}' + end).hasMatch(name)) {
       throw ArgumentError('Invalid bill attachment name');
     }
     return File(p.join(billDir.path, name));
   }
 
-  Future<String> keepBill(String sourcePath) async {
-    final source = File(sourcePath);
-    if (!await source.exists()) {
-      throw FileSystemException('Selected bill photo no longer exists', sourcePath);
+  Future<Uint8List> readBillBytes(String name) async {
+    _ensureOpen();
+    final file = _billFile(name);
+    if (!await file.exists()) {
+      throw FileSystemException('Bill attachment is unavailable');
     }
-    final extension = p.extension(sourcePath).toLowerCase();
-    final safeExtension = RegExp(r'^\.[a-z0-9]{1,8}$').hasMatch(extension)
-        ? extension
-        : '.img';
-    final name = '${newId()}$safeExtension';
-    await source.copy(billFile(name).path);
+    final stored = await file.readAsBytes();
+    final key = _databaseKey;
+    if (key == null) return Uint8List.fromList(stored);
+    return BillAttachmentCipher.decryptBytes(stored, key, fileName: name);
+  }
+
+  Future<Uint8List> encodeBillBytes(String name, List<int> plaintext) async {
+    _ensureOpen();
+    _billFile(name);
+    final key = _databaseKey;
+    if (key == null) return Uint8List.fromList(plaintext);
+    return BillAttachmentCipher.encryptBytes(plaintext, key, fileName: name);
+  }
+
+  Future<void> writeBillBytes(String name, List<int> plaintext) async {
+    final encoded = await encodeBillBytes(name, plaintext);
+    await _billFile(name).writeAsBytes(encoded, flush: true);
+    await refreshBillAttachmentManifest();
+  }
+
+  Future<void> refreshBillAttachmentManifest() async {
+    _ensureOpen();
+    final key = _databaseKey;
+    if (key == null) return;
+    try {
+      await BillAttachmentCipher.refreshDirectoryMarkerIfPresent(billDir, key);
+    } catch (_) {
+      // The marker is a startup optimisation, not the source of truth.
+      // Per-file AES-GCM authentication remains mandatory on every read.
+    }
+  }
+
+  Future<String> keepBillBytes(
+    List<int> bytes, {
+    String? extension,
+  }) async {
+    _ensureOpen();
+    final requestedExtension = (extension ?? '').toLowerCase();
+    final safeExtension =
+        RegExp(r'^\.[a-z0-9]{1,8}' + String.fromCharCode(36))
+                .hasMatch(requestedExtension)
+            ? requestedExtension
+            : '.img';
+    final name = newId() + safeExtension;
+    await writeBillBytes(name, bytes);
     return name;
   }
 
-  Future<void> removeBill(String name) async {
-    if (name.isEmpty) return;
-    final file = billFile(name);
-    if (await file.exists()) await file.delete();
+  Future<String> keepBill(String sourcePath) async {
+    _ensureOpen();
+    final source = File(sourcePath);
+    if (!await source.exists()) {
+      throw FileSystemException('Selected bill photo no longer exists');
+    }
+    return keepBillBytes(
+      await source.readAsBytes(),
+      extension: p.extension(sourcePath),
+    );
   }
 
-  Future<void> close() => _db.close();
+  Future<void> removeBill(String name) async {
+    _ensureOpen();
+    if (name.isEmpty) return;
+    final file = _billFile(name);
+    if (await file.exists()) {
+      await file.delete();
+      await refreshBillAttachmentManifest();
+    }
+  }
+
+  void _ensureOpen() {
+    if (_closed) throw StateError('The financial store is closed.');
+  }
+
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    _databaseKey = null;
+    await _db.close();
+  }
 }
