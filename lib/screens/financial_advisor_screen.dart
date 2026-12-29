@@ -101,7 +101,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const SizedBox(height: 20),
-              const Text('Financial Intelligence — Workstream 9',
+              const Text('Financial Intelligence',
                   style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
               const Text('These are local, evidence-based estimates. Pattern matches require your review; the app does not automatically reclassify transactions.'),
               if (data.recurringPayments.isNotEmpty) ...[
