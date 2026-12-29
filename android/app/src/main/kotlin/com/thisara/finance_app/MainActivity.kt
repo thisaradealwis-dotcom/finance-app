@@ -12,10 +12,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.CalendarContract
 import android.provider.Telephony
-import androidx.lifecycle.lifecycleScope
-import com.google.mlkit.genai.common.FeatureStatus
-import com.google.mlkit.genai.common.DownloadStatus
-import com.google.mlkit.genai.prompt.Generation
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
@@ -52,13 +48,24 @@ class MainActivity : FlutterActivity() {
     private var saving: MethodChannel.Result? = null
     private var savingText = ""
     private var opening: MethodChannel.Result? = null
-    private val geminiNanoModelDelegate = lazy { Generation.getClient() }
-    private val geminiNanoModel by geminiNanoModelDelegate
+    private val liteRtLmBridge = LiteRtLmBridge(applicationContext)
+    private var geminiNanoBridge: OnDeviceModelBridge? = null
+    private val modelPickCode = 4108
+    private var selectingModel: MethodChannel.Result? = null
 
     override fun onDestroy() {
+        geminiNanoBridge?.close()
+        liteRtLmBridge.close()
         super.onDestroy()
-        if (geminiNanoModelDelegate.isInitialized()) {
-            geminiNanoModel.close()
+    }
+
+    private fun initializeGeminiBridge() {
+        geminiNanoBridge = try {
+            Class.forName("com.thisara.finance_app.GeminiNanoBridge")
+                .getDeclaredConstructor()
+                .newInstance() as OnDeviceModelBridge
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -130,60 +137,40 @@ class MainActivity : FlutterActivity() {
                 }
             }
 
+        initializeGeminiBridge()
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/geminiNano")
             .setMethodCallHandler { call, result ->
-                if (Build.VERSION.SDK_INT < 34) {
-                    result.success(mapOf("status" to "unsupported_android_version"))
+                val bridge = geminiNanoBridge
+                if (bridge == null) {
+                    result.success(mapOf("status" to "unsupported_build"))
                     return@setMethodCallHandler
                 }
                 when (call.method) {
-                    "status" -> lifecycleScope.launch {
-                        try {
-                            val status = geminiNanoModel.checkStatus()
-                            val label = when (status) {
-                                FeatureStatus.AVAILABLE -> "available"
-                                FeatureStatus.DOWNLOADABLE -> "downloadable"
-                                FeatureStatus.DOWNLOADING -> "downloading"
-                                else -> "unavailable"
-                            }
-                            result.success(mapOf("status" to label))
-                        } catch (_: Exception) {
-                            result.success(mapOf("status" to "unavailable"))
-                        }
+                    "status" -> bridge.status { value ->
+                        result.success(mapOf("status" to value))
                     }
-                    "download" -> lifecycleScope.launch {
-                        try {
-                            val terminalState = geminiNanoModel.download().first { state ->
-                                state == DownloadStatus.DownloadCompleted ||
-                                    state is DownloadStatus.DownloadFailed
-                            }
-                            val status = if (terminalState == DownloadStatus.DownloadCompleted) {
-                                "available"
-                            } else {
-                                "failed"
-                            }
-                            result.success(mapOf("status" to status))
-                        } catch (_: Exception) {
-                            result.success(mapOf("status" to "failed"))
-                        }
+                    "download" -> bridge.download { value ->
+                        result.success(mapOf("status" to value))
                     }
                     "explain" -> {
                         val prompt = call.argument<String>("prompt")?.trim().orEmpty()
-                        if (prompt.isEmpty() || prompt.length > 6000) {
-                            result.error("invalid_input", "Advisor context is invalid", null)
-                        } else lifecycleScope.launch {
-                            try {
-                                val model = geminiNanoModel
-                                if (model.checkStatus() != FeatureStatus.AVAILABLE) {
-                                    result.success(mapOf("status" to "unavailable"))
-                                } else {
-                                    val response = model.generateContent(prompt)
-                                    val text = response.candidates.firstOrNull()?.text.orEmpty()
-                                    result.success(mapOf("status" to "success", "text" to text))
-                                }
-                            } catch (_: Exception) {
-                                result.success(mapOf("status" to "failed"))
-                            }
+                        bridge.explain(prompt) { text, status ->
+                            result.success(mapOf("status" to status, "text" to text))
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/litertLm")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "status" -> result.success(mapOf("status" to liteRtLmBridge.status()))
+                    "selectModel" -> selectLiteRtModel(result)
+                    "explain" -> {
+                        val prompt = call.argument<String>("prompt")?.trim().orEmpty()
+                        liteRtLmBridge.explain(prompt) { text, status ->
+                            result.success(mapOf("status" to status, "text" to text))
                         }
                     }
                     else -> result.notImplemented()
@@ -374,6 +361,68 @@ class MainActivity : FlutterActivity() {
             .enqueueUniqueWork(key, ExistingWorkPolicy.KEEP, work)
     }
 
+    private fun selectLiteRtModel(result: MethodChannel.Result) {
+        if (selectingModel != null) {
+            result.error("busy", "A model file is already being selected", null)
+            return
+        }
+        selectingModel = result
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("*/*")
+        try {
+            startActivityForResult(intent, modelPickCode)
+        } catch (_: ActivityNotFoundException) {
+            selectingModel = null
+            result.error("failed", "No file chooser is available", null)
+        }
+    }
+
+    private fun importLiteRtModel(uri: Uri?) {
+        val result = selectingModel ?: return
+        selectingModel = null
+        if (uri == null) {
+            result.success(false)
+            return
+        }
+        Thread {
+            try {
+                val directory = File(filesDir, "models")
+                if (!directory.exists()) check(directory.mkdirs()) { "Model storage unavailable" }
+                val destination = File(directory, "advisor.litertlm")
+                val temporary = File(directory, "advisor.litertlm.tmp")
+                val digest = java.security.MessageDigest.getInstance("SHA-256")
+                var total = 0L
+                contentResolver.openInputStream(uri)?.use { input ->
+                    temporary.outputStream().use { output ->
+                        val buffer = ByteArray(1024 * 1024)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            check(total in 1..(2L * 1024L * 1024L * 1024L)) {
+                                "Model must be between 1 byte and 2 GB"
+                            }
+                            digest.update(buffer, 0, count)
+                            output.write(buffer, 0, count)
+                        }
+                        output.fd.sync()
+                    }
+                } ?: throw IllegalStateException("The selected model could not be read")
+                check(total > 0L) { "The selected model is empty" }
+                check(temporary.renameTo(destination)) { "The model could not be installed" }
+                settings().edit()
+                    .putString("litertModelSha256", digest.digest().joinToString("") { "%02x".format(it) })
+                    .putLong("litertModelBytes", total)
+                    .apply()
+                runOnUiThread { result.success(true) }
+            } catch (_: Exception) {
+                File(filesDir, "models/advisor.litertlm.tmp").delete()
+                runOnUiThread { result.error("model_import_failed", "The model file could not be installed", null) }
+            }
+        }.start()
+    }
+
     /** The chooser includes Google Drive, so the app itself needs no internet. */
     private fun saveFile(name: String, text: String, result: MethodChannel.Result) {
         if (saving != null) {
@@ -466,6 +515,10 @@ class MainActivity : FlutterActivity() {
         if (code == saveCode || code == openCode) {
             val uri = if (resultCode == RESULT_OK) data?.data else null
             if (code == saveCode) writeBackup(uri) else readBackup(uri)
+            return
+        }
+        if (code == modelPickCode) {
+            importLiteRtModel(if (resultCode == RESULT_OK) data?.data else null)
             return
         }
         if (code == unlockCode) {
