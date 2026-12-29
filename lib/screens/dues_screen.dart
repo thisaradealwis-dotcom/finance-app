@@ -110,7 +110,7 @@ class _DuesScreenState extends State<DuesScreen> {
     } on PlatformException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Could not open calendar: ${e.message}')));
+          .showSnackBar(const SnackBar(content: Text('Could not open a calendar app.')));
     } on MissingPluginException {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
