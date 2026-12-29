@@ -91,7 +91,7 @@ def unlock_if_needed():
             time.sleep(1)
 
 
-def start(step):
+def start(step, expect_home=True):
     adb('shell', 'am', 'force-stop', PKG)
     adb('logcat', '-c')
     adb('shell', 'am', 'start', '-W', '-n', PKG + '/.MainActivity')
@@ -295,7 +295,7 @@ def main():
     for old in older:
         adb('uninstall', PKG, check=False)
         adb('install', old)
-        start('old version ' + old)
+        start('old version ' + old, expect_home=False)
         adb('install', '-r', apk)
         start('update over ' + old)
     adb('uninstall', PKG, check=False)
