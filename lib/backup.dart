@@ -74,6 +74,8 @@ class Backup {
 
       bool validFlag(Object? value) => value is int && (value == 0 || value == 1);
       bool validInt(Object? value) => value is int;
+      bool onlyKeys(Map<String, Object?> row, Set<String> allowed) =>
+          row.keys.every(allowed.contains);
 
       final entries = <Entry>[];
       final entryIds = <String>{};
@@ -224,7 +226,8 @@ class Backup {
         final name = row['display_name'];
         final status = row['status'];
         final updated = row['updated_at'];
-        if (sender is! String || sender.trim().isEmpty ||
+        if (!onlyKeys(row, const {'sender_key', 'display_name', 'status', 'updated_at'}) ||
+            sender is! String || sender.trim().isEmpty ||
             name is! String || name.trim().isEmpty ||
             status is! String ||
             !const {'pending', 'approved', 'paused', 'blocked'}.contains(status) ||
@@ -241,7 +244,8 @@ class Backup {
         final kind = row['message_kind'];
         final action = row['action'];
         final updated = row['updated_at'];
-        if (sender is! String || sender.trim().isEmpty ||
+        if (!onlyKeys(row, const {'sender_key', 'message_kind', 'action', 'updated_at'}) ||
+            sender is! String || sender.trim().isEmpty ||
             kind is! String || kind.trim().isEmpty ||
             action is! String ||
             !const {'allow', 'review', 'ignore'}.contains(action) ||
@@ -260,7 +264,8 @@ class Backup {
         final approved = row['approved'];
         final sample = row['sample_masked'];
         final updated = row['updated_at'];
-        if (sender is! String || sender.trim().isEmpty ||
+        if (!onlyKeys(row, const {'sender_key', 'fingerprint', 'message_kind', 'approved', 'sample_masked', 'updated_at'}) ||
+            sender is! String || sender.trim().isEmpty ||
             fingerprint is! String || fingerprint.trim().isEmpty ||
             kind is! String || kind.trim().isEmpty ||
             !validFlag(approved) ||
@@ -281,7 +286,8 @@ class Backup {
         final decision = row['decision'];
         final reason = row['reason'];
         final occurred = row['occurred_at'];
-        if (id is! String || id.trim().isEmpty ||
+        if (!onlyKeys(row, const {'id', 'sender_key', 'fingerprint', 'message_kind', 'decision', 'reason', 'occurred_at'}) ||
+            id is! String || id.trim().isEmpty ||
             sender is! String || sender.trim().isEmpty ||
             fingerprint is! String || fingerprint.trim().isEmpty ||
             kind is! String || kind.trim().isEmpty ||
@@ -302,7 +308,8 @@ class Backup {
         final received = row['received_at'];
         final body = row['masked_body'];
         final dismissed = row['dismissed'];
-        if (id is! String || id.trim().isEmpty ||
+        if (!onlyKeys(row, const {'id', 'sender_key', 'fingerprint', 'received_at', 'masked_body', 'dismissed'}) ||
+            id is! String || id.trim().isEmpty ||
             sender is! String || sender.trim().isEmpty ||
             fingerprint is! String || fingerprint.trim().isEmpty ||
             received is! int || received < 0 ||
