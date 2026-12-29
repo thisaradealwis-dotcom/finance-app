@@ -291,7 +291,7 @@ def main():
     apk, older = sys.argv[1], sys.argv[2:]
     # The app requires a secure device credential even when optional app lock
     # is disabled, because Android Keystore protects the database key.
-    adb('shell', 'locksettings', 'set-pin', '1234')
+    adb('shell', 'locksettings', 'set-pin', '1234', check=False)
     for old in older:
         adb('uninstall', PKG, check=False)
         adb('install', old)
