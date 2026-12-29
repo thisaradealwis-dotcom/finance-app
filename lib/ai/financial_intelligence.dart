@@ -379,10 +379,12 @@ class FinancialIntelligenceEngine {
 
   String _normaliseDescription(String value) => value
       .toLowerCase()
-      .replaceAll(RegExp(r'\\b\\d+\\b'), ' ')
-      .replaceAll(RegExp(r'[.,:/\\-]+'), ' ')
+      .replaceAll(RegExp('[0-9]+'), ' ')
+      .replaceAll(RegExp(r'[-.,:/]+'), ' ')
       .trim()
-      .replaceAll(RegExp(r'\\s+'), ' ');
+      .split(' ')
+      .where((part) => part.isNotEmpty)
+      .join(' ');
 
   int _asInt(Object? value) => value is num ? value.toInt() : 0;
 
