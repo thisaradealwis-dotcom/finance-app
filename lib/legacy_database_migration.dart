@@ -271,6 +271,7 @@ class LegacyDatabaseMigration {
     _DatabaseSnapshot expected,
     Directory billDirectory, {
     bool prepareForActivation = true,
+    Database? sourceDatabase,
   }) async {
     final db = await openDatabase(path, password: key);
     try {
@@ -284,9 +285,13 @@ class LegacyDatabaseMigration {
         throw StateError('SQLCipher is not active for the migration candidate.');
       }
       await _requireIntegrity(db);
-      final actual = await _snapshot(db);
-      if (!expected.matches(actual)) {
-        throw StateError('The encrypted database did not match the source snapshot.');
+      if (sourceDatabase == null) {
+        final actual = await _snapshot(db);
+        if (!expected.matches(actual)) {
+          throw StateError('The encrypted database did not match the source snapshot.');
+        }
+      } else {
+        await _validatePreservedSource(sourceDatabase, db);
       }
       await _validateBillReferences(db, billDirectory);
       final foreignKeyErrors = await db.rawQuery('PRAGMA foreign_key_check');
@@ -332,15 +337,20 @@ class LegacyDatabaseMigration {
       await _requireIntegrity(sourceDb);
       final expected = await _snapshot(sourceDb);
       await _validateBillReferences(sourceDb, billDirectory);
-      await sourceDb.close();
-      sourceDb = null;
+      // The application may have upgraded the encrypted schema after the
+      // original copy was activated. Keep the plaintext source open and
+      // compare every original column/value while allowing new tables and
+      // columns introduced by Store.onUpgrade.
       await _validateCandidate(
         encryptedPath,
         key,
         expected,
         billDirectory,
         prepareForActivation: false,
+        sourceDatabase: sourceDb,
       );
+      await sourceDb.close();
+      sourceDb = null;
     } finally {
       if (sourceDb != null) await sourceDb.close();
       await _deleteDatabaseSet(stagedSource.path);
@@ -414,12 +424,21 @@ class LegacyDatabaseMigration {
 
   /// Hashes table contents in bounded pages so migration verification does not
   /// load an entire financial table into memory.
-  static Future<String> _tableDigest(Database db, String table) async {
+  static Future<String> _tableDigest(
+    Database db,
+    String table, {
+    List<String>? columnNames,
+  }) async {
     const pageSize = 256;
     final quoted = _quoteIdentifier(table);
     final columns = await db.rawQuery('PRAGMA table_info($quoted)');
+    final selectedColumns = columnNames ??
+        columns.map((column) => column['name'] as String).toList();
+    final selected = selectedColumns.toSet();
     final primaryKey = columns
-        .where((column) => (column['pk'] as int? ?? 0) > 0)
+        .where((column) =>
+            (column['pk'] as int? ?? 0) > 0 &&
+            selected.contains(column['name'] as String))
         .toList()
       ..sort((a, b) => (a['pk'] as int).compareTo(b['pk'] as int));
     final orderBy = primaryKey.isEmpty
@@ -427,12 +446,13 @@ class LegacyDatabaseMigration {
         : primaryKey
             .map((column) => _quoteIdentifier(column['name'] as String))
             .join(', ');
+    final selectList = selectedColumns.map(_quoteIdentifier).join(', ');
 
     final aggregate = <int>[];
     var offset = 0;
     while (true) {
       final rows = await db.rawQuery(
-        'SELECT * FROM $quoted ORDER BY $orderBy LIMIT ? OFFSET ?',
+        'SELECT $selectList FROM $quoted ORDER BY $orderBy LIMIT ? OFFSET ?',
         [pageSize, offset],
       );
       if (rows.isEmpty) break;
@@ -451,6 +471,129 @@ class LegacyDatabaseMigration {
     }
     final digest = await Sha256().hash(aggregate);
     return base64Encode(digest.bytes);
+  }
+
+  /// Confirms that every table, column and value from the retained legacy
+  /// database still exists unchanged in the encrypted database. New tables
+  /// and columns are allowed because Store.onUpgrade may have run after the
+  /// initial copy was activated.
+  static Future<void> _validatePreservedSource(
+    Database source,
+    Database encrypted,
+  ) async {
+    final sourceVersion =
+        (await source.rawQuery('PRAGMA user_version')).single.values.first as int;
+    final encryptedVersion =
+        (await encrypted.rawQuery('PRAGMA user_version')).single.values.first as int;
+    final sourceApplicationId =
+        (await source.rawQuery('PRAGMA application_id')).single.values.first as int;
+    final encryptedApplicationId =
+        (await encrypted.rawQuery('PRAGMA application_id')).single.values.first as int;
+    if (encryptedVersion < sourceVersion ||
+        encryptedApplicationId != sourceApplicationId) {
+      throw StateError('The encrypted database did not preserve the source version.');
+    }
+
+    final sourceObjects = await source.rawQuery(
+      "SELECT type, name, tbl_name, sql FROM sqlite_master "
+      "WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name",
+    );
+    final encryptedObjects = await encrypted.rawQuery(
+      "SELECT type, name, tbl_name, sql FROM sqlite_master "
+      "WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name",
+    );
+    final encryptedByKey = <String, Map<String, Object?>>{
+      for (final object in encryptedObjects)
+        '${object['type']}|${object['name']}': object,
+    };
+
+    for (final sourceObject in sourceObjects) {
+      final type = sourceObject['type'] as String;
+      final name = sourceObject['name'] as String;
+      final key = '$type|$name';
+      final encryptedObject = encryptedByKey[key];
+      if (encryptedObject == null ||
+          encryptedObject['tbl_name'] != sourceObject['tbl_name']) {
+        throw StateError('The encrypted database did not preserve the source schema.');
+      }
+
+      if (type != 'table') {
+        // Original indexes, triggers and views must remain unchanged. New
+        // objects introduced by a schema upgrade are permitted.
+        if (encryptedObject['sql'] != sourceObject['sql']) {
+          throw StateError('The encrypted database did not preserve the source schema.');
+        }
+        continue;
+      }
+
+      final quoted = _quoteIdentifier(name);
+      final sourceColumns = await source.rawQuery('PRAGMA table_info($quoted)');
+      final encryptedColumns =
+          await encrypted.rawQuery('PRAGMA table_info($quoted)');
+      final encryptedColumnsByName = <String, Map<String, Object?>>{
+        for (final column in encryptedColumns)
+          column['name'] as String: column,
+      };
+      final sourceColumnNames = <String>[];
+      for (final sourceColumn in sourceColumns) {
+        final columnName = sourceColumn['name'] as String;
+        sourceColumnNames.add(columnName);
+        final encryptedColumn = encryptedColumnsByName[columnName];
+        if (encryptedColumn == null) {
+          throw StateError('The encrypted database did not preserve a source column.');
+        }
+        for (final field in ['type', 'notnull', 'pk', 'dflt_value']) {
+          if (encryptedColumn[field] != sourceColumn[field]) {
+            throw StateError('The encrypted database did not preserve a source column.');
+          }
+        }
+      }
+
+      final sourceCount = (await source.rawQuery(
+        'SELECT COUNT(*) AS row_count FROM $quoted',
+      )).single['row_count'] as int;
+      final encryptedCount = (await encrypted.rawQuery(
+        'SELECT COUNT(*) AS row_count FROM $quoted',
+      )).single['row_count'] as int;
+      if (sourceCount != encryptedCount) {
+        throw StateError('The encrypted database did not preserve source records.');
+      }
+
+      final sourceDigest = await _tableDigest(
+        source,
+        name,
+        columnNames: sourceColumnNames,
+      );
+      final encryptedDigest = await _tableDigest(
+        encrypted,
+        name,
+        columnNames: sourceColumnNames,
+      );
+      if (sourceDigest != encryptedDigest) {
+        throw StateError('The encrypted database did not preserve source records.');
+      }
+
+      final sourceForeignKeys = await _foreignKeySignature(source, name);
+      final encryptedForeignKeys = await _foreignKeySignature(encrypted, name);
+      if (!listEquals(sourceForeignKeys, encryptedForeignKeys)) {
+        throw StateError('The encrypted database did not preserve source relationships.');
+      }
+    }
+  }
+
+  static Future<List<String>> _foreignKeySignature(
+    Database db,
+    String table,
+  ) async {
+    final rows = await db.rawQuery(
+      'PRAGMA foreign_key_list(${_quoteIdentifier(table)})',
+    );
+    final signature = rows.map((row) {
+      final keys = row.keys.toList()..sort();
+      return jsonEncode({for (final key in keys) key: row[key]});
+    }).toList()
+      ..sort();
+    return signature;
   }
 
   static Future<void> _validateBillReferences(
