@@ -72,7 +72,7 @@ jobs:
 
       - name: Keep SQLCipher, WorkManager and Room classes during R8 shrinking
         run: |
-          printf '%s\\n' \
+          printf '%s\n' \
             '-keep class net.sqlcipher.** { *; }' \
             '-keep class androidx.work.** { *; }' \
             '-keep class androidx.startup.** { *; }' \
