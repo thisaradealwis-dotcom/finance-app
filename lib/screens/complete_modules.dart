@@ -200,7 +200,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
         }
-        if (snapshot.hasError) return Center(child: Text('Could not load reports: ${snapshot.error}'));
+        if (snapshot.hasError) return Center(child: Text('Could not load reports. Pull down to try again.'));
         final entries = (snapshot.data ?? []).where((e) => !e.deleted).toList();
         final now = DateTime.now();
         final current = _month.year == now.year && _month.month == now.month;
