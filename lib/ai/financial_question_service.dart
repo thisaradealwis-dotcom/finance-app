@@ -39,8 +39,8 @@ class FinancialQuestionService {
       return 'Your largest recorded expense category is $category, totalling LKR ${formatCents(snapshot.largestCategoryCents)} across the available history.';
     }
     if (query.contains('forecast') || query.contains('next month') || query.contains('average')) {
-      final income = snapshot.projectedNextMonthIncomeCents;
-      final expenses = snapshot.projectedNextMonthExpenseCents;
+      final income = snapshot.threeMonthAverageIncomeCents;
+      final expenses = snapshot.threeMonthAverageExpenseCents;
       if (income == null || expenses == null) {
         return 'A run-rate estimate is not available yet. The Advisor needs records in each of the previous three complete calendar months.';
       }
