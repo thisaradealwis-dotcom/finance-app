@@ -1,5 +1,6 @@
 package com.thisara.finance_app
 
+import androidx.annotation.Keep
 import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.prompt.Generation
@@ -11,6 +12,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** Compiled only into the optional Gemini flavor (minSdk 26). */
+@Keep
 class GeminiNanoBridge : OnDeviceModelBridge {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val modelDelegate = lazy { Generation.getClient() }
