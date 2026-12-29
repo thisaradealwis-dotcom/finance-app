@@ -299,7 +299,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
         ),
       );
 
-  Widget _metric(String label, String? value, {String suffix = ''}) => Card(
+  Widget _metricText(String label, String? value, {String suffix = ''}) => Card(
         child: ListTile(
           dense: true,
           title: Text(label),
