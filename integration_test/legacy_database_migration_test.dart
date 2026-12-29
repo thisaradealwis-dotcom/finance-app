@@ -411,9 +411,8 @@ void main() {
 
     final legacy = await openDatabase(
       databasePath,
-      options: OpenDatabaseOptions(
-        version: 8,
-        onCreate: (db, _) async {
+      version: 8,
+      onCreate: (db, _) async {
           await db.execute('''
             CREATE TABLE entries (
               id TEXT PRIMARY KEY,
@@ -428,8 +427,7 @@ void main() {
               deleted INTEGER NOT NULL
             )
           ''');
-        },
-      ),
+      },
     );
     await legacy.insert('entries', {
       'id': 'synthetic-old-schema-entry',
@@ -455,9 +453,8 @@ void main() {
     final encrypted = await openDatabase(
       databasePath,
       password: databaseKey,
-      options: OpenDatabaseOptions(
-        version: 11,
-        onUpgrade: (db, oldVersion, newVersion) async {
+      version: 11,
+      onUpgrade: (db, oldVersion, newVersion) async {
           await db.execute(
             "ALTER TABLE entries ADD COLUMN post_upgrade_note TEXT NOT NULL DEFAULT ''",
           );
