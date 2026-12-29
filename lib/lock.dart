@@ -161,7 +161,7 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
                           const Padding(
                             padding: EdgeInsets.symmetric(horizontal: 24),
                             child: Text(
-                              'App lock is enabled, but this phone has no secure screen lock. Set a PIN, pattern, or password in Android Settings. Your financial data will remain locked until then.',
+                              'A secure screen lock is required to protect financial records. Set a PIN, pattern, or password in Android Settings. Your financial data will remain locked until then.',
                               textAlign: TextAlign.center,
                             ),
                           ),
