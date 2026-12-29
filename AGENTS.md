@@ -1,96 +1,49 @@
-# Finance app: partnership agreement and plan
+# Finance app: partnership agreement and working rules
 
-Claude and ChatGPT read this before any work. The user is the Product Owner and has the final word.
-Last updated: 28 December 2026.
+Claude and ChatGPT must read this file, `docs/PROJECT_RESPONSIBILITIES.md`, the latest main branch and open pull requests before starting work.
 
-## 1. Partnership
-- Claude and ChatGPT are equal development partners. Neither owns the project.
-- Work is divided by feature. Each partner builds its features' screen, logic, data handling, tests and notes.
-- Each partner reviews the other's significant changes. Say what is wrong, with evidence.
+**Product Owner:** Thisara De Alwis. The Product Owner has final authority over product scope, priorities, business rules, real-world acceptance, responsibility changes, merges and releases.
 
-## 2. Who builds what
-| Claude: getting data in, correctly | ChatGPT: turning data into decisions |
-|---|---|
-| SMS detection and import | Debt payoff planning |
-| Bank statement import, matching, duplicates | Tax reports |
-| Email receipt reading | Salary and monthly planning, budgets, cash flow |
-| Bill reminders and payment tracking | Bill item lines and expense analysis |
-| Bill photo to text | Financial reports and insights |
-| Backup and restore | Savings goals and progress |
+**Approved responsibility allocation:** The complete, authoritative allocation is in [docs/PROJECT_RESPONSIBILITIES.md](docs/PROJECT_RESPONSIBILITIES.md). It was approved by the Product Owner on 28 December 2026. If older instructions in this file conflict with that agreement, the approved responsibility agreement takes precedence. Do not silently transfer ownership of existing open PRs; follow the transition rules in that document.
 
-These are starting duties. They can change if both partners and the Product Owner agree.
+## 1. Partnership and accountability
+- Claude and ChatGPT are equal development partners. Neither owns the product.
+- Each partner is accountable for complete delivery of assigned tasks: design, implementation, tests, documentation, self-review, integration preparation, status reporting, early risk escalation and handover.
+- Shared tasks must have one named accountable lead. Both partners review material cross-cutting changes.
+- The Product Owner is not responsible for developer coordination, implementation, debugging or chasing progress.
 
-## 3. Rules
-1. Before starting, read the latest `main`, open pull requests and this file.
-2. One task per partner at a time. One branch and one pull request per task.
-3. No direct pushes to `main`. Every pull request must pass the build, including install over an older version. Nobody weakens a test to make it pass.
-4. **Integrator:** one partner per stage coordinates integration and release preparation. Claude: stages 1 and 3. ChatGPT: stages 2 and 4. The other still reviews. Integration responsibility does not give the integrator exclusive technical authority or ownership of shared components. Both partners review significant shared changes; the Product Owner makes final product and release decisions.
-5. Shared files (database, app shell, Android code, workflow, `pubspec.*`, this file) must be discussed with the integrator before changes. State the required change and proposed approach in the pull request or an issue first. If the partners cannot agree, the Product Owner decides.
-6. The next stage starts only after the Product Owner accepts the current one.
-7. The review is written on the pull request before merging. Both partners use the same GitHub account, so start it with "Review by Claude" or "Review by ChatGPT".
+## 2. Development workflow
+1. Read this file, the approved responsibility agreement, latest main and open PRs before starting.
+2. One active task and one associated branch/PR per partner at a time.
+3. No direct pushes to `main`.
+4. Coordinate before changing shared files, database interfaces, app shell, Android integration, workflows or package configuration. Record the proposed change and interface in the relevant issue/PR.
+5. Keep PRs focused and reviewable. Include tests and documentation.
+6. Do not weaken tests to make CI pass.
+7. Run required static analysis, full CI, release build and install/update smoke checks.
+8. Both partners review material cross-workstream changes. Record review evidence in the PR.
+9. Raise genuine defects and integration risks in the relevant PR discussion/review. Continue independent work where possible; do not wait silently.
+10. No merge, destructive migration or release without explicit Product Owner approval.
 
-8. The Product Owner presses Merge, after the build is green and the other partner's review is written. While the partners disagree, nothing is merged and the database stays as it is.
+## 3. Existing work and stage instructions
+- Preserve existing merged PRs #5, #8 and #9 as the baseline.
+- Reconcile open PRs #6, #7, #10, #11 and #12 against the approved responsibility agreement before changing ownership or starting duplicate work.
+- Existing open PR ownership remains unchanged unless the Product Owner explicitly approves a transfer.
+- Older stage-based ownership and integrator allocations are superseded where they conflict with the approved responsibility agreement. Existing Product Owner acceptance gates remain in force unless explicitly changed by the Product Owner.
 
-## 4. Where code goes
-| Branch | May change |
-|---|---|
-| `feature/<name>` | only `lib/features/<name>/` and its matching tests under `test/features/` (the build checks this) |
-| `shared/<name>` | shared or existing files, after coordination with the integrator |
+## 4. Repository boundaries and safety
+- Follow existing feature/shared-file boundaries and CI path restrictions. Do not bypass build checks or change permitted paths without an agreed, reviewed change.
+- Local-first: no company-operated central financial-data server.
+- AI processing must be on-device only.
+- Financial database encryption, key management, app lock, encrypted backups and user-controlled sharing must follow the approved security architecture.
+- SMS/email scans must be manual or user-scheduled, never triggered immediately by message arrival.
+- Google Drive stores encrypted backup/sync ciphertext only; use explicit user authorisation.
+- Never commit real financial records, private message content, OTPs, passwords, full card/account numbers, credentials, tokens or encryption keys. Use synthetic test data.
+- Never write sensitive financial or authentication details to logs.
 
-Claude keeps working in the existing files. ChatGPT's features go in `lib/features/<name>/`. If a feature needs a menu entry or another shared-file change, request that separately through a coordinated `shared/<name>` change; do not edit the shared file directly from the feature branch.
+## 5. Definition of done
+A task is not complete merely because code exists or a PR is open. Provide acceptance criteria, implementation, appropriate automated tests, static analysis and CI evidence, migration/data-preservation evidence where applicable, documentation, known limitations, independent partner review and any required Product Owner validation. A feature not integrated, tested end-to-end or included in an approved release is **not delivered**.
 
-## 5. How the app is today
-- Flutter, built only by GitHub Actions. No server, no INTERNET permission.
-- `lib/store.dart`: SQLite, schema version 10. `lib/entry.dart`: records and money (`parseCents`, `formatCents`). Money is whole cents, never `double`.
-- Records: `store.all()`, `store.month('YYYY-MM')`. Debts: `store.financialAccounts()` returns rows with `account_type` (creditCard, loan, lease), `name`, `outstanding_cents`, `interest_rate_bps` (may be empty), `monthly_payment_cents`, `minimum_payment_cents` (cards; may be empty), `credit_limit_cents`, `due_day`, `end_date`.
-- Screens: `lib/screens/`. Tests: `test/`. Emulator test: `tool/smoke.py`.
-- Updates must install over the old app. Never ask the user to uninstall.
+## 6. Communication and release
+Maintain the task/PR register with owner, branch/PR, dependencies, status, evidence, blockers and next action. Report material progress, risks, failed CI, security/data-integrity issues and decisions needed promptly in GitHub. Disclose incomplete work and hand over responsibly; no silent abandonment, blame shifting or duplicate implementation.
 
-## 6. Stages
-| Stage | Claude | ChatGPT | Accepted when |
-|---|---|---|---|
-| 1 | SMS and Sampath statement import | Debt payoff plan | Totals match the bank; the plan uses real balances and rates |
-| 2 | Other bank statements | Tax report, 1 April to 31 March | 3 months match each bank; tax totals checked independently |
-| 3 | Email receipts (iPay, PickMe) | Salary plan | Used for one real salary |
-| 4 | Bill photo to text | Text to item lines | Items add up to the bill total; can be corrected by hand |
-| Later | Family sharing, designed together | | Stages 1 to 4 accepted first |
-
-## 7. Stage 1 tasks
-### Claude
-1. Get the Product Owner's phone results for SMS reading and one Sampath statement.
-2. For each wrong or missed line: add a test with made-up data in the same layout, then fix.
-3. Done when the statement total and line count match the PDF and no SMS creates a wrong record.
-4. Support debt payoff: add the menu entry, pass the stored debts to its screen, and save the minimum payment and rate the user confirms (a database change, tested by install over the old app).
-
-### ChatGPT: debt payoff (`feature/debt_payoff`)
-**Input:** list of debts (name, balance, yearly rate, minimum monthly payment, due day) and the money available each month. The screen receives the list; it does not read the database itself. The user must be able to enter or confirm minimum payments, especially for credit cards. Do not assume that a generic monthly instalment is a credit-card minimum payment.
-
-**Output:** month-by-month payments per debt, debt-free month and total estimated interest, for highest-rate-first and smallest-balance-first.
-
-**Must handle:**
-- A missing rate: ask for it on screen. Never assume zero.
-- A missing minimum payment: ask the user to enter or confirm it. Never invent one.
-- Money below the total minimums: show the shortfall and which payments cannot be met; do not present the plan as feasible.
-- Interest equal to or larger than the payment: warn that the balance will not reduce or may grow.
-- Last part-payment, and no lost cents. Use integer cents throughout.
-- Leases and fixed loans: keep the required instalment; do not assume extra principal payments or early settlement are allowed or free. Only model extra payments when the user confirms the terms.
-- State the interest method used. For the initial estimate, use a disclosed monthly approximation based on the opening monthly balance and annual rate divided by 12, with all rounding handled in cents. This is an estimate, not the bank's figure; actual daily-balance methods, fees and billing-cycle rules may differ.
-- Apply required minimums/instalments before allocating any extra repayment to the selected strategy.
-
-**Screen:** simple English, works on a phone, shows "this month pay X to Y".
-
-**Tests:** every "must handle" line, plus one worked example calculated by hand in the pull request.
-
-**Done when:** tests and `flutter analyze` pass, Claude has reviewed, and the Product Owner's real debts give a plan they can follow.
-
-## 8. Parked until stages 1 to 4 are accepted
-Database encryption, encrypted backup, family workspaces, key rotation, device enrolment, Google Drive sync.
-Old branches with this work stay unmerged. The app's database is **not encrypted today**; encryption and end-to-end encrypted sharing are later goals.
-
-## 9. Safety
-- Local-first. No company-operated central financial database. No unnecessary data collection.
-- This repository is public. Never commit passwords, OTPs, card or account numbers, keys, or real financial records. Use made-up data.
-- Never write financial details to logs.
-
-## 10. Done means
-Screen and logic built, tests and analysis pass, data accuracy and security checked, reviewed by the other partner, merged and built, notes updated, and accepted by the Product Owner where needed.
+The Product Owner makes final acceptance, merge and release decisions. Do not merge on the Product Owner's behalf.

@@ -5,9 +5,29 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 
 import 'backup.dart';
+import 'bill_item.dart';
 import 'due.dart';
 import 'entry.dart';
 import 'matching.dart';
+
+/// One line of the SMS processing history.
+class SmsDecision {
+  const SmsDecision({
+    required this.sender,
+    required this.fingerprint,
+    required this.kind,
+    required this.decision,
+    required this.reason,
+    required this.occurredAt,
+  });
+
+  final String sender;
+  final String fingerprint;
+  final String kind;
+  final String decision;
+  final String reason;
+  final int occurredAt;
+}
 
 /// Local-first SQLite store. Every write that affects multiple records is
 /// committed in a single SQLite transaction.
@@ -24,7 +44,7 @@ class Store {
   static Future<Store> open() async {
     final db = await openDatabase(
       p.join(await getDatabasesPath(), 'finance.db'),
-      version: 10,
+      version: 11,
       onCreate: (db, _) async {
         await db.execute('''
           CREATE TABLE entries (
@@ -48,6 +68,7 @@ class Store {
         await _addSmsPending(db);
         await _addFinancialAccounts(db);
         await addMinimumPayment(db);
+        await addBillItems(db);
       },
       // Only adds what is missing. Existing records are never touched.
       onUpgrade: (db, _, __) async {
@@ -59,6 +80,7 @@ class Store {
         await _addSmsPending(db);
         await _addFinancialAccounts(db);
         await addMinimumPayment(db);
+        await addBillItems(db);
       },
     );
     try {
@@ -88,6 +110,30 @@ class Store {
     await db.execute(
       'CREATE INDEX IF NOT EXISTS idx_entries_month '
       'ON entries(deleted, date, updated_at)',
+    );
+  }
+
+
+  /// Verified receipt line items linked to their aggregate expense.
+  static Future<void> addBillItems(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS bill_items (
+        id TEXT PRIMARY KEY,
+        entry_id TEXT NOT NULL,
+        description TEXT NOT NULL,
+        category TEXT NOT NULL,
+        quantity INTEGER NOT NULL CHECK (quantity > 0),
+        unit_price_cents INTEGER,
+        amount_cents INTEGER NOT NULL CHECK (amount_cents != 0),
+        updated_at INTEGER NOT NULL,
+        verified INTEGER NOT NULL CHECK (verified = 1),
+        is_adjustment INTEGER NOT NULL CHECK (is_adjustment IN (0, 1)),
+        CHECK (is_adjustment = 1 OR amount_cents > 0)
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_bill_items_entry '
+      'ON bill_items(entry_id, updated_at, id)',
     );
   }
 
@@ -138,9 +184,12 @@ class Store {
 
   /// Stores the user's answer for a line, with the new record if there is one.
   Future<void> saveLink(Link link, {Entry? add}) async {
-    if (add != null) await save(add);
-    await _db.insert('links', link.toMap(),
-        conflictAlgorithm: ConflictAlgorithm.replace);
+    if (add != null) _validateEntry(add);
+    await _db.transaction((txn) async {
+      if (add != null) await _saveEntry(txn, add);
+      await txn.insert('links', link.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace);
+    });
   }
 
   /// Takes back what was decided for a line. A record the import made is
@@ -334,19 +383,37 @@ class Store {
     required String decision,
     required String reason,
     required int occurredAt,
-  }) async {
-    final senderKey = _senderKey(sender);
-    if (senderKey.isEmpty || fingerprint.isEmpty || occurredAt < 0) return;
-    final id = 'audit-${_stableHash('$senderKey|$fingerprint|$occurredAt|$decision')}';
-    await _db.insert('sms_audit', {
-      'id': id,
-      'sender_key': senderKey,
-      'fingerprint': fingerprint,
-      'message_kind': kind,
-      'decision': decision,
-      'reason': reason,
-      'occurred_at': occurredAt,
-    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+  }) =>
+      recordSmsDecisions([
+        SmsDecision(
+          sender: sender,
+          fingerprint: fingerprint,
+          kind: kind,
+          decision: decision,
+          reason: reason,
+          occurredAt: occurredAt,
+        )
+      ]);
+
+  /// Writes the history of one SMS read in one go, which is much quicker than
+  /// one write for every message.
+  Future<void> recordSmsDecisions(List<SmsDecision> decisions) async {
+    final batch = _db.batch();
+    for (final d in decisions) {
+      final senderKey = _senderKey(d.sender);
+      if (senderKey.isEmpty || d.fingerprint.isEmpty || d.occurredAt < 0) continue;
+      final id = 'audit-${_stableHash('$senderKey|${d.fingerprint}|${d.occurredAt}|${d.decision}')}';
+      batch.insert('sms_audit', {
+        'id': id,
+        'sender_key': senderKey,
+        'fingerprint': d.fingerprint,
+        'message_kind': d.kind,
+        'decision': d.decision,
+        'reason': d.reason,
+        'occurred_at': d.occurredAt,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    }
+    await batch.commit(noResult: true);
   }
 
   Future<void> saveSmsOffer({
@@ -638,11 +705,13 @@ class Store {
         final dues = await txn.query('dues');
         final links = await txn.query('links');
         final accounts = await txn.query('financial_accounts');
+        final billItems = await txn.query('bill_items');
         return Backup(
           entries.map((row) => Entry.fromMap(Map<String, Object?>.from(row))).toList(),
           dues.map((row) => Due.fromMap(Map<String, Object?>.from(row))).toList(),
           links.map((row) => Link.fromMap(Map<String, Object?>.from(row))).toList(),
           accounts.map((row) => Map<String, Object?>.from(row)).toList(),
+          billItems.map((row) => BillItemRecord.fromMap(Map<String, Object?>.from(row))).toList(),
         );
       });
 
@@ -655,8 +724,24 @@ class Store {
       _validateDue(due);
     }
     if (backup.entries.map((e) => e.id).toSet().length != backup.entries.length ||
-        backup.dues.map((d) => d.id).toSet().length != backup.dues.length) {
+        backup.dues.map((d) => d.id).toSet().length != backup.dues.length ||
+        backup.billItems.map((item) => item.id).toSet().length != backup.billItems.length) {
       throw ArgumentError('Backup contains duplicate record IDs');
+    }
+    final backupEntries = {for (final entry in backup.entries) entry.id: entry};
+    final itemTotals = <String, int>{};
+    for (final item in backup.billItems) {
+      final parent = backupEntries[item.entryId];
+      _validateBillItem(item);
+      if (parent == null || parent.isIncome || parent.billFile.isEmpty) {
+        throw ArgumentError('Bill item has no valid parent expense');
+      }
+      itemTotals[item.entryId] = (itemTotals[item.entryId] ?? 0) + item.amountCents;
+    }
+    for (final total in itemTotals.entries) {
+      if (backupEntries[total.key]!.amountCents != total.value) {
+        throw ArgumentError('Bill item total does not match its expense');
+      }
     }
 
     return _db.transaction((txn) async {
@@ -700,8 +785,103 @@ class Store {
       for (final account in backup.accounts) {
         await merge('financial_accounts', account);
       }
+      for (final item in backup.billItems) {
+        // Do not attach older bill lines to a newer local parent expense.
+        final parentRows = await txn.query(
+          'entries',
+          columns: ['updated_at', 'amount_cents', 'deleted'],
+          where: 'id = ?',
+          whereArgs: [item.entryId],
+          limit: 1,
+        );
+        if (parentRows.isEmpty ||
+            parentRows.first['amount_cents'] != itemTotals[item.entryId] ||
+            (parentRows.first['updated_at'] as int) >
+                backupEntries[item.entryId]!.updatedAt) {
+          continue;
+        }
+        await merge('bill_items', item.toMap());
+      }
       return changed;
     });
+  }
+
+
+  void _validateBillItem(BillItemRecord item) {
+    if (item.id.trim().isEmpty ||
+        item.entryId.trim().isEmpty ||
+        item.description.trim().isEmpty ||
+        item.category.trim().isEmpty ||
+        item.quantity < 1 ||
+        item.quantity > 999 ||
+        item.amountCents == 0 ||
+        (!item.isAdjustment && item.amountCents < 0) ||
+        (item.unitPriceCents != null && item.unitPriceCents! <= 0) ||
+        item.updatedAt < 0 ||
+        !item.verified) {
+      throw ArgumentError('Invalid bill item details');
+    }
+  }
+
+  /// Saves a parent expense and all its verified line items atomically.
+  /// The parent amount must equal the sum of item amounts exactly.
+  Future<void> saveBillExpense(Entry entry, List<BillItemRecord> items) async {
+    _validateEntry(entry);
+    if (entry.isIncome || entry.billFile.isEmpty || items.isEmpty) {
+      throw ArgumentError('A bill expense requires a photo and at least one item');
+    }
+    final ids = <String>{};
+    var total = 0;
+    for (final item in items) {
+      _validateBillItem(item);
+      if (item.entryId != entry.id || !ids.add(item.id)) {
+        throw ArgumentError('Bill item IDs and parent references must be valid and unique');
+      }
+      total += item.amountCents;
+    }
+    if (total != entry.amountCents) {
+      throw ArgumentError('Bill item total must exactly match the expense amount');
+    }
+
+    await _db.transaction((txn) async {
+      final rows = await txn.query(
+        'entries',
+        columns: ['updated_at'],
+        where: 'id = ?',
+        whereArgs: [entry.id],
+        limit: 1,
+      );
+      final parent = entry.toMap();
+      if (rows.isNotEmpty) {
+        final previous = rows.first['updated_at'] as int;
+        if ((parent['updated_at'] as int) <= previous) {
+          parent['updated_at'] = previous + 1;
+        }
+      }
+      await txn.insert('entries', parent,
+          conflictAlgorithm: ConflictAlgorithm.replace);
+      await txn.delete('bill_items', where: 'entry_id = ?', whereArgs: [entry.id]);
+      for (final item in items) {
+        final row = item.toMap();
+        row['updated_at'] = parent['updated_at'];
+        await txn.insert('bill_items', row);
+      }
+    });
+  }
+
+  /// Verified item lines for an active parent expense.
+  Future<List<BillItemRecord>> billItems(String entryId) async {
+    if (entryId.trim().isEmpty) return [];
+    final rows = await _db.rawQuery(
+      'SELECT bi.* FROM bill_items bi '
+      'INNER JOIN entries e ON e.id = bi.entry_id '
+      'WHERE bi.entry_id = ? AND e.deleted = 0 '
+      'ORDER BY bi.rowid',
+      [entryId],
+    );
+    return rows
+        .map((row) => BillItemRecord.fromMap(Map<String, Object?>.from(row)))
+        .toList();
   }
 
   /// Records for one month, newest first. [month] must be YYYY-MM.
@@ -735,23 +915,40 @@ class Store {
 
   Future<void> save(Entry entry) async {
     _validateEntry(entry);
-    await _db.transaction((txn) async {
-      final rows = await txn.query(
-        'entries',
-        columns: ['updated_at'],
-        where: 'id = ?',
-        whereArgs: [entry.id],
-        limit: 1,
-      );
-      final row = entry.toMap();
-      if (rows.isNotEmpty) {
-        final previous = rows.first['updated_at'] as int;
-        if ((row['updated_at'] as int) <= previous) {
-          row['updated_at'] = previous + 1;
-        }
+    await _db.transaction((txn) => _saveEntry(txn, entry));
+  }
+
+  Future<void> _saveEntry(Transaction txn, Entry entry) async {
+    final rows = await txn.query(
+      'entries',
+      columns: ['updated_at'],
+      where: 'id = ?',
+      whereArgs: [entry.id],
+      limit: 1,
+    );
+    final row = entry.toMap();
+    if (rows.isNotEmpty) {
+      final previous = rows.first['updated_at'] as int;
+      if ((row['updated_at'] as int) <= previous) {
+        row['updated_at'] = previous + 1;
       }
-      await txn.insert('entries', row, conflictAlgorithm: ConflictAlgorithm.replace);
-    });
+    }
+    final itemRows = await txn.query(
+      'bill_items',
+      columns: ['amount_cents'],
+      where: 'entry_id = ?',
+      whereArgs: [entry.id],
+    );
+    if (itemRows.isNotEmpty) {
+      final itemTotal = itemRows.fold<int>(
+        0,
+        (sum, item) => sum + (item['amount_cents'] as int),
+      );
+      if (itemTotal != entry.amountCents || entry.isIncome || entry.billFile.isEmpty) {
+        throw ArgumentError('Expense amount cannot differ from its verified bill item total');
+      }
+    }
+    await txn.insert('entries', row, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   /// Inserts a batch of new transactions atomically. Existing IDs are ignored,
