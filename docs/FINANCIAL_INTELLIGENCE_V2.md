@@ -16,11 +16,11 @@ Turn the existing local ledger, statement links, bills and financial-account rec
 
 ## Intelligence capabilities
 
-1. Recurring payments and subscriptions
+1. Recurring payments, subscriptions and standing transfers
    - Detect candidates from repeated merchant/category patterns, amount consistency and weekly, fortnightly, monthly, quarterly or annual cadence. Merchant grouping preserves Sinhala and Tamil text locally.
    - Distinguish likely subscription, recurring bill and recurring payment candidates.
    - Show occurrence count, typical amount, amount range, last payment, next expected date and confidence.
-   - Candidates are not confirmed subscriptions; no automatic booking or cancellation.
+   - Confirmed outgoing statement transfers are also checked for recurring cadence and kept separate from payment candidates. Candidates are not confirmed subscriptions or standing orders; no automatic booking or cancellation.
 
 2. Transfers
    - Summarise user-confirmed statement transfers.
