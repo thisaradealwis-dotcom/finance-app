@@ -505,7 +505,7 @@ class FinancialIntelligenceV2Engine {
       final current = entries.where((e) => !e.isIncome && (e.category.trim().isEmpty ? 'Uncategorised' : e.category.trim()) == category &&
           _monthKey(_date(e.date)) == currentKey && _date(e.date).day <= today.day)
           .fold<int>(0, (sum, e) => sum + e.amountCents);
-      final previous = entries.where((e) => !e.isIncome && e.category == category &&
+      final previous = entries.where((e) => !e.isIncome && (e.category.trim().isEmpty ? 'Uncategorised' : e.category.trim()) == category &&
           _monthKey(_date(e.date)) == previousKey && _date(e.date).day <= previousCutoff)
           .fold<int>(0, (sum, e) => sum + e.amountCents);
       final average = enoughHistory
