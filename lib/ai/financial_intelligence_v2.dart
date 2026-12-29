@@ -363,30 +363,43 @@ class FinancialIntelligenceV2Engine {
     final confirmed = links.where((l) =>
         l.status == 'transfer' && l.cents > 0 && isValidEntryDate(l.date)).toList()
       ..sort((a, b) => a.date.compareTo(b.date));
+    final incomingByAmountAndDay = <int, Map<int, List<Link>>>{};
+    for (final incoming in confirmed.where((link) => link.moneyIn)) {
+      final day = _dayIndex(incoming.date);
+      final byDay = incomingByAmountAndDay.putIfAbsent(
+        incoming.cents,
+        () => <int, List<Link>>{},
+      );
+      byDay.putIfAbsent(day, () => <Link>[]).add(incoming);
+    }
     final pairedIds = <String>{};
     final pairs = <TransferPair>[];
-    for (final outgoing in confirmed.where((l) => !l.moneyIn)) {
+    for (final outgoing in confirmed.where((link) => !link.moneyIn)) {
       if (pairedIds.contains(outgoing.id)) continue;
-      final date = _date(outgoing.date);
-      final possible = confirmed.where((incoming) {
-        if (!incoming.moneyIn || incoming.id == outgoing.id ||
-            pairedIds.contains(incoming.id) || incoming.account == outgoing.account ||
-            incoming.cents != outgoing.cents) return false;
-        return _date(incoming.date).difference(date).inDays.abs() <= 3;
-      }).toList();
+      final outgoingDay = _dayIndex(outgoing.date);
+      final byDay = incomingByAmountAndDay[outgoing.cents];
+      if (byDay == null) continue;
+      final possible = <Link>[];
+      for (var offset = -3; offset <= 3; offset++) {
+        for (final incoming in byDay[outgoingDay + offset] ?? const <Link>[]) {
+          if (!pairedIds.contains(incoming.id) && incoming.account != outgoing.account) {
+            possible.add(incoming);
+          }
+        }
+      }
       if (possible.isEmpty) continue;
       possible.sort((a, b) {
-        final days = _date(a.date).difference(date).inDays.abs()
-            .compareTo(_date(b.date).difference(date).inDays.abs());
+        final days = (_dayIndex(a.date) - outgoingDay).abs()
+            .compareTo((_dayIndex(b.date) - outgoingDay).abs());
         if (days != 0) return days;
         final ar = outgoing.ref.isNotEmpty && outgoing.ref == a.ref ? 0 : 1;
         final br = outgoing.ref.isNotEmpty && outgoing.ref == b.ref ? 0 : 1;
         return ar.compareTo(br);
       });
-      final bestDays = _date(possible.first.date).difference(date).inDays.abs();
+      final bestDays = (_dayIndex(possible.first.date) - outgoingDay).abs();
       final bestRef = outgoing.ref.isNotEmpty && outgoing.ref == possible.first.ref;
       final ties = possible.where((candidate) {
-        final days = _date(candidate.date).difference(date).inDays.abs();
+        final days = (_dayIndex(candidate.date) - outgoingDay).abs();
         final ref = outgoing.ref.isNotEmpty && outgoing.ref == candidate.ref;
         return days == bestDays && ref == bestRef;
       }).length;
@@ -764,6 +777,12 @@ class FinancialIntelligenceV2Engine {
   DateTime _date(String value) {
     final p = value.split('-').map(int.parse).toList();
     return DateTime(p[0], p[1], p[2]);
+  }
+
+  int _dayIndex(String value) {
+    final parts = value.split('-').map(int.parse).toList();
+    return DateTime.utc(parts[0], parts[1], parts[2]).millisecondsSinceEpoch ~/
+        Duration.millisecondsPerDay;
   }
 
   String _monthKey(DateTime date) =>
