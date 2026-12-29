@@ -185,6 +185,10 @@ void main() {
   test('removes newly staged photos when the database merge conflicts', () async {
     const existing = [9, 9, 9];
     const imported = [1, 2, 3, 4];
+    await BillAttachmentCipher.migrateDirectory(
+      directory: billDirectory,
+      databaseKey: 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=',
+    );
     await store.writeBillBytes('receipt.jpg', existing);
     await database.insert('entries', Entry(
       id: 'synthetic-restore-entry',
@@ -212,5 +216,10 @@ void main() {
         .where((entity) => entity is File)
         .toList();
     expect(files, hasLength(1));
+    final marker = await File(
+      '${billDirectory.path}/${BillAttachmentCipher.directoryMarkerFileName}',
+    ).readAsString();
+    expect(marker, contains('receipt.jpg'));
+    expect(marker, isNot(contains('restored-')));
   });
 }
