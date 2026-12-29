@@ -17,7 +17,7 @@ Turn the existing local ledger, statement links, bills and financial-account rec
 ## Intelligence capabilities
 
 1. Recurring payments and subscriptions
-   - Detect candidates from repeated merchant/category patterns, amount consistency and weekly, fortnightly, monthly, quarterly or annual cadence.
+   - Detect candidates from repeated merchant/category patterns, amount consistency and weekly, fortnightly, monthly, quarterly or annual cadence. Merchant grouping preserves Sinhala and Tamil text locally.
    - Distinguish likely subscription, recurring bill and recurring payment candidates.
    - Show occurrence count, typical amount, amount range, last payment, next expected date and confidence.
    - Candidates are not confirmed subscriptions; no automatic booking or cancellation.
