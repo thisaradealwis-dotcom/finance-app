@@ -40,7 +40,7 @@ void main() {
     expect(snapshot.expenseCents, 0);
     expect(snapshot.savingsRate, isNull);
     expect(snapshot.insights.single.id, 'no-ledger-data');
-    expect(snapshot.projectedNextMonthExpenseCents, isNull);
+    expect(snapshot.threeMonthAverageExpenseCents, isNull);
   });
 
   test('deleted and future-dated entries are excluded', () {
@@ -141,8 +141,8 @@ void main() {
       asOf: DateTime(2027, 1, 15),
     );
 
-    expect(snapshot.projectedNextMonthIncomeCents, 330000);
-    expect(snapshot.projectedNextMonthExpenseCents, 110000);
+    expect(snapshot.threeMonthAverageIncomeCents, 330000);
+    expect(snapshot.threeMonthAverageExpenseCents, 110000);
   });
 
   test('run-rate is withheld when one of the three complete months has no data', () {
@@ -156,8 +156,8 @@ void main() {
       asOf: DateTime(2027, 1, 15),
     );
 
-    expect(snapshot.projectedNextMonthIncomeCents, isNull);
-    expect(snapshot.projectedNextMonthExpenseCents, isNull);
+    expect(snapshot.threeMonthAverageIncomeCents, isNull);
+    expect(snapshot.threeMonthAverageExpenseCents, isNull);
   });
 
   test('recurring expense candidates require repeated similar records', () {
