@@ -12,6 +12,9 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.CalendarContract
 import android.provider.Telephony
+import androidx.lifecycle.lifecycleScope
+import com.google.mlkit.genai.prompt.FeatureStatus
+import com.google.mlkit.genai.prompt.Generation
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
@@ -25,6 +28,7 @@ import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import io.flutter.embedding.android.FlutterActivity
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.launch
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
@@ -110,6 +114,50 @@ class MainActivity : FlutterActivity() {
                     "forget" -> {
                         picked().delete()
                         result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/geminiNano")
+            .setMethodCallHandler { call, result ->
+                if (Build.VERSION.SDK_INT < 34) {
+                    result.success(mapOf("status" to "unsupported_android_version"))
+                    return@setMethodCallHandler
+                }
+                when (call.method) {
+                    "status" -> lifecycleScope.launch {
+                        try {
+                            val status = Generation.getClient().checkStatus()
+                            val label = when (status) {
+                                FeatureStatus.AVAILABLE -> "available"
+                                FeatureStatus.DOWNLOADABLE -> "downloadable"
+                                FeatureStatus.DOWNLOADING -> "downloading"
+                                else -> "unavailable"
+                            }
+                            result.success(mapOf("status" to label))
+                        } catch (_: Exception) {
+                            result.success(mapOf("status" to "unavailable"))
+                        }
+                    }
+                    "explain" -> {
+                        val prompt = call.argument<String>("prompt")?.trim().orEmpty()
+                        if (prompt.isEmpty() || prompt.length > 6000) {
+                            result.error("invalid_input", "Advisor context is invalid", null)
+                        } else lifecycleScope.launch {
+                            try {
+                                val model = Generation.getClient()
+                                if (model.checkStatus() != FeatureStatus.AVAILABLE) {
+                                    result.success(mapOf("status" to "unavailable"))
+                                } else {
+                                    val response = model.generateContent(prompt)
+                                    val text = response.candidates.firstOrNull()?.text.orEmpty()
+                                    result.success(mapOf("status" to "success", "text" to text))
+                                }
+                            } catch (_: Exception) {
+                                result.success(mapOf("status" to "failed"))
+                            }
+                        }
                     }
                     else -> result.notImplemented()
                 }
