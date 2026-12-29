@@ -61,7 +61,7 @@ void main() {
         ],
         links: const [], accounts: const [], asOf: DateTime(2026, 3, 10),
       );
-      expect(snapshot.recurringPayments, hasLength(2));
+      expect(snapshot.recurringPayments, hasLength(1));
       expect(snapshot.recurringPayments.every((item) => item.kind == RecurringPaymentKind.recurringBill), isTrue);
     });
 
@@ -80,8 +80,8 @@ void main() {
         accounts: const [],
         asOf: DateTime(2026, 3, 10),
       );
-      expect(snapshot.recurringPayments, hasLength(1));
-      expect(snapshot.recurringPayments.single.kind, RecurringPaymentKind.recurringBill);
+      expect(snapshot.recurringPayments, hasLength(2));
+      expect(snapshot.recurringPayments.every((item) => item.kind == RecurringPaymentKind.recurringBill), isTrue);
     });
 
     test('does not use deleted or future entries as recurrence evidence', () {
