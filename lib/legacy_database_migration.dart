@@ -209,8 +209,9 @@ class LegacyDatabaseMigration {
   static Future<void> cleanupAfterVerifiedOpen(
     String databasePath,
     Directory billDirectory,
-    String databaseKey,
-  ) async {
+    String databaseKey, {
+    Database? activeDatabase,
+  }) async {
     final legacy = legacyPath(databasePath);
     final legacyPhotos = Directory('${billDirectory.path}.legacy-plaintext');
     final source = File(_sourcePath(databasePath));
@@ -237,6 +238,7 @@ class LegacyDatabaseMigration {
           legacy,
           databaseKey,
           billDirectory,
+          activeDatabase: activeDatabase,
         );
       } else if (await source.exists()) {
         await _validateAgainstPlaintextSource(
@@ -244,12 +246,14 @@ class LegacyDatabaseMigration {
           source.path,
           databaseKey,
           billDirectory,
+          activeDatabase: activeDatabase,
         );
       } else {
         await _validateEncryptedOnly(
           databasePath,
           databaseKey,
           billDirectory,
+          activeDatabase: activeDatabase,
         );
       }
     }
@@ -272,8 +276,10 @@ class LegacyDatabaseMigration {
     Directory billDirectory, {
     bool prepareForActivation = true,
     Database? sourceDatabase,
+    Database? activeDatabase,
   }) async {
-    final db = await openDatabase(path, password: key);
+    final ownsDatabase = activeDatabase == null;
+    final db = activeDatabase ?? await openDatabase(path, password: key);
     try {
       if (prepareForActivation) {
         await db.execute('PRAGMA user_version = ${expected.userVersion}');
@@ -302,7 +308,7 @@ class LegacyDatabaseMigration {
         await db.rawQuery('PRAGMA journal_mode=DELETE');
       }
     } finally {
-      await db.close();
+      if (ownsDatabase) await db.close();
     }
   }
 
@@ -310,21 +316,24 @@ class LegacyDatabaseMigration {
     String encryptedPath,
     String legacyPath,
     String key,
-    Directory billDirectory,
-  ) =>
+    Directory billDirectory, {
+    Database? activeDatabase,
+  }) =>
       _validateAgainstPlaintextSource(
         encryptedPath,
         legacyPath,
         key,
         billDirectory,
+        activeDatabase: activeDatabase,
       );
 
   static Future<void> _validateAgainstPlaintextSource(
     String encryptedPath,
     String plaintextSourcePath,
     String key,
-    Directory billDirectory,
-  ) async {
+    Directory billDirectory, {
+    Database? activeDatabase,
+  }) async {
     // Use a separate verification copy so a crash-recovery source file is
     // never deleted or overwritten before the encrypted candidate is proven.
     final stagedSource = File('$encryptedPath.migration-verify-source');
@@ -348,6 +357,7 @@ class LegacyDatabaseMigration {
         billDirectory,
         prepareForActivation: false,
         sourceDatabase: sourceDb,
+        activeDatabase: activeDatabase,
       );
       await sourceDb.close();
       sourceDb = null;
@@ -360,9 +370,11 @@ class LegacyDatabaseMigration {
   static Future<void> _validateEncryptedOnly(
     String path,
     String key,
-    Directory billDirectory,
-  ) async {
-    final db = await openDatabase(path, password: key);
+    Directory billDirectory, {
+    Database? activeDatabase,
+  }) async {
+    final ownsDatabase = activeDatabase == null;
+    final db = activeDatabase ?? await openDatabase(path, password: key);
     try {
       final cipher = await db.rawQuery('PRAGMA cipher_version');
       if (cipher.isEmpty || cipher.first.values.first is! String ||
@@ -376,7 +388,7 @@ class LegacyDatabaseMigration {
         throw StateError('The encrypted database failed relationship validation.');
       }
     } finally {
-      await db.close();
+      if (ownsDatabase) await db.close();
     }
   }
 
