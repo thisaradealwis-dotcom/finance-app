@@ -19,7 +19,7 @@ class _FinancialAccountsScreenState extends State<FinancialAccountsScreen> {
     try {
       final rows = await widget.store.financialAccounts();
       if (mounted) setState(() { _accounts = rows; _loading = false; });
-    } catch (e) {
+    } catch (_) {
       if (mounted) setState(() { _loading = false; _error = 'Accounts could not be loaded. Check your storage and try again.'; });
     }
   }
