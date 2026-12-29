@@ -1,6 +1,6 @@
 # Encrypted backup restore
 
-Status: encrypted merge-restore implementation is present in PR #24. Automated validation is pending on the exact PR head; physical-device testing is not complete.
+Status: encrypted merge-restore implementation is present in draft PR #31. Automated validation on the exact current-mainline head is pending; physical-device testing is not complete.
 
 ## Restore contract
 
