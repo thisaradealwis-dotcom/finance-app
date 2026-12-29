@@ -31,6 +31,59 @@ void main() {
     expect(copy.dues.single.toMap(), due.toMap());
   });
 
+
+  test('encrypted-backup payload model preserves durable SMS learning metadata', () {
+    final backup = Backup(
+      [entry],
+      [due],
+      const [],
+      const [],
+      const [],
+      [
+        {'sender_key': 'BANK', 'display_name': 'Sample Bank', 'status': 'approved', 'updated_at': 10},
+      ],
+      [
+        {'sender_key': 'BANK', 'message_kind': 'purchase', 'action': 'allow', 'updated_at': 11},
+      ],
+      [
+        {'sender_key': 'BANK', 'fingerprint': 'fp-1', 'message_kind': 'purchase',
+         'approved': 1, 'sample_masked': 'Card purchase [AMOUNT] at [MERCHANT]', 'updated_at': 12},
+      ],
+      [
+        {'id': 'audit-1', 'sender_key': 'BANK', 'fingerprint': 'fp-1',
+         'message_kind': 'purchase', 'decision': 'approved', 'reason': 'user approved',
+         'occurred_at': 13},
+      ],
+      [
+        {'id': 'offer-1', 'sender_key': 'BANK', 'fingerprint': 'fp-offer',
+         'received_at': 14, 'masked_body': 'Sample bank offer', 'dismissed': 1},
+      ],
+    );
+    final encoded = backup.encode();
+    expect(encoded, isNot(contains('sms_pending')));
+    expect(encoded, isNot(contains('raw pending message')));
+    final copy = Backup.decode(encoded);
+    expect(copy.smsSources.single['status'], 'approved');
+    expect(copy.smsSourceRules.single['action'], 'allow');
+    expect(copy.smsTemplates.single['fingerprint'], 'fp-1');
+    expect(copy.smsAudit.single['decision'], 'approved');
+    expect(copy.smsOffers.single['dismissed'], 1);
+  });
+
+  test('rejects invalid or duplicate SMS learning metadata in a backup', () {
+    final invalid = Backup(
+      [entry],
+      [due],
+      const [],
+      const [],
+      const [],
+      [
+        {'sender_key': 'BANK', 'display_name': 'Sample Bank', 'status': 'unknown', 'updated_at': 10},
+      ],
+    );
+    expect(() => Backup.decode(invalid.encode()), throwsFormatException);
+  });
+
   test('rejects cut off, foreign or damaged text', () {
     final text = Backup([entry], [due]).encode();
     for (final wrong in [
