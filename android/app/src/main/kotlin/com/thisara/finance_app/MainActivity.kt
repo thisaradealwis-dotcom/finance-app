@@ -13,8 +13,8 @@ import android.net.Uri
 import android.provider.CalendarContract
 import android.provider.Telephony
 import androidx.lifecycle.lifecycleScope
-import com.google.mlkit.genai.prompt.FeatureStatus
-import com.google.mlkit.genai.prompt.DownloadStatus
+import com.google.mlkit.genai.common.FeatureStatus
+import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.prompt.Generation
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
