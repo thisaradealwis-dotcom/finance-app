@@ -66,7 +66,7 @@ void main() {
     expect(answer, contains('I can answer questions about'));
     expect(answer, isNot(contains('You will')));
   });
-}
+
   test('offline Q&A covers recurring payments, transfers and unusual expenses', () {
     final base = engine.analyse(
       entries: [], dues: [], accounts: [], asOf: DateTime(2026, 3, 10),
@@ -91,4 +91,4 @@ void main() {
     expect(questions.answer('Any unusual spending?', base, advanced: advanced),
         contains('No unusual expense amount'));
   });
-
+}
