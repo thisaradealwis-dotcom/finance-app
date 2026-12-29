@@ -154,7 +154,7 @@ void main() {
       );
       final debt = snapshot.debt;
       expect(debt.totalOutstandingCents, 1000000);
-      expect(debt.estimatedMonthlyInterestCents, 1000);
+      expect(debt.estimatedMonthlyInterestCents, 10000);
       expect(debt.debtServiceRatio, closeTo(0.2, 0.001));
       expect(debt.accounts.single.estimatedPayoffMonths, greaterThan(0));
       expect(debt.accounts.single.estimatedTotalInterestCents, greaterThan(0));
