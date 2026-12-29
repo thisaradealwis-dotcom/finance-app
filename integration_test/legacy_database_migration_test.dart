@@ -404,4 +404,90 @@ void main() {
         isFalse);
   });
 
+  test('preserves legacy records when the app adds schema after migration', () async {
+    final databasePath = '${temporaryDirectory.path}/finance.db';
+    final billDirectory = Directory('${temporaryDirectory.path}/bills');
+    await billDirectory.create(recursive: true);
+
+    final legacy = await openDatabase(
+      databasePath,
+      options: OpenDatabaseOptions(
+        version: 8,
+        onCreate: (db, _) async {
+          await db.execute('''
+            CREATE TABLE entries (
+              id TEXT PRIMARY KEY,
+              is_income INTEGER NOT NULL,
+              amount_cents INTEGER NOT NULL,
+              category TEXT NOT NULL,
+              date TEXT NOT NULL,
+              note TEXT NOT NULL,
+              tax_cents INTEGER NOT NULL,
+              bill_file TEXT NOT NULL,
+              updated_at INTEGER NOT NULL,
+              deleted INTEGER NOT NULL
+            )
+          ''');
+        },
+      ),
+    );
+    await legacy.insert('entries', {
+      'id': 'synthetic-old-schema-entry',
+      'is_income': 0,
+      'amount_cents': 4567,
+      'category': 'Food',
+      'date': '2026-12-01',
+      'note': 'Legacy record must survive schema upgrade',
+      'tax_cents': 0,
+      'bill_file': '',
+      'updated_at': 123,
+      'deleted': 0,
+    });
+    await legacy.close();
+
+    await LegacyDatabaseMigration.migrate(
+      databasePath: databasePath,
+      databaseKey: databaseKey,
+      billDirectory: billDirectory,
+      availableBytesProvider: () async => 1024 * 1024 * 1024,
+    );
+
+    final encrypted = await openDatabase(
+      databasePath,
+      password: databaseKey,
+      options: OpenDatabaseOptions(
+        version: 11,
+        onUpgrade: (db, oldVersion, newVersion) async {
+          await db.execute(
+            "ALTER TABLE entries ADD COLUMN post_upgrade_note TEXT NOT NULL DEFAULT ''",
+          );
+          await db.execute('''
+            CREATE TABLE post_upgrade_table (
+              id TEXT PRIMARY KEY,
+              value TEXT NOT NULL
+            )
+          ''');
+        },
+      ),
+    );
+    final cipher = await encrypted.rawQuery('PRAGMA cipher_version');
+    expect(cipher, isNotEmpty);
+    await LegacyDatabaseMigration.cleanupAfterVerifiedOpen(
+      databasePath,
+      billDirectory,
+      databaseKey,
+    );
+
+    final rows = await encrypted.query('entries');
+    expect(rows, hasLength(1));
+    expect(rows.single['id'], 'synthetic-old-schema-entry');
+    expect(rows.single['amount_cents'], 4567);
+    expect(rows.single['post_upgrade_note'], '');
+    expect(await encrypted.query('post_upgrade_table'), isEmpty);
+    await encrypted.close();
+
+    expect(await File(LegacyDatabaseMigration.legacyPath(databasePath)).exists(),
+        isFalse);
+  });
+
 }
