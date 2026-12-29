@@ -40,6 +40,11 @@ def find(label):
         nodes.append((node, texts))
     hits = [n for n, texts in nodes if label in texts] or [
         n for n, texts in nodes if any(t.startswith(label) for t in texts)]
+    # Flutter may merge adjacent static text into one semantics node. For
+    # visibility assertions, accept a substring in that merged content-desc.
+    # Exact and prefix matches remain preferred for tappable controls.
+    if not hits:
+        hits = [n for n, texts in nodes if any(label in t for t in texts)]
     if not hits:
         return None
     x1, y1, x2, y2 = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', hits[0]).groups())
