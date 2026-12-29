@@ -85,6 +85,15 @@ jobs:
               implementation("com.google.ai.edge.litertlm:litertlm-android:0.16.1")
               add("geminiImplementation", "com.google.mlkit:genai-prompt:1.0.0")
           }
+
+          // The PDF reader brings an old Bouncy Castle with known faults.
+          configurations.all {
+              resolutionStrategy {
+                  force("org.bouncycastle:bcprov-jdk15to18:1.87")
+                  force("org.bouncycastle:bcpkix-jdk15to18:1.87")
+                  force("org.bouncycastle:bcutil-jdk15to18:1.87")
+              }
+          }
           GRADLE
           # LiteRT-LM 0.16.1 requires Kotlin 2.2+ metadata support.
           grep -R 'org.jetbrains.kotlin.android.*version "2.4.' android/settings.gradle.kts
