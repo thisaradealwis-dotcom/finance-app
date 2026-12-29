@@ -54,7 +54,7 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     } catch (error) {
       if (mounted && key == _monthKey) {
-        setState(() { _error = 'Could not load records: $error'; _loading = false; });
+        setState(() { _error = 'Could not load records. Check available storage and try again.'; _loading = false; });
       }
     }
   }
@@ -101,7 +101,7 @@ class _HomeScreenState extends State<HomeScreen> {
         content: Text('Copied ${entries.length} records. Paste them into a spreadsheet.'),
       ));
     } catch (error) {
-      if (mounted) _say('Could not export records: $error');
+      if (mounted) _say('Could not export records. Please try again.');
     }
   }
 
@@ -114,7 +114,7 @@ class _HomeScreenState extends State<HomeScreen> {
       await copyPrivately(backup.encode());
       if (mounted) _say('Backup copied. It is plain text and contains financial data; store it securely.');
     } catch (error) {
-      if (mounted) _say('Could not make a backup: $error');
+      if (mounted) _say('Could not create the backup. Check available storage and try again.');
     }
   }
 
@@ -127,7 +127,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _say('Backup saved. Anyone who opens the file can read it.');
       await _load();
     } catch (error) {
-      if (mounted) _say('Could not save the backup: $error');
+      if (mounted) _say('Could not save the backup. Please try again.');
     }
   }
 
@@ -136,7 +136,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final text = await openTextFile();
       if (text != null) await _restoreText(text);
     } catch (error) {
-      if (mounted) _say('Could not open the file: $error');
+      if (mounted) _say('Could not open that file. Check that it is a supported backup and try again.');
     }
   }
 
@@ -169,7 +169,7 @@ class _HomeScreenState extends State<HomeScreen> {
     } on FormatException {
       if (mounted) _say('This is not a complete backup. Nothing was changed.');
     } catch (error) {
-      if (mounted) _say('Could not restore: $error');
+      if (mounted) _say('Could not restore the backup. Your existing records have not been intentionally changed.');
     }
   }
 
