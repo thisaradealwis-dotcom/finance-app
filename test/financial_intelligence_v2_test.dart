@@ -49,6 +49,28 @@ void main() {
       expect(snapshot.expectedRecurringPaymentsNext30DaysCount, 1);
     });
 
+    test('detects recurring outgoing account transfers separately from payments', () {
+      final snapshot = engine.analyse(
+        entries: const [],
+        links: [
+          transfer('t1', 'Current account', '2026-01-05', 50000,
+              moneyIn: false, description: 'Standing order to savings'),
+          transfer('t2', 'Current account', '2026-02-05', 50000,
+              moneyIn: false, description: 'Standing order to savings'),
+          transfer('t3', 'Current account', '2026-03-05', 50000,
+              moneyIn: false, description: 'Standing order to savings'),
+        ],
+        accounts: const [],
+        asOf: DateTime(2026, 3, 10),
+      );
+      expect(snapshot.recurringPayments, hasLength(1));
+      expect(snapshot.recurringPayments.single.kind, RecurringPaymentKind.recurringTransfer);
+      expect(snapshot.recurringPayments.single.sourceAccount, 'Current account');
+      expect(snapshot.expectedRecurringPaymentsNext30DaysCount, 0);
+      expect(snapshot.expectedRecurringTransfersNext30DaysCount, 1);
+      expect(snapshot.expectedRecurringTransfersNext30DaysCents, 50000);
+    });
+
     test('accepts variable monthly utilities but rejects irregular timing', () {
       final snapshot = engine.analyse(
         entries: [
