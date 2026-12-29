@@ -59,3 +59,8 @@ Turn the existing local ledger, statement links, bills and financial-account rec
 - Synthetic 10,000-entry analysis and 5,000-pair statement-transfer performance tests.
 - Flutter analyzer, Dart tests, release builds for both AI variants and Android emulator smoke tests.
 - No production database migration, merge, release or deployment is authorised by this workstream.
+
+
+## Validation gate — 30 Dec 2026
+
+The feature branch is stacked on the on-device Advisor foundation. The current branch has been reconciled with `main`, but this exact head must complete analyzer, unit/widget tests, API 24/API 26+ APK builds, and Android 11/Android 14 emulator smoke tests before it is considered merge-ready. Physical-device performance and supported Gemini Nano/LiteRT-LM model validation remain separate release gates. Financial data remains synthetic-only until SQLCipher and encrypted recovery (PR #31) are accepted.
