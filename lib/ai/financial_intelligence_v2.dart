@@ -45,14 +45,12 @@ class TransferPair {
 
 class TransferReviewCandidate {
   const TransferReviewCandidate({
-    required this.id,
     required this.account,
     required this.description,
     required this.amountCents,
     required this.moneyIn,
     required this.date,
   });
-  final String id;
   final String account;
   final String description;
   final int amountCents;
@@ -266,7 +264,6 @@ class FinancialIntelligenceV2Engine {
     final records = <_RecurringRecord>[
       for (final entry in entries.where((e) => !e.isIncome))
         _RecurringRecord(
-          id: entry.id,
           date: entry.date,
           amountCents: entry.amountCents,
           note: entry.note,
@@ -276,7 +273,6 @@ class FinancialIntelligenceV2Engine {
           l.status == 'transfer' && !l.moneyIn && l.cents > 0 && isValidEntryDate(l.date)))
         if (!_date(link.date).isAfter(today))
           _RecurringRecord(
-            id: link.id,
             date: link.date,
             amountCents: link.cents,
             note: link.description,
