@@ -643,6 +643,22 @@ class _SmsScreenState extends State<SmsScreen> {
           ),
           Text('Import period: $_rangeLabel', style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(height: 6),
+          if (_payments.isEmpty && _promotions.isEmpty && _unread.isEmpty && !_busy)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.sms_outlined, color: Theme.of(context).colorScheme.primary),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Text('Choose a period and tap Read SMS. The app will show messages it can recognise; you decide which records to add. Nothing is added automatically.'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           Text(_status),
           const SizedBox(height: 8),
           FilledButton(
