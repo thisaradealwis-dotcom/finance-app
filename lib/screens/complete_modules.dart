@@ -6,6 +6,7 @@ import '../features/debt_payoff/debt_payoff_screen.dart';
 import '../features/tax_reporting/tax_reporting_screen.dart';
 import '../store.dart';
 import 'dues_screen.dart';
+import 'email_screen.dart';
 import 'financial_accounts_screen.dart';
 import 'entry_form.dart';
 import 'feature_screens.dart';
@@ -375,6 +376,8 @@ class MoreScreen extends StatelessWidget {
           onTap: () => _open(context, SmsScreen(store: store))),
         _MoreTile(icon: Icons.compare_arrows_rounded, title: 'Bank statements', detail: 'Import a PDF and match it with your records',
           onTap: () => _open(context, StatementScreen(store: store))),
+        _MoreTile(icon: Icons.mail_outline_rounded, title: 'Email receipts', detail: 'Paste a PickMe or iPay receipt',
+          onTap: () => _open(context, EmailScreen(store: store))),
         _MoreTile(icon: Icons.settings_rounded, title: 'Settings & security', detail: 'Data handling, backup status and feature readiness',
           onTap: () => _open(context, SettingsScreen(store: store))),
       ],
