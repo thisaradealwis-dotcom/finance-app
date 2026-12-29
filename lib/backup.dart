@@ -237,6 +237,8 @@ class Backup {
         }
       }
 
+      const validSmsKinds = {'purchase', 'billPayment', 'incomingTransfer', 'outgoingTransfer', 'refundOrReversal', 'cardRepayment', 'billNotice', 'security', 'unknown'};
+      const validTemplateKinds = {'purchase', 'billPayment', 'incomingTransfer', 'outgoingTransfer', 'refundOrReversal', 'cardRepayment', 'billNotice'};
       final smsSourceRules = readRows('sms_source_rules');
       final ruleIds = <String>{};
       for (final row in smsSourceRules) {
@@ -246,9 +248,10 @@ class Backup {
         final updated = row['updated_at'];
         if (!onlyKeys(row, const {'sender_key', 'message_kind', 'action', 'updated_at'}) ||
             sender is! String || sender.trim().isEmpty ||
-            kind is! String || kind.trim().isEmpty ||
+            kind is! String || !validSmsKinds.contains(kind) ||
             action is! String ||
             !const {'allow', 'review', 'ignore'}.contains(action) ||
+            (kind == 'security' && action != 'ignore') ||
             updated is! int || updated < 0 ||
             !ruleIds.add('$sender|$kind')) {
           throw bad;
@@ -267,7 +270,7 @@ class Backup {
         if (!onlyKeys(row, const {'sender_key', 'fingerprint', 'message_kind', 'approved', 'sample_masked', 'updated_at'}) ||
             sender is! String || sender.trim().isEmpty ||
             fingerprint is! String || fingerprint.trim().isEmpty ||
-            kind is! String || kind.trim().isEmpty ||
+            kind is! String || !validTemplateKinds.contains(kind) ||
             !validFlag(approved) ||
             sample is! String ||
             updated is! int || updated < 0 ||
