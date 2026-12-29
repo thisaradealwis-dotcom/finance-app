@@ -228,7 +228,7 @@ class Backup {
             name is! String || name.trim().isEmpty ||
             status is! String ||
             !const {'pending', 'approved', 'paused', 'blocked'}.contains(status) ||
-            !validInt(updated) || updated < 0 ||
+            updated is! int || updated < 0 ||
             !sourceIds.add(sender)) {
           throw bad;
         }
@@ -287,7 +287,7 @@ class Backup {
             kind is! String || kind.trim().isEmpty ||
             decision is! String || decision.trim().isEmpty ||
             reason is! String || reason.trim().isEmpty ||
-            !validInt(occurred) || occurred < 0 ||
+            occurred is! int || occurred < 0 ||
             !auditIds.add(id)) {
           throw bad;
         }
@@ -305,7 +305,7 @@ class Backup {
         if (id is! String || id.trim().isEmpty ||
             sender is! String || sender.trim().isEmpty ||
             fingerprint is! String || fingerprint.trim().isEmpty ||
-            !validInt(received) || received < 0 ||
+            received is! int || received < 0 ||
             body is! String ||
             !validFlag(dismissed) ||
             !offerIds.add(id)) {
