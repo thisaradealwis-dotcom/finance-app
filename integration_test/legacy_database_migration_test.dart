@@ -509,7 +509,23 @@ void main() {
       databasePath,
       billDirectory,
       databaseKey,
+      activeDatabase: encrypted,
     );
+
+    // Simulate process death after the plaintext main file was deleted but
+    // before its SQLite WAL sidecar was removed. Cleanup must still detect and
+    // remove the retained plaintext sidecar after revalidating the encrypted DB.
+    final orphanedLegacyWal = File(
+      '${LegacyDatabaseMigration.legacyPath(databasePath)}-wal',
+    );
+    await orphanedLegacyWal.writeAsString('synthetic plaintext sidecar');
+    await LegacyDatabaseMigration.cleanupAfterVerifiedOpen(
+      databasePath,
+      billDirectory,
+      databaseKey,
+      activeDatabase: encrypted,
+    );
+    expect(await orphanedLegacyWal.exists(), isFalse);
 
     final entries = await encrypted.query('entries');
     expect(entries, hasLength(1));
