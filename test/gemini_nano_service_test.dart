@@ -1,0 +1,68 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:finance_app/ai/financial_intelligence.dart';
+import 'package:finance_app/ai/gemini_nano_service.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  const channel = MethodChannel('finance/geminiNano');
+
+  tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null);
+  });
+
+  test('Gemini context excludes user-entered category and message text', () async {
+    String? capturedPrompt;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'explain') {
+        capturedPrompt = (call.arguments as Map<Object?, Object?>)['prompt'] as String;
+        return {'status': 'success', 'text': 'These are recorded figures.'};
+      }
+      return {'status': 'unavailable'};
+    });
+
+    const insight = FinancialInsight(
+      id: 'largest-expense-category',
+      title: 'Sensitive custom category: PRIVATE_CATEGORY_123',
+      message: 'PRIVATE_MERCHANT_456 should not be sent to the model.',
+      severity: 'info',
+      confidence: 1,
+      evidence: {'category_expense_cents': 120000},
+    );
+
+    final answer = await GeminiNanoService().explain([insight]);
+
+    expect(answer, 'These are recorded figures.');
+    expect(capturedPrompt, contains('largest-expense-category'));
+    expect(capturedPrompt, contains('120000'));
+    expect(capturedPrompt, isNot(contains('PRIVATE_CATEGORY_123')));
+    expect(capturedPrompt, isNot(contains('PRIVATE_MERCHANT_456')));
+  });
+
+  test('unknown insight identifiers are not sent to Gemini', () async {
+    var called = false;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      called = true;
+      return {'status': 'success', 'text': 'unexpected'};
+    });
+
+    const insight = FinancialInsight(
+      id: 'untrusted-user-created-insight',
+      title: 'Private',
+      message: 'Private',
+      severity: 'high',
+      confidence: 1,
+      evidence: {'private_amount': 999999},
+    );
+
+    final answer = await GeminiNanoService().explain([insight]);
+
+    expect(answer, isNull);
+    expect(called, isFalse);
+  });
+}
