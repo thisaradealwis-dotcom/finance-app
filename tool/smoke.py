@@ -1,11 +1,11 @@
 """Starts the app on an emulator and opens its screens. Fails on a crash."""
+import os
 import re
 import subprocess
 import sys
 import time
 
-PKG = ('com.thisara.finance_app.gemini' if len(sys.argv) > 1 and 'gemini' in sys.argv[1]
-       else 'com.thisara.finance_app')
+PKG = 'com.thisara.finance_app'
 
 
 def adb(*args, check=True):
@@ -247,8 +247,27 @@ def start_app():
     alive('start', 8)
 
 
+def upgrade_core_to_gemini(gemini_apk):
+    """The Gemini flavor must update the core app without splitting its data."""
+    core_apk = 'finance-app-core.apk'
+    adb('uninstall', PKG, check=False)
+    adb('install', core_apk)
+    start('core variant before Gemini upgrade')
+    tap('More', 'More tab before Gemini upgrade')
+    tap('Credit cards', 'credit cards before Gemini upgrade')
+    add_and_edit_card()
+    adb('shell', 'input', 'keyevent', '4')
+    adb('install', '-r', gemini_apk)
+    start('Gemini APK upgrades the core app')
+    tap('More', 'More tab after Gemini upgrade')
+    tap('Credit cards', 'credit cards after Gemini upgrade')
+    see('Testcard', 'financial account data survives the variant upgrade')
+
+
 def main():
     apk, older = sys.argv[1], sys.argv[2:]
+    if 'gemini' in apk and os.path.exists('finance-app-core.apk'):
+        upgrade_core_to_gemini(apk)
     for old in older:
         adb('uninstall', PKG, check=False)
         adb('install', old)
