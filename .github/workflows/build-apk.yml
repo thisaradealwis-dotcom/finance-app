@@ -173,6 +173,12 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      - name: Install Android APK signing tools
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | sort | tail -1)"
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" "build-tools;35.0.0" >/dev/null
+
       - name: Sign and publish approved release candidate
         env:
           GH_TOKEN: ${{ github.token }}
