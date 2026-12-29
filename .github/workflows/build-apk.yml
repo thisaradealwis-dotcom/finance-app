@@ -66,6 +66,18 @@ jobs:
       # Generates the android/ folder. Existing files are not overwritten.
       - run: flutter create --platforms=android --org com.thisara --project-name finance_app .
 
+      - name: Enforce isolated feature branch scope
+        if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'feature/')
+        run: |
+          BASE_REF="${GITHUB_BASE_REF:-main}"
+          git fetch origin "$BASE_REF"
+          outside=$(git diff --name-only "origin/$BASE_REF"...HEAD | grep -vE '^(lib|test)/features/' || true)
+          if [ -n "$outside" ]; then
+            echo "Feature branches may only change lib/features and test/features:"
+            echo "$outside"
+            exit 1
+          fi
+
       - name: Audit the SMS worker security boundary
         run: python3 tool/audit_sms_worker.py
 
