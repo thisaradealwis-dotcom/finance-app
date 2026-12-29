@@ -136,6 +136,16 @@ jobs:
         run: |
           cp build/app/outputs/flutter-apk/app-core-release.apk finance-app-core.apk
           cp build/app/outputs/flutter-apk/app-gemini-release.apk finance-app-gemini.apk
+          AAPT="$(ls "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)"
+          CORE_BADGING="$("$AAPT" dump badging finance-app-core.apk)"
+          GEMINI_BADGING="$("$AAPT" dump badging finance-app-gemini.apk)"
+          echo "$CORE_BADGING" | grep -q "sdkVersion:'24'"
+          echo "$GEMINI_BADGING" | grep -q "sdkVersion:'26'"
+          CORE_PACKAGE="$(echo "$CORE_BADGING" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p")"
+          GEMINI_PACKAGE="$(echo "$GEMINI_BADGING" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p")"
+          test -n "$CORE_PACKAGE"
+          test "$CORE_PACKAGE" = "$GEMINI_PACKAGE"
+          echo "Both APKs use package identity: $CORE_PACKAGE"
 
       - name: Sign the APK
         id: sign
