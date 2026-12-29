@@ -111,7 +111,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
               const Text('These are local, evidence-based estimates. Pattern matches require your review; the app does not automatically reclassify transactions.'),
               if (data.recurringPayments.isNotEmpty) ...[
                 const SizedBox(height: 12),
-                const Text('Recurring payments and subscriptions',
+                const Text('Recurring payments, subscriptions and transfers',
                     style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
                 _metric('Likely recurring payments next 30 days',
                     data.expectedRecurringPaymentsNext30DaysCents),
