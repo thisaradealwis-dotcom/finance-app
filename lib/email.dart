@@ -50,10 +50,17 @@ bool isSafeReceiptEmailText(String text) {
   if (text.isEmpty || text.length > 100000) return false;
   final lower = text.toLowerCase();
   final sensitive = RegExp(
-    r'\b(otp|one[- ]time password|verification code|security code|passcode|password|cvv|cvc|pin number)\b',
+    r'\b(otp|one[- ]time( password| code)?|verification( code| number)?|security( code| token)?|authentication code|passcode|password|passphrase|cvv|cvc|pin( number| code)?)\b',
   );
   if (sensitive.hasMatch(lower)) return false;
-  if (RegExp(r'\b(card number|account number|credit card number)\b').hasMatch(lower)) {
+  if (RegExp(
+    r'\b(card|credit card|account|a/c)\s*(number|no\.?|#|ending)\b',
+  ).hasMatch(lower)) {
+    return false;
+  }
+  // Reject an unlabelled full card number as well. Receipt IDs in the
+  // supported templates are shorter and remain eligible for parsing.
+  if (RegExp(r'(?<!\d)(?:\d[ -]?){13,19}(?!\d)').hasMatch(text)) {
     return false;
   }
   return true;
