@@ -465,14 +465,8 @@ class FinancialIntelligenceV2Engine {
 
   _Payoff? _payoff(int balance, int payment, int annualRateBps) {
     final rate = annualRateBps / 1200000;
-    if (rate == 0) {
-      final months = (balance / payment).ceil();
-      return months <= 600 ? _simulatePayoff(balance, payment, rate, months) : null;
-    }
     if (payment <= (balance * rate).round()) return null;
-    final months = (-math.log(1 - balance * rate / payment) / math.log(1 + rate)).ceil();
-    if (months <= 0 || months > 600) return null;
-    return _simulatePayoff(balance, payment, rate, months);
+    return _simulatePayoff(balance, payment, rate, 600);
   }
 
   _Payoff? _simulatePayoff(int balance, int payment, double rate, int maxMonths) {
@@ -508,7 +502,7 @@ class FinancialIntelligenceV2Engine {
     final enoughHistory = previousThree.every((d) => expenseMonths.contains(_monthKey(d)));
     final trends = <SpendingCategoryTrend>[];
     for (final category in byCategory.keys) {
-      final current = entries.where((e) => !e.isIncome && e.category == category &&
+      final current = entries.where((e) => !e.isIncome && (e.category.trim().isEmpty ? 'Uncategorised' : e.category.trim()) == category &&
           _monthKey(_date(e.date)) == currentKey && _date(e.date).day <= today.day)
           .fold<int>(0, (sum, e) => sum + e.amountCents);
       final previous = entries.where((e) => !e.isIncome && e.category == category &&
