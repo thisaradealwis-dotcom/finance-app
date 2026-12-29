@@ -54,6 +54,15 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
     _liteRtStatus = _liteRt.status();
   }
 
+  Future<void> _refreshData() async {
+    setState(_refresh);
+    try {
+      await Future.wait([_data, _advancedData, _modelStatus, _liteRtStatus]);
+    } catch (_) {
+      // The page displays a recoverable error state below.
+    }
+  }
+
   Future<FinancialSnapshot> _load() async {
     final values = await Future.wait([
       widget.store.all(),
@@ -382,11 +391,39 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
         future: _data,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircularProgressIndicator(),
+                  SizedBox(height: 12),
+                  Text('Preparing your financial picture…'),
+                ],
+              ),
+            );
           }
           if (snapshot.hasError || snapshot.data == null) {
-            return const Center(
-              child: Text('Financial analysis is temporarily unavailable.'),
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.insights_outlined, size: 42),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Financial analysis is temporarily unavailable.',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      onPressed: _refreshData,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Try again'),
+                    ),
+                  ],
+                ),
+              ),
             );
           }
 
@@ -394,9 +431,12 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
           return Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 820),
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-                children: [
+              child: RefreshIndicator(
+                onRefresh: _refreshData,
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+                  children: [
               Card(
                 color: Theme.of(context).colorScheme.primaryContainer,
                 child: const Padding(
@@ -730,6 +770,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
               ),
               _advancedIntelligence(),
                 ],
+                ),
               ),
             ),
           );
