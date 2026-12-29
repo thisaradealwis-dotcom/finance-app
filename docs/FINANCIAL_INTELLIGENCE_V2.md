@@ -55,7 +55,7 @@ Turn the existing local ledger, statement links, bills and financial-account rec
 ## Validation
 
 - Unit tests for cadence, variable amounts, merchant normalization, transfer pairing/ambiguity, debt payoff math, missing rates, partial-month comparisons, robust outliers, invalid/future/deleted rows and prompt minimisation.
-- Widget tests for the new sections and loading/error states.
+- Android emulator smoke checks verify the new Advisor sections render in both app variants.
 - Synthetic 10,000-entry analysis and 5,000-pair statement-transfer performance tests.
 - Flutter analyzer, Dart tests, release builds for both AI variants and Android emulator smoke tests.
 - No production database migration, merge, release or deployment is authorised by this workstream.
