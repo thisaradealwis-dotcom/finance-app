@@ -115,7 +115,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                     style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
                 _metric('Likely recurring payments next 30 days',
                     data.expectedRecurringPaymentsNext30DaysCents),
-                _metric('Likely recurring transfers next 30 days',
+                _metric('Likely recurring outgoing transfers next 30 days',
                     data.expectedRecurringTransfersNext30DaysCents),
                 Text('${data.expectedRecurringPaymentsNext30DaysCount} payment candidate(s) and ${data.expectedRecurringTransfersNext30DaysCount} transfer candidate(s) are expected in the next 30 days. Payment candidates may overlap with bills already recorded below.'),
                 for (final item in data.recurringPayments)
