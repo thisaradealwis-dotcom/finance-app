@@ -7,7 +7,7 @@ Turn the existing local ledger, statement links, bills and financial-account rec
 ## Data sources and boundaries
 
 - Canonical transactions: active `Entry` records.
-- Statement reconciliation: `Link` records. Only `status == transfer` is treated as a confirmed transfer; `ask` lines remain review candidates.
+- Statement reconciliation: `Link` records. Only `status == transfer` is treated as a confirmed transfer; unconfirmed `ask`, `matched` or `added` lines remain review candidates.
 - Commitments: unpaid `Due` records.
 - Debt and card balances: active `financial_accounts` rows.
 - No schema migration is required for this workstream. No transaction, statement, SMS or account data is changed by analysis.
