@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../entry.dart';
+import '../features/debt_payoff/debt_payoff.dart';
+import '../features/debt_payoff/debt_payoff_screen.dart';
+import '../features/tax_reporting/tax_reporting_screen.dart';
 import '../store.dart';
 import 'dues_screen.dart';
 import 'financial_accounts_screen.dart';
@@ -332,6 +335,20 @@ class MoreScreen extends StatelessWidget {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
   }
 
+  /// Opens the plan with the cards and loans the user has saved.
+  Future<void> _openDebtPlan(BuildContext context) async {
+    final rows = await store.financialAccounts();
+    final debts = debtsFromAccounts(rows);
+    if (!context.mounted) return;
+    if (debts.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Add a card or loan with an amount owed first.')));
+      _open(context, FinancialAccountsScreen(store: store));
+      return;
+    }
+    _open(context, DebtPayoffScreen(debts: debts, onConfirmDebts: (_) {}));
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('More')),
@@ -344,6 +361,10 @@ class MoreScreen extends StatelessWidget {
         const SizedBox(height: 16),
         _MoreTile(icon: Icons.credit_card_rounded, title: 'Credit cards, loans & leases', detail: 'Outstanding balances and monthly commitments',
           onTap: () => _open(context, FinancialAccountsScreen(store: store))),
+        _MoreTile(icon: Icons.trending_down_rounded, title: 'Debt payoff plan', detail: 'What to pay each month, using your saved cards and loans',
+          onTap: () => _openDebtPlan(context)),
+        _MoreTile(icon: Icons.request_quote_outlined, title: 'Tax report', detail: 'Estimate only. Not yet independently checked.',
+          onTap: () => _open(context, const TaxReportingScreen())),
         _MoreTile(icon: Icons.event_note_rounded, title: 'Bills & due dates', detail: 'Upcoming bills, card payments and reminders',
           onTap: () => _open(context, DuesScreen(store: store))),
         _MoreTile(icon: Icons.flag_rounded, title: 'Financial freedom', detail: 'Savings rate and long-term milestones',
@@ -448,5 +469,32 @@ class _SettingsItem extends StatelessWidget {
     title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
     subtitle: Text(detail, style: const TextStyle(height: 1.4, fontSize: 12)),
     isThreeLine: true,
+  );
+}
+
+/// Saved cards and loans that still have money owing. A missing rate or payment
+/// stays empty, so the plan asks for it instead of assuming zero.
+List<PayoffDebt> debtsFromAccounts(List<Map<String, Object?>> rows) => [
+      for (final row in rows)
+        if ((row['outstanding_cents'] as int) > 0)
+          _debtFromAccount(row),
+    ];
+
+PayoffDebt _debtFromAccount(Map<String, Object?> row) {
+  final kind = switch (row['account_type']) {
+    'creditCard' => DebtKind.creditCard,
+    'lease' => DebtKind.lease,
+    _ => DebtKind.loan,
+  };
+  final card = kind == DebtKind.creditCard;
+  return PayoffDebt(
+    id: row['id'] as String,
+    name: row['name'] as String,
+    kind: kind,
+    balanceCents: row['outstanding_cents'] as int,
+    annualRateBps: row['interest_rate_bps'] as int?,
+    minimumPaymentCents: card ? row['minimum_payment_cents'] as int? : null,
+    fixedPaymentCents: card ? null : row['monthly_payment_cents'] as int?,
+    dueDay: row['due_day'] as int?,
   );
 }
