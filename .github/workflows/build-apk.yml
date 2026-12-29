@@ -66,6 +66,9 @@ jobs:
       # Generates the android/ folder. Existing files are not overwritten.
       - run: flutter create --platforms=android --org com.thisara --project-name finance_app .
 
+      - name: Audit the SMS worker security boundary
+        run: python3 tool/audit_sms_worker.py
+
       - name: Add the SMS permission
         run: |
           M=android/app/src/main/AndroidManifest.xml
