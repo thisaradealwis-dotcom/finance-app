@@ -196,10 +196,14 @@ class MainActivity : FlutterActivity() {
     /** Asks for the phone's own PIN, pattern, password or fingerprint. */
     @Suppress("DEPRECATION")
     private fun unlock(result: MethodChannel.Result) {
+        // With no screen lock on the phone there is no way to prove who this is.
+        if (!keyguard().isDeviceSecure) {
+            result.success(false)
+            return
+        }
         val intent = keyguard().createConfirmDeviceCredentialIntent("My Finance", "Unlock to continue")
         if (intent == null) {
-            // The phone has no screen lock, so there is nothing to ask for.
-            result.success(true)
+            result.success(false)
             return
         }
         if (unlocking != null) {

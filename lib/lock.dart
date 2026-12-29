@@ -27,9 +27,10 @@ Future<bool> askUnlock() async => await _channel.invokeMethod<bool>('unlock') ==
 /// Covers the app until the user proves it is them. The phone's own screen lock
 /// does the checking, so there is no new password that could be forgotten.
 class LockGate extends StatefulWidget {
-  const LockGate({super.key, required this.child});
+  const LockGate({super.key, required this.child, this.onUnlocked});
 
   final Widget child;
+  final VoidCallback? onUnlocked;
 
   @override
   State<LockGate> createState() => _LockGateState();
@@ -40,6 +41,8 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
   bool? _locked;
   bool _asking = false;
   DateTime? _leftAt;
+  bool _didNotifyUnlocked = false;
+  bool _deviceSecure = false;
 
   @override
   void initState() {
@@ -57,8 +60,15 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
   Future<void> _start() async {
     final state = await lockState();
     if (!mounted) return;
-    setState(() => _locked = state.on && state.secure);
-    if (_locked == true) await _unlock();
+    setState(() {
+      _deviceSecure = state.secure;
+      _locked = state.on;
+    });
+    if (_locked == true) {
+      await _unlock();
+    } else {
+      _notifyUnlocked();
+    }
   }
 
   Future<void> _unlock() async {
@@ -66,10 +76,19 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
     _asking = true;
     try {
       final ok = await askUnlock();
-      if (ok && mounted) setState(() => _locked = false);
+      if (ok && mounted) {
+        setState(() => _locked = false);
+        _notifyUnlocked();
+      }
     } finally {
       _asking = false;
     }
+  }
+
+  void _notifyUnlocked() {
+    if (_didNotifyUnlocked) return;
+    _didNotifyUnlocked = true;
+    widget.onUnlocked?.call();
   }
 
   @override
@@ -87,7 +106,12 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
     _leftAt = null;
     if (left == null || DateTime.now().difference(left).inSeconds < 60) return;
     final lock = await lockState();
-    if (mounted && lock.on && lock.secure) setState(() => _locked = true);
+    if (mounted) {
+      setState(() {
+        _deviceSecure = lock.secure;
+        if (lock.on) _locked = true;
+      });
+    }
   }
 
   @override
@@ -108,6 +132,15 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
                         const Icon(Icons.lock_outline, size: 48),
                         const SizedBox(height: 12),
                         const Text('My Finance is locked'),
+                        const SizedBox(height: 8),
+                        if (!_deviceSecure)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 24),
+                            child: Text(
+                              'App lock is enabled, but this phone has no secure screen lock. Set a PIN, pattern, or password in Android Settings. Your financial data will remain locked until then.',
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
                         const SizedBox(height: 12),
                         FilledButton(onPressed: _unlock, child: const Text('Unlock')),
                       ],
