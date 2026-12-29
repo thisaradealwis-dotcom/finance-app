@@ -89,7 +89,7 @@ class _EmailScreenState extends State<EmailScreen> {
         _text.clear();
         _status = added == 1 ? 'Added to your records.' : 'This receipt was already added.';
       });
-    } catch (error) {
+    } catch (_) {
       if (mounted) setState(() => _status = 'Not saved. Check available storage and try again.');
     } finally {
       if (mounted) setState(() => _busy = false);
