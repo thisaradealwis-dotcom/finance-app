@@ -411,25 +411,23 @@ void main() {
 
     final legacy = await openDatabase(
       databasePath,
-      options: OpenDatabaseOptions(
-        version: 8,
-        onCreate: (db, _) async {
-          await db.execute('''
-            CREATE TABLE entries (
-              id TEXT PRIMARY KEY,
-              is_income INTEGER NOT NULL,
-              amount_cents INTEGER NOT NULL,
-              category TEXT NOT NULL,
-              date TEXT NOT NULL,
-              note TEXT NOT NULL,
-              tax_cents INTEGER NOT NULL,
-              bill_file TEXT NOT NULL,
-              updated_at INTEGER NOT NULL,
-              deleted INTEGER NOT NULL
-            )
-          ''');
-        },
-      ),
+      version: 8,
+      onCreate: (db, _) async {
+        await db.execute('''
+          CREATE TABLE entries (
+            id TEXT PRIMARY KEY,
+            is_income INTEGER NOT NULL,
+            amount_cents INTEGER NOT NULL,
+            category TEXT NOT NULL,
+            date TEXT NOT NULL,
+            note TEXT NOT NULL,
+            tax_cents INTEGER NOT NULL,
+            bill_file TEXT NOT NULL,
+            updated_at INTEGER NOT NULL,
+            deleted INTEGER NOT NULL
+          )
+        ''');
+      },
     );
     await legacy.insert('entries', {
       'id': 'synthetic-old-schema-entry',
@@ -455,20 +453,18 @@ void main() {
     final encrypted = await openDatabase(
       databasePath,
       password: databaseKey,
-      options: OpenDatabaseOptions(
-        version: 11,
-        onUpgrade: (db, oldVersion, newVersion) async {
-          await db.execute(
-            "ALTER TABLE entries ADD COLUMN post_upgrade_note TEXT NOT NULL DEFAULT ''",
-          );
-          await db.execute('''
-            CREATE TABLE post_upgrade_table (
-              id TEXT PRIMARY KEY,
-              value TEXT NOT NULL
-            )
-          ''');
-        },
-      ),
+      version: 11,
+      onUpgrade: (db, oldVersion, newVersion) async {
+        await db.execute(
+          "ALTER TABLE entries ADD COLUMN post_upgrade_note TEXT NOT NULL DEFAULT ''",
+        );
+        await db.execute('''
+          CREATE TABLE post_upgrade_table (
+            id TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+          )
+        ''');
+      },
     );
     final cipher = await encrypted.rawQuery('PRAGMA cipher_version');
     expect(cipher, isNotEmpty);
@@ -486,8 +482,9 @@ void main() {
     expect(await encrypted.query('post_upgrade_table'), isEmpty);
     await encrypted.close();
 
-    expect(await File(LegacyDatabaseMigration.legacyPath(databasePath)).exists(),
-        isFalse);
+    expect(
+      await File(LegacyDatabaseMigration.legacyPath(databasePath)).exists(),
+      isFalse,
+    );
   });
-
 }
