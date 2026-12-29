@@ -48,14 +48,14 @@ class MainActivity : FlutterActivity() {
     private var saving: MethodChannel.Result? = null
     private var savingText = ""
     private var opening: MethodChannel.Result? = null
-    private val liteRtLmBridge = LiteRtLmBridge(applicationContext)
+    private var liteRtLmBridge: LiteRtLmBridge? = null
     private var geminiNanoBridge: OnDeviceModelBridge? = null
     private val modelPickCode = 4108
     private var selectingModel: MethodChannel.Result? = null
 
     override fun onDestroy() {
         geminiNanoBridge?.close()
-        liteRtLmBridge.close()
+        liteRtLmBridge?.close()
         super.onDestroy()
     }
 
@@ -72,6 +72,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         PDFBoxResourceLoader.init(applicationContext)
+        liteRtLmBridge = LiteRtLmBridge(applicationContext)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/lock")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -165,11 +166,11 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/litertLm")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "status" -> result.success(mapOf("status" to liteRtLmBridge.status()))
+                    "status" -> result.success(mapOf("status" to (liteRtLmBridge?.status() ?: "unavailable")))
                     "selectModel" -> selectLiteRtModel(result)
                     "explain" -> {
                         val prompt = call.argument<String>("prompt")?.trim().orEmpty()
-                        liteRtLmBridge.explain(prompt) { text, status ->
+                        liteRtLmBridge?.explain(prompt) { text, status ->
                             result.success(mapOf("status" to status, "text" to text))
                         }
                     }
@@ -387,6 +388,18 @@ class MainActivity : FlutterActivity() {
         }
         Thread {
             try {
+                val displayName = contentResolver.query(
+                    uri,
+                    arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null,
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }.orEmpty()
+                check(displayName.endsWith(".litertlm", ignoreCase = true)) {
+                    "Select a .litertlm model file"
+                }
                 val directory = File(filesDir, "models")
                 if (!directory.exists()) check(directory.mkdirs()) { "Model storage unavailable" }
                 val destination = File(directory, "advisor.litertlm")
