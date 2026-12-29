@@ -988,6 +988,8 @@ class Store {
         throw ArgumentError('Backup contains invalid SMS source metadata');
       }
     }
+    const validSmsKinds = {'purchase', 'billPayment', 'incomingTransfer', 'outgoingTransfer', 'refundOrReversal', 'cardRepayment', 'billNotice', 'security', 'unknown'};
+    const validTemplateKinds = {'purchase', 'billPayment', 'incomingTransfer', 'outgoingTransfer', 'refundOrReversal', 'cardRepayment', 'billNotice'};
     final ruleIds = <String>{};
     for (final row in backup.smsSourceRules) {
       final sender = row['sender_key'];
@@ -996,9 +998,10 @@ class Store {
       final updated = row['updated_at'];
       if (!onlyKeys(row, const {'sender_key', 'message_kind', 'action', 'updated_at'}) ||
           sender is! String || sender.trim().isEmpty ||
-          kind is! String || kind.trim().isEmpty ||
+          kind is! String || !validSmsKinds.contains(kind) ||
           action is! String ||
           !const {'allow', 'review', 'ignore'}.contains(action) ||
+          (kind == 'security' && action != 'ignore') ||
           updated is! int || updated < 0 ||
           !ruleIds.add('$sender|$kind')) {
         throw ArgumentError('Backup contains invalid SMS source rules');
@@ -1015,7 +1018,7 @@ class Store {
       if (!onlyKeys(row, const {'sender_key', 'fingerprint', 'message_kind', 'approved', 'sample_masked', 'updated_at'}) ||
           sender is! String || sender.trim().isEmpty ||
           fingerprint is! String || fingerprint.trim().isEmpty ||
-          kind is! String || kind.trim().isEmpty ||
+          kind is! String || !validTemplateKinds.contains(kind) ||
           approved is! int || (approved != 0 && approved != 1) ||
           sample is! String ||
           updated is! int || updated < 0 ||
