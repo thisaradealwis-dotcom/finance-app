@@ -96,7 +96,7 @@ class _StatementScreenState extends State<StatementScreen> {
     while (true) {
       try {
         return await _channel.invokeMethod<String>('text', {'password': password});
-      } on PlatformException catch (_) {
+      } on PlatformException catch (e) {
         if (e.code != 'password' || !mounted) rethrow;
         final typed = await _askPassword(tries++ > 0);
         if (typed == null) return null;
