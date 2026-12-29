@@ -59,6 +59,9 @@ if not rules_file.is_file():
 rules = rules_file.read_text()
 required_rules = [
     "-keep class net.sqlcipher.** { *; }",
+    "-keep class com.tom_roush.** { *; }",
+    "-keep class org.bouncycastle.** { *; }",
+    "-dontwarn org.bouncycastle.**",
     "-keep class androidx.work.** { *; }",
     "-keep class androidx.startup.** { *; }",
     "-keep class * extends androidx.room.RoomDatabase { *; }",
