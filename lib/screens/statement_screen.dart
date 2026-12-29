@@ -358,6 +358,22 @@ class _StatementScreenState extends State<StatementScreen> {
     final asking = _links.where((l) => l.status == 'ask').toList();
     final done = _links.where((l) => l.status != 'ask').toList();
     final rows = <Widget>[
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.privacy_tip_outlined, color: Theme.of(context).colorScheme.primary),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text('Choose a statement PDF to reconcile its lines with your records. Nothing is added or changed until you review and confirm the result.'),
+              ),
+            ],
+          ),
+        ),
+      ),
+      const SizedBox(height: 10),
       Text(_status),
       const SizedBox(height: 8),
       FilledButton(
