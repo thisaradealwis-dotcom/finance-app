@@ -19,6 +19,11 @@ class Backup {
     this.links = const [],
     this.accounts = const [],
     this.billItems = const [],
+    this.smsSources = const [],
+    this.smsSourceRules = const [],
+    this.smsTemplates = const [],
+    this.smsAudit = const [],
+    this.smsOffers = const [],
   ]);
 
   final List<Entry> entries;
@@ -31,6 +36,14 @@ class Backup {
   /// Verified line items. Their parent expense records remain in [entries].
   final List<BillItemRecord> billItems;
 
+  /// Durable SMS sender choices and user-approved learning metadata.
+  /// Raw/transient sms_pending message content is deliberately excluded.
+  final List<Map<String, Object?>> smsSources;
+  final List<Map<String, Object?>> smsSourceRules;
+  final List<Map<String, Object?>> smsTemplates;
+  final List<Map<String, Object?>> smsAudit;
+  final List<Map<String, Object?>> smsOffers;
+
   String encode() => jsonEncode({
         'app': 'finance_app',
         'format': 1,
@@ -39,6 +52,11 @@ class Backup {
         'links': [for (final l in links) l.toMap()],
         'accounts': accounts,
         'bill_items': [for (final item in billItems) item.toMap()],
+        'sms_sources': smsSources,
+        'sms_source_rules': smsSourceRules,
+        'sms_templates': smsTemplates,
+        'sms_audit': smsAudit,
+        'sms_offers': smsOffers,
       });
 
   /// Throws [FormatException] unless every row is usable and uniquely keyed.
@@ -190,7 +208,115 @@ class Backup {
         if (itemTotal != null && itemTotal != entry.amountCents) throw bad;
       }
 
-      return Backup(entries, dues, links, accounts, items);
+      List<Map<String, Object?>> readRows(String key) {
+        final raw = data[key] ?? const [];
+        if (raw is! List) throw bad;
+        return raw.map((row) {
+          if (row is! Map) throw bad;
+          return Map<String, Object?>.from(row);
+        }).toList();
+      }
+
+      final smsSources = readRows('sms_sources');
+      final sourceIds = <String>{};
+      for (final row in smsSources) {
+        final sender = row['sender_key'];
+        final name = row['display_name'];
+        final status = row['status'];
+        final updated = row['updated_at'];
+        if (sender is! String || sender.trim().isEmpty ||
+            name is! String || name.trim().isEmpty ||
+            status is! String ||
+            !const {'pending', 'approved', 'paused', 'blocked'}.contains(status) ||
+            !validInt(updated) || updated < 0 ||
+            !sourceIds.add(sender)) {
+          throw bad;
+        }
+      }
+
+      final smsSourceRules = readRows('sms_source_rules');
+      final ruleIds = <String>{};
+      for (final row in smsSourceRules) {
+        final sender = row['sender_key'];
+        final kind = row['message_kind'];
+        final action = row['action'];
+        final updated = row['updated_at'];
+        if (sender is! String || sender.trim().isEmpty ||
+            kind is! String || kind.trim().isEmpty ||
+            action is! String ||
+            !const {'allow', 'review', 'ignore'}.contains(action) ||
+            !validInt(updated) || updated < 0 ||
+            !ruleIds.add('$sender|$kind')) {
+          throw bad;
+        }
+      }
+
+      final smsTemplates = readRows('sms_templates');
+      final templateIds = <String>{};
+      for (final row in smsTemplates) {
+        final sender = row['sender_key'];
+        final fingerprint = row['fingerprint'];
+        final kind = row['message_kind'];
+        final approved = row['approved'];
+        final sample = row['sample_masked'];
+        final updated = row['updated_at'];
+        if (sender is! String || sender.trim().isEmpty ||
+            fingerprint is! String || fingerprint.trim().isEmpty ||
+            kind is! String || kind.trim().isEmpty ||
+            !validFlag(approved) ||
+            sample is! String ||
+            !validInt(updated) || updated < 0 ||
+            !templateIds.add('$sender|$fingerprint')) {
+          throw bad;
+        }
+      }
+
+      final smsAudit = readRows('sms_audit');
+      final auditIds = <String>{};
+      for (final row in smsAudit) {
+        final id = row['id'];
+        final sender = row['sender_key'];
+        final fingerprint = row['fingerprint'];
+        final kind = row['message_kind'];
+        final decision = row['decision'];
+        final reason = row['reason'];
+        final occurred = row['occurred_at'];
+        if (id is! String || id.trim().isEmpty ||
+            sender is! String || sender.trim().isEmpty ||
+            fingerprint is! String || fingerprint.trim().isEmpty ||
+            kind is! String || kind.trim().isEmpty ||
+            decision is! String || decision.trim().isEmpty ||
+            reason is! String || reason.trim().isEmpty ||
+            !validInt(occurred) || occurred < 0 ||
+            !auditIds.add(id)) {
+          throw bad;
+        }
+      }
+
+      final smsOffers = readRows('sms_offers');
+      final offerIds = <String>{};
+      for (final row in smsOffers) {
+        final id = row['id'];
+        final sender = row['sender_key'];
+        final fingerprint = row['fingerprint'];
+        final received = row['received_at'];
+        final body = row['masked_body'];
+        final dismissed = row['dismissed'];
+        if (id is! String || id.trim().isEmpty ||
+            sender is! String || sender.trim().isEmpty ||
+            fingerprint is! String || fingerprint.trim().isEmpty ||
+            !validInt(received) || received < 0 ||
+            body is! String ||
+            !validFlag(dismissed) ||
+            !offerIds.add(id)) {
+          throw bad;
+        }
+      }
+
+      return Backup(
+        entries, dues, links, accounts, items,
+        smsSources, smsSourceRules, smsTemplates, smsAudit, smsOffers,
+      );
     } on TypeError {
       throw bad;
     } on FormatException {
