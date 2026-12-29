@@ -23,7 +23,7 @@ class FinancialQuestionService {
       final transferCandidates = advanced.recurringPayments
           .where((item) => item.kind == RecurringPaymentKind.recurringTransfer)
           .length;
-      return 'I found $paymentCandidates recurring payment candidate(s) and $transferCandidates recurring transfer candidate(s). Within 30 days, estimated payments total LKR ${formatCents(advanced.expectedRecurringPaymentsNext30DaysCents)} and transfers total LKR ${formatCents(advanced.expectedRecurringTransfersNext30DaysCents)}. These are patterns to review, not confirmed subscriptions or standing orders.';
+      return 'I found $paymentCandidates recurring payment candidate(s) and $transferCandidates recurring outgoing transfer candidate(s). Within 30 days, estimated payments total LKR ${formatCents(advanced.expectedRecurringPaymentsNext30DaysCents)} and transfers total LKR ${formatCents(advanced.expectedRecurringTransfersNext30DaysCents)}. These are patterns to review, not confirmed subscriptions or standing orders.';
     }
     if (advanced != null && query.contains('transfer')) {
       return 'Your statement history has ${advanced.transfers.confirmedLineCount} confirmed transfer line(s), ${advanced.transfers.pairs.length} paired transfer(s), and ${advanced.transfers.unpairedConfirmedCount} unpaired line(s). ${advanced.transfers.reviewCandidates.length} possible transfer(s) still need review. Unconfirmed lines have not been reclassified.';
