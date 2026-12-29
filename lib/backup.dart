@@ -245,7 +245,7 @@ class Backup {
             kind is! String || kind.trim().isEmpty ||
             action is! String ||
             !const {'allow', 'review', 'ignore'}.contains(action) ||
-            !validInt(updated) || updated < 0 ||
+            updated is! int || updated < 0 ||
             !ruleIds.add('$sender|$kind')) {
           throw bad;
         }
@@ -265,7 +265,7 @@ class Backup {
             kind is! String || kind.trim().isEmpty ||
             !validFlag(approved) ||
             sample is! String ||
-            !validInt(updated) || updated < 0 ||
+            updated is! int || updated < 0 ||
             !templateIds.add('$sender|$fingerprint')) {
           throw bad;
         }
