@@ -222,4 +222,36 @@ void main() {
         isTrue);
   });
 
+  test('resumes legacy photo cleanup after an interrupted atomic rename', () async {
+    final directory = Directory('${temporaryDirectory.path}/bills');
+    await directory.create(recursive: true);
+    const photo = [4, 8, 12, 16];
+    await File('${directory.path}/receipt.jpg').writeAsBytes(photo);
+
+    await BillAttachmentCipher.migrateDirectory(
+      directory: directory,
+      databaseKey: databaseKey,
+    );
+    final legacy = Directory('${directory.path}.legacy-plaintext');
+    final cleanup = Directory('${directory.path}.legacy-plaintext-cleanup');
+    expect(await legacy.exists(), isTrue);
+
+    // Simulate process death after rename but before recursive deletion.
+    await legacy.rename(cleanup.path);
+    expect(await cleanup.exists(), isTrue);
+
+    await BillAttachmentCipher.cleanupLegacyDirectory(directory);
+
+    expect(await legacy.exists(), isFalse);
+    expect(await cleanup.exists(), isFalse);
+    expect(
+      await BillAttachmentCipher.decryptBytes(
+        await File('${directory.path}/receipt.jpg').readAsBytes(),
+        databaseKey,
+        fileName: 'receipt.jpg',
+      ),
+      photo,
+    );
+  });
+
 }
