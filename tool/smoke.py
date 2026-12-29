@@ -298,7 +298,9 @@ def main():
         if 'The API 24 core build' in screen():
             fail('Gemini bridge was not packaged in the Gemini APK')
     else:
-        see('The API 24 core build', 'core APK has no Gemini dependency')
+        if 'The API 24 core build' not in screen():
+            fail('core APK did not show its API 24 / built-in AI fallback disclosure')
+        print('ok: core APK has no Gemini dependency')
     see('Ask the built-in offline Advisor', 'built-in offline engine')
     see('Optional LiteRT-LM local model', 'optional LiteRT-LM tier')
     adb('shell', 'input', 'keyevent', '4')
