@@ -398,7 +398,7 @@ class SettingsScreen extends StatelessWidget {
           _SettingsItem(icon: Icons.lock_outline_rounded, title: 'Encryption status',
             detail: 'Financial records and bill photos are encrypted on this device. App access uses your phone credential. Keep your recovery passphrase safe; it is required to restore an encrypted backup.'),
           _SettingsItem(icon: Icons.backup_outlined, title: 'Backup and restore',
-            detail: 'Save an encrypted backup file to a location you choose, including Google Drive. It includes financial records and bill photos. SMS sender rules, templates and offers are not included.'),
+            detail: 'Save an encrypted backup file to a location you choose, including Google Drive. It includes financial records and bill photos. SMS sender rules, templates, offers, scan state and app settings are not included.'),
         ]),
         SizedBox(height: 18),
         _SettingsSection(title: 'Automation & integrations', items: [
