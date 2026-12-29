@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../entry.dart';
 import '../features/debt_payoff/debt_payoff.dart';
 import '../features/debt_payoff/debt_payoff_screen.dart';
-import '../features/tax_reporting/tax_reporting_screen.dart';
 import '../store.dart';
 import 'dues_screen.dart';
 import 'email_screen.dart';
@@ -50,11 +49,11 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
           ..sort((a, b) => b.date.compareTo(a.date));
         _loading = false;
       });
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
         setState(() => _loading = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not load transactions: $e')),
+          SnackBar(content: Text('Could not load transactions.')),
         );
       }
     }
@@ -336,14 +335,15 @@ class MoreScreen extends StatelessWidget {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
   }
 
-  /// Opens the plan with the cards and loans the user has saved.
+  /// Opens the plan using the cards and loans the user has saved.
   Future<void> _openDebtPlan(BuildContext context) async {
     final rows = await store.financialAccounts();
     final debts = debtsFromAccounts(rows);
     if (!context.mounted) return;
     if (debts.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Add a card or loan with an amount owed first.')));
+        content: Text('Add a card or loan with an amount owed first.'),
+      ));
       _open(context, FinancialAccountsScreen(store: store));
       return;
     }
@@ -364,8 +364,6 @@ class MoreScreen extends StatelessWidget {
           onTap: () => _open(context, FinancialAccountsScreen(store: store))),
         _MoreTile(icon: Icons.trending_down_rounded, title: 'Debt payoff plan', detail: 'What to pay each month, using your saved cards and loans',
           onTap: () => _openDebtPlan(context)),
-        _MoreTile(icon: Icons.request_quote_outlined, title: 'Tax report', detail: 'Estimate only. Not yet independently checked.',
-          onTap: () => _open(context, const TaxReportingScreen())),
         _MoreTile(icon: Icons.event_note_rounded, title: 'Bills & due dates', detail: 'Upcoming bills, card payments and reminders',
           onTap: () => _open(context, DuesScreen(store: store))),
         _MoreTile(icon: Icons.flag_rounded, title: 'Financial freedom', detail: 'Savings rate and long-term milestones',
@@ -420,9 +418,9 @@ class SettingsScreen extends StatelessWidget {
           _SettingsItem(icon: Icons.phone_android_rounded, title: 'Local-first storage',
             detail: 'Your current records are stored on this phone. Cloud backup and multi-device sync are not connected.'),
           _SettingsItem(icon: Icons.lock_outline_rounded, title: 'Encryption status',
-            detail: 'Records and bill photos are not encrypted by the app. Use a screen lock on your phone and turn on App lock above. Android cloud backup of this app is off.'),
+            detail: 'Financial records and bill photos are encrypted on this device. App access uses your phone credential. Keep your recovery passphrase safe; it is required to restore an encrypted backup.'),
           _SettingsItem(icon: Icons.backup_outlined, title: 'Backup and restore',
-            detail: 'On Home, open the menu and save a backup file, for example to Google Drive. It is plain text. It leaves out bill photos, SMS senders and offers.'),
+            detail: 'Save an encrypted backup file to a location you choose, including Google Drive. It includes financial records, bill photos, SMS sender rules, templates, audit history and offers. Pending SMS messages, scan schedule/checkpoints and device-specific app settings are not included.'),
         ]),
         SizedBox(height: 18),
         _SettingsSection(title: 'Automation & integrations', items: [
@@ -475,12 +473,12 @@ class _SettingsItem extends StatelessWidget {
   );
 }
 
-/// Saved cards and loans that still have money owing. A missing rate or payment
-/// stays empty, so the plan asks for it instead of assuming zero.
+
+/// Saved cards and loans that still have money owing. Missing rates or payments
+/// remain unknown so the payoff planner requests them instead of assuming zero.
 List<PayoffDebt> debtsFromAccounts(List<Map<String, Object?>> rows) => [
       for (final row in rows)
-        if ((row['outstanding_cents'] as int) > 0)
-          _debtFromAccount(row),
+        if ((row['outstanding_cents'] as int? ?? 0) > 0) _debtFromAccount(row),
     ];
 
 PayoffDebt _debtFromAccount(Map<String, Object?> row) {
