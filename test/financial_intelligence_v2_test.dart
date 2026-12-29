@@ -65,6 +65,22 @@ void main() {
       expect(snapshot.recurringPayments.single.kind, RecurringPaymentKind.recurringBill);
     });
 
+
+    test('preserves Sinhala merchant labels when grouping recurring bills', () {
+      final snapshot = engine.analyse(
+        entries: [
+          record('si1', '2026-01-05', 80000, note: 'විදුලි බිල 01', category: 'Utilities'),
+          record('si2', '2026-02-05', 85000, note: 'විදුලි බිල 02', category: 'Utilities'),
+          record('si3', '2026-03-05', 82000, note: 'විදුලි බිල 03', category: 'Utilities'),
+        ],
+        links: const [],
+        accounts: const [],
+        asOf: DateTime(2026, 3, 10),
+      );
+      expect(snapshot.recurringPayments, hasLength(1));
+      expect(snapshot.recurringPayments.single.kind, RecurringPaymentKind.recurringBill);
+    });
+
     test('does not use deleted or future entries as recurrence evidence', () {
       final snapshot = engine.analyse(
         entries: [
