@@ -28,7 +28,7 @@ class _FinanceShellState extends State<FinanceShell> {
     ];
 
     return Scaffold(
-      body: pages[_selected],
+      body: IndexedStack(index: _selected, children: pages),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selected,
         onDestinationSelected: (index) => setState(() => _selected = index),
