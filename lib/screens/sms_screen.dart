@@ -61,8 +61,8 @@ class _SmsScreenState extends State<SmsScreen> {
       await _channel.invokeMethod<void>('setWeekly', on);
       if (!on) await widget.store.clearPendingSms();
       if (mounted) setState(() => _weekly = on);
-    } catch (error) {
-      if (mounted) setState(() => _status = 'Could not change the weekly scan: $error');
+    } catch (_) {
+      if (mounted) setState(() => _status = 'Could not change the weekly scan setting.');
     }
   }
 
@@ -122,10 +122,10 @@ class _SmsScreenState extends State<SmsScreen> {
           content: Text('Background scan queued. Wait briefly, then tap Read SMS to review captured messages.'),
         ),
       );
-    } on PlatformException catch (error) {
+    } on PlatformException catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not queue background scan: ${error.message}')),
+        const SnackBar(content: Text('Could not queue the background scan.')),
       );
     }
   }
@@ -304,10 +304,10 @@ class _SmsScreenState extends State<SmsScreen> {
       setState(() => _status = e.code == 'denied'
           ? 'Permission not given. Open phone Settings, Apps, finance_app, '
               'Permissions, SMS, Allow.'
-          : 'Could not read SMS: ${e.message}');
-    } catch (e) {
+          : 'Could not read the selected SMS messages.');
+    } catch (_) {
       if (!mounted) return;
-      setState(() => _status = 'Could not process SMS: $e');
+      setState(() => _status = 'Could not process the selected SMS messages.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -560,9 +560,9 @@ class _SmsScreenState extends State<SmsScreen> {
         _payments.removeWhere((payment) => unique.containsKey(payment.id));
         _status = 'Added $added. ${_payments.length} left to check.';
       });
-    } catch (error) {
+    } catch (_) {
       if (mounted) {
-        setState(() => _status = 'No records from this batch were saved. Try again: $error');
+        setState(() => _status = 'No records from this batch were saved. Please retry.');
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -579,10 +579,10 @@ class _SmsScreenState extends State<SmsScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Copied. Remove names and addresses before sharing.')),
       );
-    } catch (error) {
+    } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not copy message samples: $error')),
+        SnackBar(content: Text('Could not copy the selected message samples.')),
       );
     }
   }
