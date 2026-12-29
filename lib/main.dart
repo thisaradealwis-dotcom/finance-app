@@ -90,8 +90,8 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 8),
-                        Text(
-                          'The app has not intentionally deleted your records. Do not uninstall it while troubleshooting. Check available device storage and retry. Details: $_error',
+                        const Text(
+                          'Your records have not been intentionally deleted. Keep the app installed while troubleshooting. Check available device storage, then try again. If the problem continues, contact support and share the error code shown in the app diagnostics.',
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 20),
