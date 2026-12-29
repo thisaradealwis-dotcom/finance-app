@@ -61,7 +61,7 @@ class _SmsScreenState extends State<SmsScreen> {
       await _channel.invokeMethod<void>('setWeekly', on);
       if (!on) await widget.store.clearPendingSms();
       if (mounted) setState(() => _weekly = on);
-    } catch (error) {
+    } catch (_) {
       if (mounted) setState(() => _status = 'Could not change the weekly scan setting. Please try again.');
     }
   }
@@ -122,7 +122,7 @@ class _SmsScreenState extends State<SmsScreen> {
           content: Text('Background scan queued. Wait briefly, then tap Read SMS to review captured messages.'),
         ),
       );
-    } on PlatformException catch (error) {
+    } on PlatformException {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Could not schedule the background scan. Check notification and background permissions.')),
@@ -305,7 +305,7 @@ class _SmsScreenState extends State<SmsScreen> {
           ? 'Permission not given. Open phone Settings, Apps, finance_app, '
               'Permissions, SMS, Allow.'
           : 'Could not read SMS. Check the SMS permission and try again.');
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
       setState(() => _status = 'SMS could not be processed. No unconfirmed records were saved.');
     } finally {
