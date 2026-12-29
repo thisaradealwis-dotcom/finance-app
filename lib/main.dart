@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'database_storage.dart';
 import 'lock.dart';
 import 'screens/app_shell.dart';
 import 'store.dart';
@@ -20,8 +21,9 @@ class FinanceBootstrap extends StatefulWidget {
 
 class _FinanceBootstrapState extends State<FinanceBootstrap> {
   Store? _store;
-  Object? _error;
   bool _opening = true;
+  int _storeGeneration = 0;
+  String? _openError;
 
   @override
   void initState() {
@@ -29,15 +31,16 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
   }
 
   Future<void> _openStore() async {
+    final generation = ++_storeGeneration;
     if (mounted) {
       setState(() {
         _opening = true;
-        _error = null;
+        _openError = null;
       });
     }
     try {
       final store = await Store.open();
-      if (!mounted) {
+      if (!mounted || generation != _storeGeneration) {
         await store.close();
         return;
       }
@@ -46,12 +49,25 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
         _opening = false;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || generation != _storeGeneration) return;
       setState(() {
-        _error = error;
         _opening = false;
+        _openError = error is InsufficientStorageException
+            ? error.userMessage
+            : 'The app could not open its encrypted records. Do not uninstall the app or clear its data. Retry, and seek technical support if the problem continues.';
       });
     }
+  }
+
+  Future<void> _closeStore() async {
+    ++_storeGeneration;
+    final store = _store;
+    if (!mounted) return;
+    setState(() {
+      _store = null;
+      _opening = true;
+    });
+    if (store != null) await store.close();
   }
 
   @override
@@ -60,12 +76,15 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
     return MaterialApp(
       builder: (context, child) => LockGate(
         child: child!,
-        onUnlocked: () { _openStore(); },
+        onUnlocked: _openStore,
+        onLocked: _closeStore,
       ),
       title: 'Finance App',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(useMaterial3: true, colorSchemeSeed: const Color(0xFF087F8C)),
-      home: store != null ? FinanceApp(store: store) : Scaffold(
+      home: store != null
+          ? FinanceApp(store: store)
+          : Scaffold(
         body: SafeArea(
           child: Center(
             child: Padding(
@@ -91,7 +110,8 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'The app has not intentionally deleted your records. Do not uninstall it while troubleshooting. Check available device storage and retry. Details: $_error',
+                          _openError ??
+                              'The app has not intentionally deleted your records. Do not uninstall it or clear its data while troubleshooting. Check your device credential and available storage, then retry. If the problem continues, preserve the app installation and request technical support.',
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 20),
