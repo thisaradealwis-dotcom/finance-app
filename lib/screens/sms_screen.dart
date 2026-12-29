@@ -62,7 +62,7 @@ class _SmsScreenState extends State<SmsScreen> {
       if (!on) await widget.store.clearPendingSms();
       if (mounted) setState(() => _weekly = on);
     } catch (error) {
-      if (mounted) setState(() => _status = 'Could not change the weekly scan: $error');
+      if (mounted) setState(() => _status = 'Could not change the weekly scan setting. Please try again.');
     }
   }
 
@@ -125,7 +125,7 @@ class _SmsScreenState extends State<SmsScreen> {
     } on PlatformException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not queue background scan: ${error.message}')),
+        SnackBar(content: Text('Could not schedule the background scan. Check notification and background permissions.')),
       );
     }
   }
@@ -304,10 +304,10 @@ class _SmsScreenState extends State<SmsScreen> {
       setState(() => _status = e.code == 'denied'
           ? 'Permission not given. Open phone Settings, Apps, finance_app, '
               'Permissions, SMS, Allow.'
-          : 'Could not read SMS: ${e.message}');
+          : 'Could not read SMS. Check the SMS permission and try again.');
     } catch (e) {
       if (!mounted) return;
-      setState(() => _status = 'Could not process SMS: $e');
+      setState(() => _status = 'SMS could not be processed. No unconfirmed records were saved.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -562,7 +562,7 @@ class _SmsScreenState extends State<SmsScreen> {
       });
     } catch (error) {
       if (mounted) {
-        setState(() => _status = 'No records from this batch were saved. Try again: $error');
+        setState(() => _status = 'No records from this batch were saved. Review the selected period and try again.');
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -582,7 +582,7 @@ class _SmsScreenState extends State<SmsScreen> {
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not copy message samples: $error')),
+        SnackBar(content: Text('Could not copy the message samples. Please try again.')),
       );
     }
   }
