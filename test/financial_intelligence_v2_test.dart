@@ -105,6 +105,8 @@ void main() {
           transfer('out2', 'Bank account', '2026-03-03', 20000, moneyIn: false),
           transfer('ask1', 'Bank account', '2026-03-04', 30000, moneyIn: false,
               status: 'ask', description: 'Online transfer to savings'),
+          transfer('matched1', 'Savings account', '2026-03-05', 40000, moneyIn: true,
+              status: 'matched', description: 'Own account transfer', entryId: 'existing'),
         ],
         accounts: const [], asOf: DateTime(2026, 3, 10),
       );
@@ -114,7 +116,7 @@ void main() {
       expect(snapshot.transfers.unpairedConfirmedCount, 1);
       expect(snapshot.transfers.outflowCents, 520000);
       expect(snapshot.transfers.inflowCents, 500000);
-      expect(snapshot.transfers.reviewCandidates, hasLength(1));
+      expect(snapshot.transfers.reviewCandidates, hasLength(2));
     });
 
     test('does not pair ambiguous same-value incoming lines', () {
