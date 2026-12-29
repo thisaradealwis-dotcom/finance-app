@@ -132,12 +132,41 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
               : RefreshIndicator(
                   onRefresh: _load,
                   child: rows.isEmpty
-                      ? ListView(physics: const AlwaysScrollableScrollPhysics(), children: const [
-                          SizedBox(height: 100),
-                          Icon(Icons.receipt_long_outlined, size: 42, color: _muted),
-                          SizedBox(height: 12),
-                          Center(child: Text('No matching transactions')),
-                        ])
+                      ? ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          children: [
+                            const SizedBox(height: 84),
+                            const Icon(Icons.receipt_long_outlined, size: 44, color: _muted),
+                            const SizedBox(height: 12),
+                            Center(
+                              child: Text(
+                                _entries.isEmpty ? 'No transactions recorded yet' : 'No matching transactions',
+                                style: const TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Center(
+                              child: Text(
+                                _entries.isEmpty
+                                    ? 'Add your first income or expense to start building your financial picture.'
+                                    : 'Try another search term or clear the current filters.',
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                            if (_entries.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 12),
+                                child: Center(
+                                  child: OutlinedButton.icon(
+                                    onPressed: () => setState(() { _query = ''; _filter = 'All'; }),
+                                    icon: const Icon(Icons.filter_alt_off_outlined),
+                                    label: const Text('Clear search and filters'),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        )
                       : ListView.separated(
                           padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
                           itemCount: rows.length,
