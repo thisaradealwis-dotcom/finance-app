@@ -60,6 +60,8 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
+        // Retire legacy periodic/manual SMS jobs after upgrade. The worker is inert as a second safety layer.
+        disableBackgroundSmsScan()
         // Protect financial screens from screenshots, screen recordings and task previews.
         window.setFlags(
             WindowManager.LayoutParams.FLAG_SECURE,
