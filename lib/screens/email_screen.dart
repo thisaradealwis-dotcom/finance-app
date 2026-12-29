@@ -158,7 +158,7 @@ class _EmailScreenState extends State<EmailScreen> {
                       const SizedBox(height: 12),
                       OutlinedButton(
                         onPressed: _busy ? null : () => _add(receipt),
-                        child: Text(warning == null ? 'Add expense' : 'Add anyway'),
+                        child: const Text('Add expense'),
                       ),
                     ],
                   ],
