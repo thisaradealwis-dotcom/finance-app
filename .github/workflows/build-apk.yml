@@ -85,10 +85,10 @@ jobs:
           dependencies {
               implementation("com.tom-roush:pdfbox-android:2.0.27.0")
               implementation("androidx.work:work-runtime-ktx:2.10.0")
-              implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+              implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
               implementation("androidx.annotation:annotation:1.9.1")
-              // Pin a Kotlin 2.2-compatible LiteRT-LM release; models are user-selected.
-              implementation("com.google.ai.edge.litertlm:litertlm-android:0.16.1")
+              // Pin LiteRT-LM 0.17.1 with its compatible coroutines 1.11.0 runtime; models are user-selected.
+              implementation("com.google.ai.edge.litertlm:litertlm-android:0.17.1")
               add("geminiImplementation", "com.google.mlkit:genai-prompt:1.0.0")
           }
 
@@ -101,7 +101,7 @@ jobs:
               }
           }
           GRADLE
-          # LiteRT-LM 0.16.1 requires Kotlin 2.2+ metadata support.
+          # LiteRT-LM 0.17.1 uses Kotlin 2.4 metadata; Flutter 3.50 provides Kotlin 2.4.20.
           grep -R 'org.jetbrains.kotlin.android.*version "2.4.' android/settings.gradle.kts
 
       - name: Prepare bundled offline OCR language models
