@@ -72,7 +72,6 @@ jobs:
                   create("gemini") {
                       dimension = "ai"
                       minSdk = 26
-                      applicationIdSuffix = ".gemini"
                   }
               }
           }
