@@ -70,7 +70,7 @@ def start(step, expect_home=True):
     adb('logcat', '-c')
     adb('shell', 'am', 'start', '-W', '-n', PKG + '/.MainActivity')
     alive(step, 10)
-    see('MONTH OVERVIEW', step)
+    see('THIS MONTH', step)
 
 
 def type_in(text):
@@ -120,7 +120,7 @@ def backup_file():
     tap('Restore', 'restoring')
     if find('Restore this backup?'):
         fail('the restore question did not close')
-    see('MONTH OVERVIEW', 'back on Home after restoring')
+    see('THIS MONTH', 'back on Home after restoring')
 
 
 def waiting_jobs():
@@ -209,7 +209,7 @@ def app_lock():
     """Turns the lock on, restarts, and unlocks with the phone's PIN."""
     adb('shell', 'locksettings', 'set-pin', '1234')
     start_app()
-    see('MONTH OVERVIEW', 'start with a PIN set')
+    see('THIS MONTH', 'start with a PIN set')
     tap('More', 'More tab')
     tap('Settings', 'settings')
     tap('App lock', 'asking to turn the lock on')
@@ -226,15 +226,15 @@ def app_lock():
     start_app()
     # Wait for the PIN question itself: an empty screen proves nothing.
     see('Unlock to continue', 'PIN asked after a restart')
-    if 'MONTH OVERVIEW' in screen():
+    if 'THIS MONTH' in screen():
         print(screen()[:20000])
         fail('records visible while locked')
     type_in('1234')
-    see('MONTH OVERVIEW', 'unlocked')
+    see('THIS MONTH', 'unlocked')
     adb('shell', 'locksettings', 'clear', '--old', '1234')
     start_app()
     see('My Finance is locked', 'stays locked when the phone PIN is removed')
-    if 'MONTH OVERVIEW' in screen():
+    if 'THIS MONTH' in screen():
         print(screen()[:20000])
         fail('records visible without a phone PIN')
 
