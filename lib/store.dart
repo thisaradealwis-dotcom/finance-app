@@ -949,7 +949,8 @@ class Store {
           final oldRow = Map<String, Object?>.from(old.first);
           if (oldRow['sender_key'] != row['sender_key'] ||
               oldRow['fingerprint'] != row['fingerprint'] ||
-              oldRow['received_at'] != row['received_at']) {
+              oldRow['received_at'] != row['received_at'] ||
+              oldRow['masked_body'] != row['masked_body']) {
             throw StateError('Backup contains a conflicting SMS offer.');
           }
           // A dismissed offer must never be made visible again by restoring
