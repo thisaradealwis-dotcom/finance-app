@@ -59,9 +59,9 @@ class _StatementScreenState extends State<StatementScreen> {
       await change();
       await _load();
     } on PlatformException catch (e) {
-      if (mounted) setState(() => _status = 'Could not read the file: ${e.message}');
+      if (mounted) setState(() => _status = 'Could not read the statement file. Check the file and password, then try again.');
     } catch (e) {
-      if (mounted) setState(() => _status = 'Something went wrong: $e');
+      if (mounted) setState(() => _status = 'Statement processing could not be completed. Your saved records were not intentionally changed.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
