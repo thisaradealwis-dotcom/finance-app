@@ -58,10 +58,10 @@ class _StatementScreenState extends State<StatementScreen> {
     try {
       await change();
       await _load();
-    } on PlatformException catch (e) {
-      if (mounted) setState(() => _status = 'Could not read the file: ${e.message}');
-    } catch (e) {
-      if (mounted) setState(() => _status = 'Something went wrong: $e');
+    } on PlatformException catch (_) {
+      if (mounted) setState(() => _status = 'Could not read the selected statement file.');
+    } catch (_) {
+      if (mounted) setState(() => _status = 'The statement could not be processed.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
