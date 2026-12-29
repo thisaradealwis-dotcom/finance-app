@@ -58,7 +58,7 @@ void main() {
     expect(isSafeReceiptEmailText('Your account number is 123456789'), isFalse);
     expect(isSafeReceiptEmailText('Your CVV is 123'), isFalse);
     expect(isSafeReceiptEmailText('Your PickMe receipt is ready'), isTrue);
-    expect(isSafeReceiptEmailText('x' * 100001), isFalse);
+    expect(isSafeReceiptEmailText(List.filled(100001, 'x').join()), isFalse);
   });
 
   test('refuses what it cannot be sure of', () {
