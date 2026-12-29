@@ -45,12 +45,14 @@ class TransferPair {
 
 class TransferReviewCandidate {
   const TransferReviewCandidate({
+    required this.id,
     required this.account,
     required this.description,
     required this.amountCents,
     required this.moneyIn,
     required this.date,
   });
+  final String id;
   final String account;
   final String description;
   final int amountCents;
@@ -783,7 +785,6 @@ class FinancialIntelligenceV2Engine {
 
 class _RecurringRecord {
   const _RecurringRecord({
-    required this.id,
     required this.date,
     required this.amountCents,
     required this.note,
@@ -792,7 +793,6 @@ class _RecurringRecord {
     this.isTransfer = false,
   });
 
-  final String id;
   final String date;
   final int amountCents;
   final String note;
