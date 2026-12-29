@@ -170,8 +170,8 @@ def bill_schedules_reminders():
     """A bill due next month must leave three reminders waiting."""
     before = waiting_jobs()
     tap('Add bill', 'new bill')
-    tap_field('Bill name', 'Testbill')
-    tap_field('Amount (LKR)', '500')
+    tap_field('Name, e.g. Bike lease', 'Testbill')
+    tap_field('Total amount (LKR)', '500')
     # Back closes the keyboard only. Without a keyboard it would close the dialog.
     if 'mInputShown=true' in adb('shell', 'dumpsys', 'input_method'):
         adb('shell', 'input', 'keyevent', '4')
