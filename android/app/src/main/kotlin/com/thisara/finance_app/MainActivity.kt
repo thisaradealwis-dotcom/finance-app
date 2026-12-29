@@ -72,6 +72,8 @@ class MainActivity : FlutterActivity() {
         val shared = source.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
             ?: source.getCharSequenceExtra(Intent.EXTRA_HTML_TEXT)?.toString()
             ?: return
+        // Reject oversized untrusted input before HTML conversion allocates another copy.
+        if (shared.isBlank() || shared.length > 100_000) return
         val text = if (mime == "text/html") {
             android.text.Html.fromHtml(shared, android.text.Html.FROM_HTML_MODE_COMPACT).toString()
         } else shared
