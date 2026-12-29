@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../entry.dart';
 import '../matching.dart';
+import '../sms.dart';
 import '../store.dart';
 
 /// Adds a new record, or edits an existing one.
@@ -79,19 +80,24 @@ class _EntryFormState extends State<EntryForm> {
     if (picked != null && mounted) setState(() => _date = picked);
   }
 
-  /// Asks before adding a payment that a statement already brought in.
+  /// Asks before adding a payment that is already recorded, whether it came
+  /// from an SMS, a statement or was typed before.
   Future<bool> _confirmNotRepeated() async {
     final cents = parseCents(_amount.text);
     if (cents == null) return true;
     final links = await widget.store.links();
+    final records = await widget.store.all();
     if (!mounted) return false;
-    if (!fromStatement(links, cents, _date)) return true;
+    if (!fromStatement(links, cents, _date) &&
+        !looksRepeated(cents, _date, '', records)) {
+      return true;
+    }
     final yes = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Already recorded?'),
-        content: const Text('A statement already added a payment of this amount '
-            'near this date.'),
+        content: const Text('A payment of this amount near this date is already '
+            'recorded. Add it only if you paid twice.'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
