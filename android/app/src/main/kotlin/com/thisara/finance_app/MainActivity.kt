@@ -30,7 +30,7 @@ import com.tom_roush.pdfbox.text.PDFTextStripper
 import io.flutter.embedding.android.FlutterActivity
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
@@ -52,6 +52,15 @@ class MainActivity : FlutterActivity() {
     private var saving: MethodChannel.Result? = null
     private var savingText = ""
     private var opening: MethodChannel.Result? = null
+    private val geminiNanoModelDelegate = lazy { Generation.getClient() }
+    private val geminiNanoModel by geminiNanoModelDelegate
+
+    override fun onDestroy() {
+        if (geminiNanoModelDelegate.isInitialized()) {
+            geminiNanoModel.close()
+        }
+        super.onDestroy()
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -130,7 +139,7 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "status" -> lifecycleScope.launch {
                         try {
-                            val status = Generation.getClient().checkStatus()
+                            val status = geminiNanoModel.checkStatus()
                             val label = when (status) {
                                 FeatureStatus.AVAILABLE -> "available"
                                 FeatureStatus.DOWNLOADABLE -> "downloadable"
@@ -144,13 +153,16 @@ class MainActivity : FlutterActivity() {
                     }
                     "download" -> lifecycleScope.launch {
                         try {
-                            Generation.getClient().download().collect { state ->
-                                when (state) {
-                                    DownloadStatus.DownloadCompleted -> result.success(mapOf("status" to "available"))
-                                    is DownloadStatus.DownloadFailed -> result.success(mapOf("status" to "failed"))
-                                    else -> Unit
-                                }
+                            val terminalState = geminiNanoModel.download().first { state ->
+                                state == DownloadStatus.DownloadCompleted ||
+                                    state is DownloadStatus.DownloadFailed
                             }
+                            val status = if (terminalState == DownloadStatus.DownloadCompleted) {
+                                "available"
+                            } else {
+                                "failed"
+                            }
+                            result.success(mapOf("status" to status))
                         } catch (_: Exception) {
                             result.success(mapOf("status" to "failed"))
                         }
@@ -161,7 +173,7 @@ class MainActivity : FlutterActivity() {
                             result.error("invalid_input", "Advisor context is invalid", null)
                         } else lifecycleScope.launch {
                             try {
-                                val model = Generation.getClient()
+                                val model = geminiNanoModel
                                 if (model.checkStatus() != FeatureStatus.AVAILABLE) {
                                     result.success(mapOf("status" to "unavailable"))
                                 } else {
