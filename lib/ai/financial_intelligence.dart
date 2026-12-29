@@ -33,6 +33,22 @@ class RecurringExpenseCandidate {
   final int averageIntervalDays;
 }
 
+class DebtPriorityCandidate {
+  const DebtPriorityCandidate({
+    required this.accountType,
+    required this.outstandingCents,
+    required this.interestRateBps,
+    required this.monthlyPaymentCents,
+    required this.minimumPaymentCents,
+  });
+
+  final String accountType;
+  final int outstandingCents;
+  final int interestRateBps;
+  final int? monthlyPaymentCents;
+  final int? minimumPaymentCents;
+}
+
 class FinancialSnapshot {
   const FinancialSnapshot({
     required this.incomeCents,
@@ -53,6 +69,7 @@ class FinancialSnapshot {
     required this.projectedNextMonthIncomeCents,
     required this.projectedNextMonthExpenseCents,
     required this.recurringExpenses,
+    required this.debtPriorities,
     required this.invalidDateCount,
     required this.insights,
   });
@@ -82,6 +99,7 @@ class FinancialSnapshot {
 
   /// Candidates only; users must confirm whether these are subscriptions/bills.
   final List<RecurringExpenseCandidate> recurringExpenses;
+  final List<DebtPriorityCandidate> debtPriorities;
   final int invalidDateCount;
   final List<FinancialInsight> insights;
 }
@@ -174,10 +192,30 @@ class FinancialIntelligenceEngine {
       0,
       (sum, account) => sum + _asInt(account['outstanding_cents']),
     );
-    final missingRates = activeAccounts.where((account) {
+    final debtAccounts = activeAccounts.where(
+      (account) => _asInt(account['outstanding_cents']) > 0,
+    ).toList();
+    final missingRates = debtAccounts.where((account) {
       final outstanding = _asInt(account['outstanding_cents']);
       return outstanding > 0 && account['interest_rate_bps'] == null;
     }).length;
+
+    final debtPriorities = missingRates.isEmpty
+        ? debtAccounts.map((account) => DebtPriorityCandidate(
+              accountType: account['account_type'] as String? ?? 'Debt account',
+              outstandingCents: _asInt(account['outstanding_cents']),
+              interestRateBps: _asInt(account['interest_rate_bps']),
+              monthlyPaymentCents: account['monthly_payment_cents'] is num
+                  ? _asInt(account['monthly_payment_cents'])
+                  : null,
+              minimumPaymentCents: account['minimum_payment_cents'] is num
+                  ? _asInt(account['minimum_payment_cents'])
+                  : null,
+            )).toList()
+        : <DebtPriorityCandidate>[];
+    debtPriorities.sort(
+      (a, b) => b.interestRateBps.compareTo(a.interestRateBps),
+    );
 
     final insights = <FinancialInsight>[];
     if (validEntries.isEmpty) {
@@ -327,6 +365,7 @@ class FinancialIntelligenceEngine {
       projectedNextMonthIncomeCents: projectedIncome,
       projectedNextMonthExpenseCents: projectedExpenses,
       recurringExpenses: List.unmodifiable(recurring),
+      debtPriorities: List.unmodifiable(debtPriorities),
       invalidDateCount: invalidDates,
       insights: List.unmodifiable(insights),
     );
