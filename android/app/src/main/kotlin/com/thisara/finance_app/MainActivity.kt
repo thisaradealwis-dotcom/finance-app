@@ -191,8 +191,6 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
-        // Off unless the user turns it on.
-        applyWeeklyScan()
         // Opens the calendar's own "new event" screen, so no permission is needed.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/calendar")
             .setMethodCallHandler { call, result ->
