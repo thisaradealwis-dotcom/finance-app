@@ -291,6 +291,13 @@ def main():
     tap('More', 'More tab')
     tap('AI Financial Advisor', 'AI Financial Advisor tile')
     see('AI Financial Advisor', 'Advisor screen')
+    see('On-device language model', 'checking Gemini bridge')
+    time.sleep(3)
+    if 'gemini' in sys.argv[1]:
+        if 'The API 24 core build' in screen():
+            fail('Gemini bridge was not packaged in the Gemini APK')
+    else:
+        see('The API 24 core build', 'core APK has no Gemini dependency')
     see('Ask the built-in offline Advisor', 'built-in offline engine')
     see('Optional LiteRT-LM local model', 'optional LiteRT-LM tier')
     adb('shell', 'input', 'keyevent', '4')
