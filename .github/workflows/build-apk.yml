@@ -78,6 +78,9 @@ jobs:
           mkdir -p android/app
           printf '%s\n' \
             '-keep class net.sqlcipher.** { *; }' \
+            '-keep class com.tom_roush.** { *; }' \
+            '-keep class org.bouncycastle.** { *; }' \
+            '-dontwarn org.bouncycastle.**' \
             '-keep class androidx.work.** { *; }' \
             '-keep class androidx.startup.** { *; }' \
             '-keep class * extends androidx.room.RoomDatabase { *; }' \
