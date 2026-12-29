@@ -8,14 +8,51 @@ import 'store.dart';
 const _genericStartupError =
     'The app could not open its encrypted records. Do not uninstall the app or clear its data. Retry, and seek technical support if the problem continues.';
 
+const _safeStartupDiagnostics = <String>{
+  'Secure database key was not returned.',
+  'Set a secure device PIN, pattern or password before opening financial records.',
+  'Authentication was cancelled. Your financial database remains locked.',
+  'This installation has an existing database that requires the approved encrypted migration. No records were changed.',
+  'The encrypted database key is unavailable. No replacement key was created.',
+  'The encrypted database is missing. The app did not create an empty replacement.',
+  'The encrypted database could not be unlocked. No records were changed.',
+  'Secure database migration state is unavailable.',
+  'Secure database migration is unavailable on this build.',
+  'Secure database setup could not be completed.',
+  'Secure database setup is unavailable on this build.',
+  'SQLCipher is not active. The financial database remains locked.',
+  'The encrypted database failed integrity validation.',
+  'A previous database migration needs recovery.',
+  'The legacy database is unavailable. No new database was created.',
+  'The legacy database format is not recognised.',
+  'A legacy retention file already exists.',
+  'SQLCipher is not active for the migration candidate.',
+  'The encrypted database did not match the source snapshot.',
+  'The encrypted database failed relationship validation.',
+  'The staged legacy database failed integrity validation.',
+  'Database integrity validation failed.',
+  'A bill attachment reference is invalid.',
+  'A bill attachment reference is not a regular file.',
+  'The source database is unavailable.',
+  'Conflicting database migration sidecars need recovery.',
+  'Symbolic links are not allowed in bill storage.',
+  'Conflicting bill-photo migration directories need manual recovery.',
+  'Bill-photo storage contains an unsupported link.',
+  'Bill-photo storage contains an unsafe path.',
+  'Bill-photo encryption verification failed.',
+  'The encrypted bill-photo directory does not match the original.',
+  'An encrypted bill photo is missing.',
+  'A bill photo is still stored without encryption.',
+  'Encrypted bill-photo content does not match the original.',
+};
+
 String safeStartupErrorMessage(Object error) {
   if (error is InsufficientStorageException) return error.userMessage;
-  // StateError messages in the database, key and migration layers are
-  // deliberately fixed, non-sensitive diagnostic messages. Other exception
-  // types may contain paths or platform details and remain generic.
   if (error is StateError) {
     final message = error.message;
-    if (message is String && message.isNotEmpty) return message;
+    if (message is String && _safeStartupDiagnostics.contains(message)) {
+      return message;
+    }
   }
   return _genericStartupError;
 }
