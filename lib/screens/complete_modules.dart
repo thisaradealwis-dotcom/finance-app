@@ -46,11 +46,11 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
           ..sort((a, b) => b.date.compareTo(a.date));
         _loading = false;
       });
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
         setState(() => _loading = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not load transactions: $e')),
+          SnackBar(content: Text('Could not load transactions.')),
         );
       }
     }
