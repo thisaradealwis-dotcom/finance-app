@@ -283,10 +283,23 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
     super.dispose();
   }
 
-  void _askOfflineQuestion(FinancialSnapshot snapshot) {
-    setState(() {
-      _questionAnswer = _questionService.answer(_questionController.text, snapshot);
-    });
+  Future<void> _askOfflineQuestion(FinancialSnapshot snapshot) async {
+    try {
+      final advanced = await _advancedData;
+      if (!mounted) return;
+      setState(() {
+        _questionAnswer = _questionService.answer(
+          _questionController.text,
+          snapshot,
+          advanced: advanced,
+        );
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _questionAnswer = _questionService.answer(_questionController.text, snapshot);
+      });
+    }
   }
 
   @override
