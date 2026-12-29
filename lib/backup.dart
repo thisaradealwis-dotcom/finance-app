@@ -10,8 +10,8 @@ bool backupIsOld(int lastMillis, DateTime now) =>
     lastMillis <= 0 ||
     now.millisecondsSinceEpoch - lastMillis > const Duration(days: 7).inMilliseconds;
 
-/// All records and bills as text, to move them to a new install or phone.
-/// Bill photos are not included; item-level bill details are included.
+/// Financial records, bills and durable SMS learning metadata as text.
+/// EncryptedBackupBundle adds the referenced bill photos before encryption.
 class Backup {
   Backup(
     this.entries,
