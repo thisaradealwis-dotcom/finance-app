@@ -75,4 +75,64 @@ void main() {
     expect(await LiteRtLmService().explain([insight]), isNull);
     expect(called, isFalse);
   });
+  test('new spending insights send only allowlisted numeric evidence', () async {
+    String? prompt;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'explain') {
+        prompt = (call.arguments as Map<Object?, Object?>)['prompt'] as String;
+        return {'status': 'success', 'text': 'Review the unusual amount.'};
+      }
+      return {'status': 'ready'};
+    });
+    const insight = FinancialInsight(
+      id: 'unusual-expense-amounts',
+      title: 'PRIVATE_MERCHANT_NAME',
+      message: 'PRIVATE_NOTE_TEXT',
+      severity: 'warning',
+      confidence: 0.8,
+      evidence: {
+        'unusual_count': 1,
+        'categories_above_average': 2,
+        'private_label': 999999,
+      },
+    );
+    expect(await LiteRtLmService().explain([insight]), 'Review the unusual amount.');
+    expect(prompt, contains('unusual-expense-amounts'));
+    expect(prompt, contains('categories_above_average'));
+    expect(prompt, isNot(contains('PRIVATE_MERCHANT_NAME')));
+    expect(prompt, isNot(contains('PRIVATE_NOTE_TEXT')));
+    expect(prompt, isNot(contains('999999')));
+  });
+
+  test('recurring transfer insights expose only numeric aggregates', () async {
+    String? prompt;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'explain') {
+        prompt = (call.arguments as Map<Object?, Object?>)['prompt'] as String;
+        return {'status': 'success', 'text': 'Review the standing transfer.'};
+      }
+      return {'status': 'ready'};
+    });
+    const insight = FinancialInsight(
+      id: 'recurring-transfer-candidates',
+      title: 'PRIVATE_ACCOUNT_LABEL',
+      message: 'PRIVATE_TRANSFER_DESCRIPTION',
+      severity: 'info',
+      confidence: 0.8,
+      evidence: {
+        'transfer_candidate_count': 1,
+        'expected_transfer_30_days_cents': 45000,
+        'private_label': 999999,
+      },
+    );
+    expect(await LiteRtLmService().explain([insight]), 'Review the standing transfer.');
+    expect(prompt, contains('recurring-transfer-candidates'));
+    expect(prompt, contains('45000'));
+    expect(prompt, isNot(contains('PRIVATE_ACCOUNT_LABEL')));
+    expect(prompt, isNot(contains('PRIVATE_TRANSFER_DESCRIPTION')));
+    expect(prompt, isNot(contains('999999')));
+  });
+
 }

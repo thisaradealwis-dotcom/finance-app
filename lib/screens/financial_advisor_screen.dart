@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../ai/financial_intelligence.dart';
+import '../ai/financial_intelligence_v2.dart';
 import '../ai/gemini_nano_service.dart';
 import '../ai/litert_lm_service.dart';
 import '../ai/financial_question_service.dart';
 import '../due.dart';
 import '../entry.dart';
+import '../matching.dart';
 import '../store.dart';
 
 class FinancialAdvisorScreen extends StatefulWidget {
@@ -19,6 +21,11 @@ class FinancialAdvisorScreen extends StatefulWidget {
 
 class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
   late Future<FinancialSnapshot> _data;
+  late Future<FinancialIntelligenceV2Snapshot> _advancedData;
+  List<Entry> _loadedEntries = const [];
+  List<Due> _loadedDues = const [];
+  List<Link> _loadedLinks = const [];
+  List<Map<String, Object?>> _loadedAccounts = const [];
   late Future<String> _modelStatus;
   late Future<String> _liteRtStatus;
   final GeminiNanoService _nano = GeminiNanoService();
@@ -41,6 +48,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
 
   void _refresh() {
     _data = _load();
+    _advancedData = _loadAdvanced();
     _modelStatus = _nano.status();
     _liteRtStatus = _liteRt.status();
   }
@@ -50,14 +58,178 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
       widget.store.all(),
       widget.store.unpaidDues(),
       widget.store.financialAccounts(),
+      widget.store.links(),
     ]);
+    _loadedEntries = values[0] as List<Entry>;
+    _loadedDues = values[1] as List<Due>;
+    _loadedAccounts = values[2] as List<Map<String, Object?>>;
+    _loadedLinks = values[3] as List<Link>;
     return const FinancialIntelligenceEngine().analyse(
-      entries: values[0] as List<Entry>,
-      dues: values[1] as List<Due>,
-      accounts: values[2] as List<Map<String, Object?>>,
+      entries: _loadedEntries,
+      dues: _loadedDues,
+      accounts: _loadedAccounts,
       asOf: DateTime.now(),
     );
   }
+
+  Future<FinancialIntelligenceV2Snapshot> _loadAdvanced() async {
+    await _data;
+    return const FinancialIntelligenceV2Engine().analyse(
+      entries: _loadedEntries,
+      links: _loadedLinks,
+      accounts: _loadedAccounts,
+      asOf: DateTime.now(),
+    );
+  }
+
+  String _day(DateTime date) => date.toIso8601String().substring(0, 10);
+
+  Widget _advancedIntelligence() => FutureBuilder<FinancialIntelligenceV2Snapshot>(
+        future: _advancedData,
+        builder: (context, result) {
+          if (result.connectionState == ConnectionState.waiting) {
+            return const Padding(
+              padding: EdgeInsets.all(16),
+              child: Center(child: CircularProgressIndicator()),
+            );
+          }
+          if (result.hasError || result.data == null) {
+            return const Card(
+              child: Padding(
+                padding: EdgeInsets.all(14),
+                child: Text('Expanded financial intelligence is temporarily unavailable. Existing recorded totals remain available above.'),
+              ),
+            );
+          }
+          final data = result.data!;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 20),
+              const Text('Financial Intelligence',
+                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+              const Text('These are local, evidence-based estimates. Pattern matches require your review; the app does not automatically reclassify transactions.'),
+              if (data.recurringPayments.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                const Text('Recurring payments, subscriptions and transfers',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+                _metric('Likely recurring payments next 30 days',
+                    data.expectedRecurringPaymentsNext30DaysCents),
+                _metric('Likely recurring outgoing transfers next 30 days',
+                    data.expectedRecurringTransfersNext30DaysCents),
+                Text('${data.expectedRecurringPaymentsNext30DaysCount} payment candidate(s) and ${data.expectedRecurringTransfersNext30DaysCount} transfer candidate(s) are expected in the next 30 days. Payment candidates may overlap with bills already recorded below.'),
+                for (final item in data.recurringPayments)
+                  Card(
+                    child: ListTile(
+                      title: Text(item.merchant),
+                      subtitle: Text(
+                        '${item.kind.name} · ${item.category} · ${item.cadence.name}'
+                        '${item.sourceAccount.isEmpty ? '' : ' · From ${item.sourceAccount}'} · '
+                        '${item.occurrences} occurrences · ${(item.confidence * 100).round()}% pattern confidence\n'
+                        'Last: ${_day(item.lastPaymentDate)} · Next expected: ${_day(item.nextExpectedDate)}\n'
+                        'Range: ${_money(item.minimumAmountCents)}–${_money(item.maximumAmountCents)}',
+                      ),
+                      trailing: Text(_money(item.typicalAmountCents)),
+                    ),
+                  ),
+              ] else
+                const Text('No reliable recurring-payment or transfer pattern found yet. Three or more similarly timed transactions are required.'),
+              const SizedBox(height: 12),
+              const Text('Transfers between accounts',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+              _metricText('Confirmed transfer pairs', '${data.transfers.pairs.length.toString()}'),
+              _metric('Confirmed transfer outflow', data.transfers.outflowCents),
+              _metric('Confirmed transfer inflow', data.transfers.inflowCents),
+              _metricText('Unpaired confirmed transfer lines',
+                  data.transfers.unpairedConfirmedCount.toString()),
+              if (data.transfers.reviewCandidates.isNotEmpty) ...[
+                const Text('Possible transfers awaiting review'),
+                for (final item in data.transfers.reviewCandidates)
+                  Card(
+                    child: ListTile(
+                      title: Text(item.description),
+                      subtitle: Text('${item.account} · ${_day(item.date)} · ${item.moneyIn ? 'Money in' : 'Money out'}'),
+                      trailing: Text(_money(item.amountCents)),
+                    ),
+                  ),
+              ],
+              const SizedBox(height: 12),
+              const Text('Debt and repayment position',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+              _metric('Total outstanding debt', data.debt.totalOutstandingCents),
+              _metric('Estimated monthly interest (confirmed rates only)', data.debt.estimatedMonthlyInterestCents),
+              _metric('Scheduled loan/lease payments', data.debt.scheduledMonthlyPaymentsCents),
+              _metric('Current card minimum payments', data.debt.currentCardMinimumsCents),
+              _metricText('Loan/lease payment to income ratio',
+                  data.debt.debtServiceRatio == null
+                      ? null
+                      : (data.debt.debtServiceRatio! * 100).toStringAsFixed(1),
+                  suffix: data.debt.debtServiceRatio == null ? '' : '%'),
+              if (data.debt.accounts.isNotEmpty)
+                for (final account in data.debt.accounts)
+                  Card(
+                    child: ListTile(
+                      title: Text(account.name),
+                      subtitle: Text(
+                        '${account.accountType} · Rate: ${account.interestRateBps == null ? 'not confirmed' : (account.interestRateBps! / 100).toStringAsFixed(2) + '%'}'
+                        '${account.estimatedMonthlyInterestCents == null ? '' : '\nEstimated monthly interest: ${_money(account.estimatedMonthlyInterestCents!)}'}'
+                        '${account.monthlyPaymentCents == null ? '' : '\nScheduled payment: ${_money(account.monthlyPaymentCents!)}'}'
+                        '${account.currentMinimumPaymentCents == null ? '' : '\nCurrent card minimum: ${_money(account.currentMinimumPaymentCents!)}'}'
+                        '${account.estimatedPayoffMonths == null ? '' : '\nEstimated payoff: ${account.estimatedPayoffMonths} months (fixed payment/rate; no fees or new borrowing assumed)'}',
+                      ),
+                      trailing: Text(_money(account.outstandingCents)),
+                    ),
+                  ),
+              Text('Interest and payoff figures are estimates using the recorded balance, confirmed APR and fixed payment. Fees, rate changes, payment timing and new borrowing are not modelled.'),
+              if (data.debt.accountsMissingInterestRate > 0 ||
+                  data.debt.accountsMissingPaymentAmount > 0)
+                Text('Missing confirmed rates: ${data.debt.accountsMissingInterestRate}. Missing loan/lease payment amounts: ${data.debt.accountsMissingPaymentAmount}. Incomplete data limits repayment estimates.'),
+              const SizedBox(height: 12),
+              const Text('Spending trends and budget pressure',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+              for (final trend in data.spendingTrends.take(10))
+                Card(
+                  child: ListTile(
+                    title: Text(trend.category),
+                    subtitle: Text(
+                      'This month to date: ${_money(trend.currentMonthToDateCents)} · Previous month to same day: ${_money(trend.previousMonthToDateCents)}'
+                      '${trend.threeMonthAverageCents == null ? '' : '\n3-month average: ${_money(trend.threeMonthAverageCents!)} · Projected month-end: ${_money(trend.projectedMonthEndCents)}'}'
+                      '${trend.aboveRecentAverage ? '\nPacing above recent average — review this category.' : ''}',
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 12),
+              const Text('Unusual expense amounts',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+              const Text('These amounts are unusually high against the recorded category history. This is not fraud detection.'),
+              if (data.unusualExpenses.isEmpty)
+                const Text('No unusual expense amounts were detected with the current sample sizes.')
+              else
+                for (final item in data.unusualExpenses)
+                  Card(
+                    child: ListTile(
+                      title: Text(item.merchant),
+                      subtitle: Text('${item.category} · ${_day(item.date)} · Category median: ${_money(item.categoryMedianCents)} · ${item.multipleOfMedian.toStringAsFixed(1)}× median'),
+                      trailing: Text(_money(item.amountCents)),
+                    ),
+                  ),
+              const SizedBox(height: 8),
+              for (final insight in data.insights)
+                Card(
+                  child: ListTile(
+                    title: Text(insight.title),
+                    subtitle: Text(insight.message),
+                    trailing: Text(insight.severity.toUpperCase()),
+                  ),
+                ),
+              Text(
+                'Expanded analysis excluded ${data.invalidDateCount} active records with invalid dates. Confirmed transfers come only from statement lines marked as transfers. Recurrence and unusual-spending results are review candidates, not automatic decisions.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          );
+        },
+      );
 
   String _money(int cents) => 'LKR ${formatCents(cents)}';
 
@@ -80,7 +252,21 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
       _explaining = true;
       _explanation = null;
     });
-    final explanation = await _nano.explain(insights);
+    var combined = List<FinancialInsight>.from(insights);
+    try {
+      final advanced = await _advancedData;
+      combined.addAll(advanced.insights.map((item) => FinancialInsight(
+        id: item.id,
+        title: item.title,
+        message: item.message,
+        severity: item.severity,
+        confidence: 0.75,
+        evidence: item.evidence,
+      )));
+    } catch (_) {
+      // The base offline analysis remains explainable if the expanded read fails.
+    }
+    final explanation = await _nano.explain(combined);
     if (!mounted) return;
     setState(() {
       _explaining = false;
@@ -105,7 +291,21 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
       _explainingWithLiteRt = true;
       _liteRtExplanation = null;
     });
-    final explanation = await _liteRt.explain(insights);
+    var combined = List<FinancialInsight>.from(insights);
+    try {
+      final advanced = await _advancedData;
+      combined.addAll(advanced.insights.map((item) => FinancialInsight(
+        id: item.id,
+        title: item.title,
+        message: item.message,
+        severity: item.severity,
+        confidence: 0.75,
+        evidence: item.evidence,
+      )));
+    } catch (_) {
+      // The base offline analysis remains explainable if the expanded read fails.
+    }
+    final explanation = await _liteRt.explain(combined);
     if (!mounted) return;
     setState(() {
       _explainingWithLiteRt = false;
@@ -120,10 +320,23 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
     super.dispose();
   }
 
-  void _askOfflineQuestion(FinancialSnapshot snapshot) {
-    setState(() {
-      _questionAnswer = _questionService.answer(_questionController.text, snapshot);
-    });
+  Future<void> _askOfflineQuestion(FinancialSnapshot snapshot) async {
+    try {
+      final advanced = await _advancedData;
+      if (!mounted) return;
+      setState(() {
+        _questionAnswer = _questionService.answer(
+          _questionController.text,
+          snapshot,
+          advanced: advanced,
+        );
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _questionAnswer = _questionService.answer(_questionController.text, snapshot);
+      });
+    }
   }
 
   @override
@@ -440,6 +653,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                 'These figures reflect entered/imported records, not a verified bank balance or complete net worth.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
+              _advancedIntelligence(),
             ],
           );
         },
