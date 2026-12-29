@@ -20,6 +20,7 @@ allowed = {
     "android.permission.RECEIVE_BOOT_COMPLETED",
     "android.permission.FOREGROUND_SERVICE",
     "com.thisara.finance_app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+    "com.thisara.finance_app.qa.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
 }
 required = {
     "android.permission.READ_SMS",
