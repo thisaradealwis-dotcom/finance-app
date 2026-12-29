@@ -225,7 +225,7 @@ jobs:
           if [ ! -f "$GRADLE_FILE" ]; then GRADLE_FILE="android/app/build.gradle"; fi
           test -f "$GRADLE_FILE"
           python3 - "$GRADLE_FILE" <<'PY'
-          import pathlib, sys
+          import pathlib, re, sys
           path = pathlib.Path(sys.argv[1])
           content = path.read_text()
           replacements = (
