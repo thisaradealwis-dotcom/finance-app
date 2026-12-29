@@ -22,6 +22,12 @@ class LiteRtLmService {
     'overdue-commitments',
     'upcoming-commitments',
     'missing-interest-rates',
+    'recurring-payment-candidates',
+    'confirmed-account-transfers',
+    'possible-transfer-review',
+    'debt-position-summary',
+    'unusual-expense-amounts',
+    'spending-pace-above-average',
   };
 
   static const Set<String> _allowedEvidenceKeys = {
@@ -39,6 +45,22 @@ class LiteRtLmService {
     'overdue_amount_cents',
     'upcoming_due_cents',
     'accounts_missing_interest_rate',
+    'candidate_count',
+    'occurrence_count',
+    'expected_next_30_days_cents',
+    'confirmed_lines',
+    'paired_transfers',
+    'unpaired_lines',
+    'outflow_cents',
+    'inflow_cents',
+    'review_candidates',
+    'outstanding_cents',
+    'monthly_interest_cents',
+    'scheduled_monthly_payment_cents',
+    'missing_interest_rates',
+    'missing_payment_amounts',
+    'unusual_count',
+    'categories_above_average',
   };
 
   Future<String> status() async {
