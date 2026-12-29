@@ -761,6 +761,26 @@ class FinancialIntelligenceV2Engine {
   int _asInt(Object? value) => value is num ? value.toInt() : 0;
 }
 
+class _RecurringRecord {
+  const _RecurringRecord({
+    required this.id,
+    required this.date,
+    required this.amountCents,
+    required this.note,
+    required this.category,
+    this.sourceAccount = '',
+    this.isTransfer = false,
+  });
+
+  final String id;
+  final String date;
+  final int amountCents;
+  final String note;
+  final String category;
+  final String sourceAccount;
+  final bool isTransfer;
+}
+
 class _Payoff {
   const _Payoff(this.months, this.interestCents);
   final int months;
