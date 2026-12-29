@@ -758,4 +758,47 @@ void main() {
     expect(await store.smsSourceRule('BANK', 'purchase'), 'ignore');
   });
 
+
+  test('restore rejects unexpected SMS payload fields before writing', () async {
+    final backup = Backup(
+      const [],
+      const [],
+      const [],
+      const [],
+      const [],
+      [
+        {'sender_key': 'BANK', 'display_name': 'BANK', 'status': 'approved',
+         'updated_at': 10, 'raw_body': 'must never enter backup restore'},
+      ],
+    );
+    expect(() => store.restore(backup), throwsArgumentError);
+    expect(await store.smsSources(), isEmpty);
+  });
+
+  test('restoring an older backup never undismisses a local SMS offer', () async {
+    const offer = {
+      'id': 'offer-1',
+      'sender_key': 'BANK',
+      'fingerprint': 'fp-offer',
+      'received_at': 10,
+      'masked_body': 'Sample bank offer',
+    };
+    await database.insert('sms_offers', {...offer, 'dismissed': 1});
+    final backup = Backup(
+      const [],
+      const [],
+      const [],
+      const [],
+      const [],
+      const [],
+      const [],
+      const [],
+      const [],
+      [{...offer, 'dismissed': 0}],
+    );
+
+    await store.restore(backup);
+    expect((await database.query('sms_offers')).single['dismissed'], 1);
+  });
+
 }
