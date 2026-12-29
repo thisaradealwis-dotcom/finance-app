@@ -7,9 +7,7 @@ import androidx.work.WorkerParameters
 /**
  * Deliberately disabled security stub.
  *
- * The previous implementation persisted SMS sender/body data through ordinary
- * SQLiteDatabase access to finance.db. That bypasses the SQLCipher Store and
- * must never run. Background scanning remains disabled until the separately
+ * Background scanning remains disabled until the separately
  * approved encrypted-staging design is implemented and verified.
  *
  * Foreground, user-initiated SMS reading is handled by MainActivity and the
