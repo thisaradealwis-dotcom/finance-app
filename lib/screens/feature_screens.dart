@@ -18,7 +18,7 @@ class AdvisorScreen extends StatelessWidget {
               return const Center(child: CircularProgressIndicator());
             }
             if (snapshot.hasError) {
-              return Center(child: Text('Could not load your records: ${snapshot.error}'));
+              return Center(child: Text('Your records could not be loaded. Please try again later.'));
             }
             final entries = snapshot.data ?? [];
             var income = 0;
@@ -102,7 +102,7 @@ class FreedomScreen extends StatelessWidget {
               return const Center(child: CircularProgressIndicator());
             }
             if (snapshot.hasError) {
-              return Center(child: Text('Could not load your records: ${snapshot.error}'));
+              return Center(child: Text('Your records could not be loaded. Return to the screen and try again.'));
             }
             final entries = snapshot.data ?? [];
             var income = 0;
