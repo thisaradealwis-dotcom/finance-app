@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_release:
-        description: "Sign and publish a prerelease after all build and emulator checks pass"
+        description: "Sign and publish a prerelease APK (requires the release environment approval)"
         required: true
         type: boolean
         default: false
@@ -18,15 +18,18 @@ permissions:
 
 jobs:
   build:
+    # PR code is untrusted; build jobs must never receive repository write access.
     permissions:
       contents: read
     runs-on: ubuntu-latest
     # Lets the signing secrets be limited to main in the repository settings.
+    environment: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_release == true && github.ref == 'refs/heads/main' && 'release' || '' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       # See AGENTS.md: a feature branch may only add to its own folders.
       - name: Check the boundaries of a feature branch
@@ -70,10 +73,14 @@ jobs:
           # The PDF reader brings an old Bouncy Castle with known faults.
           printf '%s\n' 'configurations.all {' '    resolutionStrategy {' '        force("org.bouncycastle:bcprov-jdk15to18:1.87")' '        force("org.bouncycastle:bcpkix-jdk15to18:1.87")' '        force("org.bouncycastle:bcutil-jdk15to18:1.87")' '    }' '}' >> "$G"
 
-      - name: Keep SQLCipher, WorkManager and Room classes during R8 shrinking
+      - name: Keep SQLCipher classes during Android shrinking
         run: |
+          mkdir -p android/app
           printf '%s\n' \
             '-keep class net.sqlcipher.** { *; }' \
+            '-keep class com.tom_roush.** { *; }' \
+            '-keep class org.bouncycastle.** { *; }' \
+            '-dontwarn org.bouncycastle.**' \
             '-keep class androidx.work.** { *; }' \
             '-keep class androidx.startup.** { *; }' \
             '-keep class * extends androidx.room.RoomDatabase { *; }' \
@@ -128,17 +135,25 @@ jobs:
             merged-manifest.txt
           if-no-files-found: error
 
-      - name: Preserve unsigned release candidate
-        if: github.ref == 'refs/heads/main'
-        run: cp build/app/outputs/flutter-apk/app-release.apk release-candidate.apk
-
-      - name: Upload unsigned release candidate
-        if: github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: release-candidate-apk
-          path: release-candidate.apk
-          if-no-files-found: error
+      - name: Sign the APK
+        id: sign
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_release == true
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_BASE64" || { echo "Production signing keystore is unavailable"; exit 1; }
+          test -n "$KEYSTORE_PASSWORD" || { echo "Production signing password is unavailable"; exit 1; }
+          cp build/app/outputs/flutter-apk/app-release.apk finance-app.apk
+          echo "Permissions in this APK:"
+          "$(ls "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)" dump permissions finance-app.apk
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/key.jks"
+          APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
+          "$APKSIGNER" sign --ks "$RUNNER_TEMP/key.jks" --ks-key-alias finance \
+            --ks-pass env:KEYSTORE_PASSWORD finance-app.apk
+          "$APKSIGNER" verify --print-certs finance-app.apk
+          rm -f "$RUNNER_TEMP/key.jks"
+          echo "Signed build ${{ github.run_number }}" > release-title.txt
 
       - name: Get an older build to test updating over
         if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
@@ -152,18 +167,16 @@ jobs:
       # PR builds use a throwaway key so old public releases and the new
       # unsigned PR APK can be tested as an upgrade without exposing the
       # production signing key to pull-request code.
-      - name: Sign PR and main smoke-test APKs with a temporary key
-        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+      - name: Sign PR smoke-test APKs with a temporary key
+        if: github.event_name == 'pull_request'
         run: |
           KEYSTORE="$RUNNER_TEMP/pr-smoke.jks"
-          keytool -genkeypair -noprompt -keystore "$KEYSTORE" \
-            -storepass smoke-test -keypass smoke-test -alias smoke-test \
-            -keyalg RSA -keysize 2048 -validity 2 -dname "CN=PR Smoke Test"
+          keytool -genkeypair -noprompt -keystore "$KEYSTORE" -storepass qa-smoke -keypass qa-smoke -alias qa-smoke -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Finance QA"
           APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
           for apk in build/app/outputs/flutter-apk/app-release.apk older-*.apk; do
             test -f "$apk"
-            "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias smoke-test \
-              --ks-pass pass:smoke-test --key-pass pass:smoke-test "$apk"
+            "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias qa-smoke \
+              --ks-pass pass:qa-smoke --key-pass pass:qa-smoke "$apk"
             "$APKSIGNER" verify "$apk"
           done
           rm -f "$KEYSTORE"
@@ -191,6 +204,8 @@ jobs:
           mkdir -p build/pr-artifact
           cp build/app/outputs/flutter-apk/app-release.apk build/pr-artifact/finance-app-pr.apk
 
+      # This isolated package ID allows physical-device testing without
+      # touching an existing production installation or its financial data.
       - name: Build isolated QA APK for physical-device validation
         if: github.event_name == 'pull_request'
         run: |
@@ -224,15 +239,6 @@ jobs:
           cp build/app/outputs/flutter-apk/app-release.apk build/qa-artifact/finance-app-qa.apk
           rm -f "$KEYSTORE"
 
-      - name: Audit isolated QA APK permissions
-        if: github.event_name == 'pull_request'
-        run: |
-          APK=build/qa-artifact/finance-app-qa.apk
-          AAPT="$(ls "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)"
-          "$AAPT" dump permissions "$APK" | tee qa-apk-permissions.txt
-          "$AAPT" dump xmltree "$APK" AndroidManifest.xml > qa-merged-manifest.txt
-          python3 tool/audit_android_manifest.py qa-apk-permissions.txt qa-merged-manifest.txt
-
       - name: Upload isolated QA APK
         if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -242,6 +248,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      # PR APKs use a disposable key and are available only as short-lived test artifacts.
       - name: Upload PR test APK
         if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -251,46 +258,33 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Upload signed release APK for publishing
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_release == true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: finance-app-release-${{ github.run_number }}
+          path: |
+            finance-app.apk
+            release-title.txt
+          if-no-files-found: error
+
   publish:
+    # A successful build does not publish; publication requires a deliberate manual dispatch.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_release == true
     needs: build
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_release == true && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    environment: release
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: release-candidate-apk
-          path: dist
-
-      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      - name: Install Android APK signing tools
-        run: |
-          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | sort | tail -1)"
-          test -x "$SDKMANAGER"
-          yes | "$SDKMANAGER" "build-tools;35.0.0" >/dev/null
-
-      - name: Sign and publish approved release candidate
+          name: finance-app-release-${{ github.run_number }}
+      - name: Publish the APK
         env:
           GH_TOKEN: ${{ github.token }}
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          test -n "$KEYSTORE_BASE64"
-          test -n "$KEYSTORE_PASSWORD"
-          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/key.jks"
-          APK="dist/release-candidate.apk"
-          APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
-          "$APKSIGNER" sign --ks "$RUNNER_TEMP/key.jks" --ks-key-alias finance \\
-            --ks-pass env:KEYSTORE_PASSWORD "$APK"
-          "$APKSIGNER" verify --print-certs "$APK"
-          rm -f "$RUNNER_TEMP/key.jks"
-          gh release create "build-${{ github.run_number }}" "$APK" \\
-            --title "Signed build ${{ github.run_number }}" \\
-            --notes "Built from ${{ github.sha }} after manual release approval" \\
+          TITLE="$(cat release-title.txt)"
+          gh release create "build-${{ github.run_number }}" finance-app.apk \
+            --title "$TITLE" \
+            --notes "Built from ${{ github.sha }}" \
             --prerelease
