@@ -1,13 +1,13 @@
 import 'dart:io';
 
 import 'package:finance_app/backup.dart';
+import 'package:finance_app/bill_attachment_cipher.dart';
 import 'package:finance_app/bill_item.dart';
 import 'package:finance_app/due.dart';
 import 'package:finance_app/entry.dart';
 import 'package:finance_app/matching.dart';
 import 'package:finance_app/store.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -610,6 +610,27 @@ void main() {
         containsPair('description', 'Tea'));
   });
 
+
+  test('stores bill photographs encrypted and decrypts only through Store', () async {
+    const databaseKey = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=';
+    store = Store.testingWithEncryption(database, billDirectory, databaseKey);
+    final sourceDirectory =
+        await Directory.systemTemp.createTemp('finance-bill-source-');
+    try {
+      final plaintext = List<int>.generate(2048, (index) => index % 239);
+      final source = File('${sourceDirectory.path}/source.jpg');
+      await source.writeAsBytes(plaintext);
+
+      final name = await store.keepBill(source.path);
+      final stored = await File('${billDirectory.path}/$name').readAsBytes();
+
+      expect(BillAttachmentCipher.isEncrypted(stored), isTrue);
+      expect(stored, isNot(plaintext));
+      expect(await store.readBillBytes(name), plaintext);
+    } finally {
+      await sourceDirectory.delete(recursive: true);
+    }
+  });
 
   test('persists discounts as negative adjustment rows', () async {
     final parent = Entry(
