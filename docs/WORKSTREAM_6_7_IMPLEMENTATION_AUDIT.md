@@ -75,3 +75,8 @@ This document records the verified state of the repository before production int
 ## Completion criteria
 
 Neither workstream is complete until its production code is integrated, all relevant automated tests pass on the exact commit, the security gates above are satisfied, and Android QA evidence is recorded. A green build alone is insufficient.
+
+
+## Integrated security and CI status — 30 Dec 2026
+
+The Share-to-Finance branch is stacked on the SQLCipher/encrypted-recovery implementation. It retains the 100 KB input bound, text/plain and text/html only, cold/warm start handling, explicit review before saving, duplicate detection, and sensitive-content rejection. CI audits the merged APK for both SEND intent filters and confirms the application still has no INTERNET permission. Background SMS scanning remains disabled until encrypted staging is separately implemented.
