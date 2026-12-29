@@ -81,8 +81,8 @@ def type_in(text):
 
 
 
-def share_email(mode):
-    """A selected receipt opens review on warm and cold Android share intents."""
+def share_email(mode, approve=False, duplicate=False):
+    """A shared receipt is reviewed first, saved only on approval, and deduplicated."""
     receipt = (
         "PickMe Trip Receipt\\n"
         "Trip ID - 1000000001\\n"
@@ -104,11 +104,30 @@ def share_email(mode):
         '-n', PKG + '/.MainActivity',
     )
     alive('shared email ' + mode, 8)
-    see('Add expense', mode + ' share opens receipt review')
-    print('ok: shared receipt is awaiting explicit approval (' + mode + ')')
+    if duplicate:
+        see('This receipt was already added.', 'duplicate share is recognised')
+        if find('Add expense'):
+            fail('duplicate receipt still offers an Add expense action')
+    else:
+        see('Add expense', mode + ' share opens receipt review')
+        if approve:
+            tap('Add expense', 'user approves the shared receipt')
+            see('Added to your records.', 'approved receipt is saved')
+        else:
+            print('ok: shared receipt is awaiting explicit approval (' + mode + ')')
     adb('shell', 'input', 'keyevent', '4')
     alive('close shared receipt review ' + mode, 3)
-
+    tap('Activity', 'checking shared receipt ledger state')
+    time.sleep(2)
+    if approve:
+        see('Transport', 'approved receipt appears in the ledger')
+    elif duplicate:
+        see('Transport', 'existing approved receipt remains in the ledger')
+    elif find('Transport'):
+        fail('shared receipt was saved before user approval')
+    else:
+        print('ok: unapproved shared receipt was not saved')
+    tap('Home', 'returning Home after share verification')
 
 def import_statement():
     """Opens a locked, made-up statement and saves it."""
@@ -310,7 +329,8 @@ def main():
     see('Tax report', 'tax screen')
     adb('shell', 'input', 'keyevent', '4')
     share_email('warm')
-    share_email('cold')
+    share_email('cold', approve=True)
+    share_email('warm', duplicate=True)
     tap('Email receipts', 'email receipts')
     see('Read receipt', 'email receipt screen')
     adb('shell', 'input', 'keyevent', '4')
