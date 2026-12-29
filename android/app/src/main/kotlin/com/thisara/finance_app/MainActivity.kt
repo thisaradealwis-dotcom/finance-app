@@ -14,6 +14,7 @@ import android.provider.CalendarContract
 import android.provider.Telephony
 import androidx.lifecycle.lifecycleScope
 import com.google.mlkit.genai.prompt.FeatureStatus
+import com.google.mlkit.genai.prompt.DownloadStatus
 import com.google.mlkit.genai.prompt.Generation
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -29,6 +30,7 @@ import com.tom_roush.pdfbox.text.PDFTextStripper
 import io.flutter.embedding.android.FlutterActivity
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
@@ -138,6 +140,19 @@ class MainActivity : FlutterActivity() {
                             result.success(mapOf("status" to label))
                         } catch (_: Exception) {
                             result.success(mapOf("status" to "unavailable"))
+                        }
+                    }
+                    "download" -> lifecycleScope.launch {
+                        try {
+                            Generation.getClient().download().collect { state ->
+                                when (state) {
+                                    DownloadStatus.DownloadCompleted -> result.success(mapOf("status" to "available"))
+                                    is DownloadStatus.DownloadFailed -> result.success(mapOf("status" to "failed"))
+                                    else -> Unit
+                                }
+                            }
+                        } catch (_: Exception) {
+                            result.success(mapOf("status" to "failed"))
                         }
                     }
                     "explain" -> {
