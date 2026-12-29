@@ -52,3 +52,20 @@ if "proguard-rules.pro" not in updated[open_index:end_index]:
     raise SystemExit("Release build does not reference proguard-rules.pro")
 
 print(f"Configured release shrinker rules in {gradle_file}")
+
+rules_file = Path("android/app/proguard-rules.pro")
+if not rules_file.is_file():
+    raise SystemExit("Release ProGuard rules file was not generated")
+rules = rules_file.read_text()
+required_rules = [
+    "-keep class net.sqlcipher.** { *; }",
+    "-keep class androidx.work.** { *; }",
+    "-keep class androidx.startup.** { *; }",
+    "-keep class * extends androidx.room.RoomDatabase { *; }",
+]
+missing_rules = [rule for rule in required_rules if rule not in rules]
+if missing_rules:
+    raise SystemExit(
+        "Release ProGuard rules are missing required SQLCipher/WorkManager/Room "
+        "preservation rules: " + ", ".join(missing_rules)
+    )
