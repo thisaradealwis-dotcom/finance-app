@@ -87,7 +87,7 @@ jobs:
           }
           GRADLE
           # LiteRT-LM 0.16.1 requires Kotlin 2.2+ metadata support.
-          grep -R -E 'org.jetbrains.kotlin.android.*2\\.2\\.' android/settings.gradle.kts
+          grep -R 'org.jetbrains.kotlin.android.*version "2.2.' android/settings.gradle.kts
 
       - name: Prepare bundled offline OCR language models
         run: bash tool/prepare_ocr_assets.sh
