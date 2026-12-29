@@ -80,6 +80,7 @@ jobs:
               implementation("com.tom-roush:pdfbox-android:2.0.27.0")
               implementation("androidx.work:work-runtime-ktx:2.10.0")
               implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+              implementation("androidx.annotation:annotation:1.9.1")
               // Pin a Kotlin 2.2-compatible LiteRT-LM release; models are user-selected.
               implementation("com.google.ai.edge.litertlm:litertlm-android:0.16.1")
               add("geminiImplementation", "com.google.mlkit:genai-prompt:1.0.0")
