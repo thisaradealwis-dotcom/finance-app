@@ -575,7 +575,7 @@ class LegacyDatabaseMigration {
 
       final sourceForeignKeys = await _foreignKeySignature(source, name);
       final encryptedForeignKeys = await _foreignKeySignature(encrypted, name);
-      if (sourceForeignKeys.join('\\n') != encryptedForeignKeys.join('\\n')) {
+      if (jsonEncode(sourceForeignKeys) != jsonEncode(encryptedForeignKeys)) {
         throw StateError('The encrypted database did not preserve source relationships.');
       }
     }
