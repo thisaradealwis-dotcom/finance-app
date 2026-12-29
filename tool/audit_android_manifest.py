@@ -19,6 +19,7 @@ allowed = {
     "android.permission.ACCESS_NETWORK_STATE",
     "android.permission.RECEIVE_BOOT_COMPLETED",
     "android.permission.FOREGROUND_SERVICE",
+    "com.google.android.apps.aicore.service.BIND_SERVICE",
     "com.thisara.finance_app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
     "com.thisara.finance_app.qa.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
 }
