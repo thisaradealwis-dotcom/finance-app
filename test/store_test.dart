@@ -674,4 +674,88 @@ void main() {
     expect(restored.billItems.last.isAdjustment, isTrue);
     expect(restored.billItems.last.amountCents, -1000);
   });
+
+  test('backup restores durable SMS learning metadata but excludes pending messages', () async {
+    await store.discoverSmsSources(['BANK']);
+    await store.setSmsSourceStatus('BANK', 'approved');
+    await store.setSmsSourceRule('BANK', 'purchase', 'allow');
+    await database.insert('sms_templates', {
+      'sender_key': 'BANK',
+      'fingerprint': 'fp-1',
+      'message_kind': 'purchase',
+      'approved': 1,
+      'sample_masked': 'Card purchase [AMOUNT] at [MERCHANT]',
+      'updated_at': 20,
+    });
+    await database.insert('sms_audit', {
+      'id': 'audit-1',
+      'sender_key': 'BANK',
+      'fingerprint': 'fp-1',
+      'message_kind': 'purchase',
+      'decision': 'approved',
+      'reason': 'user approved',
+      'occurred_at': 21,
+    });
+    await database.insert('sms_offers', {
+      'id': 'offer-1',
+      'sender_key': 'BANK',
+      'fingerprint': 'fp-offer',
+      'received_at': 22,
+      'masked_body': 'Sample bank offer',
+      'dismissed': 1,
+    });
+    await database.insert('sms_pending', {
+      'id': 'pending-secret',
+      'sender': 'BANK',
+      'body': 'Raw message must not be backed up',
+      'received_at': 23,
+      'processed': 0,
+    });
+
+    final backup = await store.backup();
+    expect(backup.smsSources, hasLength(1));
+    expect(backup.smsSourceRules, hasLength(1));
+    expect(backup.smsTemplates, hasLength(1));
+    expect(backup.smsAudit, hasLength(1));
+    expect(backup.smsOffers, hasLength(1));
+
+    await database.delete('sms_sources');
+    await database.delete('sms_source_rules');
+    await database.delete('sms_templates');
+    await database.delete('sms_audit');
+    await database.delete('sms_offers');
+    await database.delete('sms_pending');
+
+    final changed = await store.restore(backup);
+    expect(changed, 5);
+    expect(await store.smsSourceStatus('BANK'), 'approved');
+    expect(await store.smsSourceRule('BANK', 'purchase'), 'allow');
+    expect((await database.query('sms_templates')).single['fingerprint'], 'fp-1');
+    expect((await database.query('sms_audit')).single['id'], 'audit-1');
+    expect((await database.query('sms_offers')).single['dismissed'], 1);
+    expect(await store.pendingSmsMessages(), isEmpty);
+  });
+
+  test('restoring an older SMS rule never overwrites a newer local choice', () async {
+    await store.discoverSmsSources(['BANK']);
+    await store.setSmsSourceStatus('BANK', 'approved');
+    await store.setSmsSourceRule('BANK', 'purchase', 'ignore');
+    final backup = Backup(
+      const [],
+      const [],
+      const [],
+      const [],
+      const [],
+      [
+        {'sender_key': 'BANK', 'display_name': 'BANK', 'status': 'approved', 'updated_at': 10},
+      ],
+      [
+        {'sender_key': 'BANK', 'message_kind': 'purchase', 'action': 'allow', 'updated_at': 5},
+      ],
+    );
+
+    await store.restore(backup);
+    expect(await store.smsSourceRule('BANK', 'purchase'), 'ignore');
+  });
+
 }
