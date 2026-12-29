@@ -5,6 +5,21 @@ import 'lock.dart';
 import 'screens/app_shell.dart';
 import 'store.dart';
 
+const _genericStartupError =
+    'The app could not open its encrypted records. Do not uninstall the app or clear its data. Retry, and seek technical support if the problem continues.';
+
+String safeStartupErrorMessage(Object error) {
+  if (error is InsufficientStorageException) return error.userMessage;
+  // StateError messages in the database, key and migration layers are
+  // deliberately fixed, non-sensitive diagnostic messages. Other exception
+  // types may contain paths or platform details and remain generic.
+  if (error is StateError) {
+    final message = error.message;
+    if (message is String && message.isNotEmpty) return message;
+  }
+  return _genericStartupError;
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const FinanceBootstrap());
@@ -52,9 +67,7 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
       if (!mounted || generation != _storeGeneration) return;
       setState(() {
         _opening = false;
-        _openError = error is InsufficientStorageException
-            ? error.userMessage
-            : 'The app could not open its encrypted records. Do not uninstall the app or clear its data. Retry, and seek technical support if the problem continues.';
+        _openError = safeStartupErrorMessage(error);
       });
     }
   }
