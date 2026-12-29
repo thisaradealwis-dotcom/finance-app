@@ -133,7 +133,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                     ),
                   ),
               ] else
-                const Text('No reliable recurring-payment pattern found yet. Three or more similarly timed transactions are required.'),
+                const Text('No reliable recurring-payment or transfer pattern found yet. Three or more similarly timed transactions are required.'),
               const SizedBox(height: 12),
               const Text('Transfers between accounts',
                   style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
