@@ -358,7 +358,8 @@ class FinancialIntelligenceV2Engine {
     );
     final review = <TransferReviewCandidate>[];
     for (final link in links) {
-      if (link.status != 'ask' || !isValidEntryDate(link.date) ||
+      if (link.status == 'transfer' || link.status == 'cancelled' || link.status == 'ignored' ||
+          !isValidEntryDate(link.date) ||
           !transferWords.hasMatch(link.description)) continue;
       review.add(TransferReviewCandidate(
         id: link.id, account: link.account, description: link.description,
