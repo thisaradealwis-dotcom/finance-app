@@ -404,14 +404,14 @@ void main() {
         isFalse);
   });
 
-  test('preserves legacy records when the app adds schema after migration', () async {
+  test('preserves legacy records when the app upgrades schema after migration', () async {
     final databasePath = '${temporaryDirectory.path}/finance.db';
     final billDirectory = Directory('${temporaryDirectory.path}/bills');
     await billDirectory.create(recursive: true);
 
     final legacy = await openDatabase(
       databasePath,
-      version: 8,
+      version: 10,
       onCreate: (db, _) async {
         await db.execute('''
           CREATE TABLE entries (
@@ -425,6 +425,25 @@ void main() {
             bill_file TEXT NOT NULL,
             updated_at INTEGER NOT NULL,
             deleted INTEGER NOT NULL
+          )
+        ''');
+        await db.execute('''
+          CREATE TABLE financial_accounts (
+            id TEXT PRIMARY KEY,
+            account_type TEXT NOT NULL,
+            name TEXT NOT NULL,
+            provider TEXT NOT NULL DEFAULT '',
+            original_amount_cents INTEGER NOT NULL,
+            outstanding_cents INTEGER NOT NULL,
+            credit_limit_cents INTEGER,
+            monthly_payment_cents INTEGER,
+            interest_rate_bps INTEGER,
+            statement_day INTEGER,
+            due_day INTEGER,
+            start_date TEXT NOT NULL,
+            end_date TEXT,
+            active INTEGER NOT NULL DEFAULT 1,
+            updated_at INTEGER NOT NULL
           )
         ''');
       },
@@ -441,6 +460,23 @@ void main() {
       'updated_at': 123,
       'deleted': 0,
     });
+    await legacy.insert('financial_accounts', {
+      'id': 'synthetic-account',
+      'account_type': 'creditCard',
+      'name': 'Synthetic card',
+      'provider': 'Test bank',
+      'original_amount_cents': 100000,
+      'outstanding_cents': 50000,
+      'credit_limit_cents': 150000,
+      'monthly_payment_cents': 5000,
+      'interest_rate_bps': 2400,
+      'statement_day': 10,
+      'due_day': 25,
+      'start_date': '2026-01-01',
+      'end_date': null,
+      'active': 1,
+      'updated_at': 124,
+    });
     await legacy.close();
 
     await LegacyDatabaseMigration.migrate(
@@ -456,7 +492,7 @@ void main() {
       version: 11,
       onUpgrade: (db, oldVersion, newVersion) async {
         await db.execute(
-          "ALTER TABLE entries ADD COLUMN post_upgrade_note TEXT NOT NULL DEFAULT ''",
+          'ALTER TABLE financial_accounts ADD COLUMN minimum_payment_cents INTEGER',
         );
         await db.execute('''
           CREATE TABLE post_upgrade_table (
@@ -474,11 +510,16 @@ void main() {
       databaseKey,
     );
 
-    final rows = await encrypted.query('entries');
-    expect(rows, hasLength(1));
-    expect(rows.single['id'], 'synthetic-old-schema-entry');
-    expect(rows.single['amount_cents'], 4567);
-    expect(rows.single['post_upgrade_note'], '');
+    final entries = await encrypted.query('entries');
+    expect(entries, hasLength(1));
+    expect(entries.single['id'], 'synthetic-old-schema-entry');
+    expect(entries.single['amount_cents'], 4567);
+
+    final accounts = await encrypted.query('financial_accounts');
+    expect(accounts, hasLength(1));
+    expect(accounts.single['id'], 'synthetic-account');
+    expect(accounts.single['outstanding_cents'], 50000);
+    expect(accounts.single['minimum_payment_cents'], isNull);
     expect(await encrypted.query('post_upgrade_table'), isEmpty);
     await encrypted.close();
 
@@ -486,5 +527,5 @@ void main() {
       await File(LegacyDatabaseMigration.legacyPath(databasePath)).exists(),
       isFalse,
     );
-  });
+  });;
 }
