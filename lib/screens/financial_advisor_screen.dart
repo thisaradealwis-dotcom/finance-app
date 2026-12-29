@@ -175,7 +175,9 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                   final label = switch (status) {
                     'available' => 'Gemini Nano is available on this device.',
                     'unsupported_android_version' =>
-                      'Gemini Nano is not supported on this Android version.',
+                      'Gemini Nano requires Android 14+ and a supported device.',
+                    'unsupported_build' =>
+                      'Gemini Nano is available in the optional Gemini APK. The API 24 core build uses built-in and LiteRT-LM options.',
                     'downloadable' =>
                       'Gemini Nano is supported; its model must be downloaded.',
                     'downloading' => 'Gemini Nano is downloading.',
