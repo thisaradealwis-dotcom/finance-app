@@ -211,7 +211,7 @@ class MainActivity : FlutterActivity() {
                     startActivity(intent)
                     result.success(null)
                 } catch (e: ActivityNotFoundException) {
-                    result.error("no_calendar", e.message, null)
+                    result.error("no_calendar", "No calendar app is available.", null)
                 }
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/sms")
@@ -519,7 +519,7 @@ class MainActivity : FlutterActivity() {
                 settings().edit().putLong("lastBackup", System.currentTimeMillis()).apply()
                 runOnUiThread { result.success(true) }
             } catch (e: Exception) {
-                runOnUiThread { result.error("failed", e.message, null) }
+                runOnUiThread { result.error("failed", "The selected file could not be saved.", null) }
             }
         }.start()
     }
@@ -548,7 +548,7 @@ class MainActivity : FlutterActivity() {
                 val text = bytes.toString("UTF-8")
                 runOnUiThread { result.success(text) }
             } catch (e: Exception) {
-                runOnUiThread { result.error("failed", e.message, null) }
+                runOnUiThread { result.error("failed", "The selected file could not be read.", null) }
             }
         }.start()
     }
@@ -688,7 +688,7 @@ class MainActivity : FlutterActivity() {
             }
             result.success(messages)
         } catch (e: Exception) {
-            result.error("failed", e.message, null)
+            result.error("failed", "SMS messages could not be read.", null)
         }
     }
 }
