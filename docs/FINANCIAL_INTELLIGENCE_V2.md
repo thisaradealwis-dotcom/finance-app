@@ -64,3 +64,8 @@ Turn the existing local ledger, statement links, bills and financial-account rec
 ## Validation gate — 30 Dec 2026
 
 The feature branch is stacked on the on-device Advisor foundation. The current branch has been reconciled with `main`, but this exact head must complete analyzer, unit/widget tests, API 24/API 26+ APK builds, and Android 11/Android 14 emulator smoke tests before it is considered merge-ready. Physical-device performance and supported Gemini Nano/LiteRT-LM model validation remain separate release gates. Financial data remains synthetic-only until SQLCipher and encrypted recovery (PR #31) are accepted.
+
+
+## Current integrated validation gate — 30 Dec 2026
+
+This branch now includes SQLCipher/encrypted recovery, the on-device Advisor foundation, and Financial Intelligence V2. The CI workflow builds both core and Gemini variants, audits their permissions/manifests, and exercises migration plus AI smoke flows. This exact branch head still needs a fresh full CI pass; the previous build failure was caused by the missing LiteRT-LM Gradle dependency, which has now been added to the combined workflow.
