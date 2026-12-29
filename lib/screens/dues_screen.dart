@@ -107,7 +107,7 @@ class _DuesScreenState extends State<DuesScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Calendar opened. Save the event to activate the reminder.')),
       );
-    } on PlatformException catch (e) {
+    } on PlatformException catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('Could not open a calendar app.')));
