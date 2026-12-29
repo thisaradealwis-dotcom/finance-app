@@ -50,7 +50,7 @@ String safeStartupErrorMessage(Object error) {
   if (error is InsufficientStorageException) return error.userMessage;
   if (error is StateError) {
     final message = error.message;
-    if (message is String && _safeStartupDiagnostics.contains(message)) {
+    if (message.isNotEmpty && _safeStartupDiagnostics.contains(message)) {
       return message;
     }
   }
