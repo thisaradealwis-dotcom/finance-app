@@ -36,8 +36,16 @@ class _FinancialAccountsScreenState extends State<FinancialAccountsScreen> {
   }
 
   Future<void> _archive(String id) async {
-    await widget.store.archiveFinancialAccount(id);
-    await _load();
+    try {
+      await widget.store.archiveFinancialAccount(id);
+      await _load();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not archive the account. Please try again.')),
+        );
+      }
+    }
   }
 
   @override
