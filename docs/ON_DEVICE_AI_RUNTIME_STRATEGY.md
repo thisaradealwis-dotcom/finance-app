@@ -54,6 +54,7 @@ The financial intelligence engine is always available and remains the authoritat
 ## Dependency and compatibility rationale
 
 - Google ML Kit GenAI Prompt API 1.0.0 requires Android API 26+ and Kotlin 2.0+. It is therefore isolated to the Gemini flavor; no `tools:overrideLibrary` workaround is used.
-- LiteRT-LM 0.16.1 is pinned for the generated Kotlin 2.2 toolchain and API 24-compatible AAR. Do not change it to `latest.release` without checking Kotlin metadata, minSdk, ABI and release notes.
+- LiteRT-LM 0.16.1 is pinned as an API 24-compatible AAR with Kotlin metadata supported by the Flutter 3.50-generated Kotlin 2.4.20 toolchain. Do not change it to `latest.release` without checking Kotlin metadata, minSdk, ABI and release notes.
 - LiteRT-LM model weights are not included in either APK. The user supplies a `.litertlm` file from a trusted publisher. Model licensing and provenance must be checked before recommending a particular model.
 - ML Kit GenAI Additional Terms of Service apply to the Gemini flavor. The app must maintain a clear user-facing disclosure that inference is on-device and subject to AICore/device availability.
+- Official dependency references: [ML Kit Prompt API setup](https://developers.google.com/ml-kit/genai/prompt/android/get-started) and [LiteRT-LM Kotlin API](https://github.com/google-ai-edge/LiteRT-LM/blob/main/docs/api/kotlin/getting_started.md).
