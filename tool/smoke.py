@@ -80,6 +80,36 @@ def type_in(text):
     alive('typing', 4)
 
 
+
+def share_email(mode):
+    """A selected receipt opens review on warm and cold Android share intents."""
+    receipt = (
+        "PickMe Trip Receipt\\n"
+        "Trip ID - 1000000001\\n"
+        "March 5, 2026\\n"
+        "RIDES\\n"
+        "Estimated Fare LKR 200.00\\n"
+        "Actual Fare LKR 250.00\\n"
+        "Total Trip Fare LKR 250.00\\n"
+        "Paid Amount LKR 240.50\\n"
+        "Cash LKR 240.50"
+    )
+    if mode == 'cold':
+        adb('shell', 'am', 'force-stop', PKG)
+    adb(
+        'shell', 'am', 'start', '-W',
+        '-a', 'android.intent.action.SEND',
+        '-t', 'text/plain',
+        '--es', 'android.intent.extra.TEXT', receipt,
+        '-n', PKG + '/.MainActivity',
+    )
+    alive('shared email ' + mode, 8)
+    see('Add expense', mode + ' share opens receipt review')
+    print('ok: shared receipt is awaiting explicit approval (' + mode + ')')
+    adb('shell', 'input', 'keyevent', '4')
+    alive('close shared receipt review ' + mode, 3)
+
+
 def import_statement():
     """Opens a locked, made-up statement and saves it."""
     adb('push', 'tool/made-up-statement.pdf', '/sdcard/Download/made-up-statement.pdf')
@@ -279,6 +309,8 @@ def main():
     tap('Tax report', 'tax report')
     see('Tax report', 'tax screen')
     adb('shell', 'input', 'keyevent', '4')
+    share_email('warm')
+    share_email('cold')
     tap('Email receipts', 'email receipts')
     see('Read receipt', 'email receipt screen')
     adb('shell', 'input', 'keyevent', '4')
