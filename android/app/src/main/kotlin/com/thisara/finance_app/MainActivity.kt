@@ -26,6 +26,7 @@ import io.flutter.embedding.android.FlutterActivity
 import java.util.concurrent.TimeUnit
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 import java.io.ByteArrayOutputStream
 
 /** Reads SMS and statement files when the Dart side asks for it. */
@@ -45,6 +46,10 @@ class MainActivity : FlutterActivity() {
     private var saving: MethodChannel.Result? = null
     private var savingText = ""
     private var opening: MethodChannel.Result? = null
+    private var liteRtLmBridge: LiteRtLmBridge? = null
+    private var geminiNanoBridge: OnDeviceModelBridge? = null
+    private val modelPickCode = 4108
+    private var selectingModel: MethodChannel.Result? = null
     private val databaseKeyCode = 4107
     private var databaseKeyResult: MethodChannel.Result? = null
     private var pendingDatabaseKeyManager: DatabaseKeyManager? = null
@@ -55,6 +60,8 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         forgetPickedStatement()
+        geminiNanoBridge?.close()
+        liteRtLmBridge?.close()
         super.onDestroy()
     }
 
@@ -69,6 +76,16 @@ class MainActivity : FlutterActivity() {
         )
     }
 
+    private fun initializeGeminiBridge() {
+        geminiNanoBridge = try {
+            Class.forName("com.thisara.finance_app.GeminiNanoBridge")
+                .getDeclaredConstructor()
+                .newInstance() as OnDeviceModelBridge
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         hideInRecents()
@@ -77,6 +94,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         PDFBoxResourceLoader.init(applicationContext)
+        liteRtLmBridge = LiteRtLmBridge(applicationContext)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/lock")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -187,6 +205,45 @@ class MainActivity : FlutterActivity() {
                     "forget" -> {
                         forgetPickedStatement()
                         result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        initializeGeminiBridge()
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/geminiNano")
+            .setMethodCallHandler { call, result ->
+                val bridge = geminiNanoBridge
+                if (bridge == null) {
+                    result.success(mapOf("status" to "unsupported_build"))
+                    return@setMethodCallHandler
+                }
+                when (call.method) {
+                    "status" -> bridge.status { value ->
+                        result.success(mapOf("status" to value))
+                    }
+                    "download" -> bridge.download { value ->
+                        result.success(mapOf("status" to value))
+                    }
+                    "explain" -> {
+                        val prompt = call.argument<String>("prompt")?.trim().orEmpty()
+                        bridge.explain(prompt) { text, status ->
+                            result.success(mapOf("status" to status, "text" to text))
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/litertLm")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "status" -> result.success(mapOf("status" to (liteRtLmBridge?.status() ?: "unavailable")))
+                    "selectModel" -> selectLiteRtModel(result)
+                    "explain" -> {
+                        val prompt = call.argument<String>("prompt")?.trim().orEmpty()
+                        liteRtLmBridge?.explain(prompt) { text, status ->
+                            result.success(mapOf("status" to status, "text" to text))
+                        }
                     }
                     else -> result.notImplemented()
                 }
@@ -447,6 +504,80 @@ class MainActivity : FlutterActivity() {
             .enqueueUniqueWork(key, ExistingWorkPolicy.KEEP, work)
     }
 
+    private fun selectLiteRtModel(result: MethodChannel.Result) {
+        if (selectingModel != null) {
+            result.error("busy", "A model file is already being selected", null)
+            return
+        }
+        selectingModel = result
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("*/*")
+        try {
+            startActivityForResult(intent, modelPickCode)
+        } catch (_: ActivityNotFoundException) {
+            selectingModel = null
+            result.error("failed", "No file chooser is available", null)
+        }
+    }
+
+    private fun importLiteRtModel(uri: Uri?) {
+        val result = selectingModel ?: return
+        selectingModel = null
+        if (uri == null) {
+            result.success(false)
+            return
+        }
+        Thread {
+            try {
+                val displayName = contentResolver.query(
+                    uri,
+                    arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null,
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }.orEmpty()
+                check(displayName.endsWith(".litertlm", ignoreCase = true)) {
+                    "Select a .litertlm model file"
+                }
+                val directory = File(filesDir, "models")
+                if (!directory.exists()) check(directory.mkdirs()) { "Model storage unavailable" }
+                val destination = File(directory, "advisor.litertlm")
+                val temporary = File(directory, "advisor.litertlm.tmp")
+                val digest = java.security.MessageDigest.getInstance("SHA-256")
+                var total = 0L
+                contentResolver.openInputStream(uri)?.use { input ->
+                    temporary.outputStream().use { output ->
+                        val buffer = ByteArray(1024 * 1024)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            check(total in 1..(2L * 1024L * 1024L * 1024L)) {
+                                "Model must be between 1 byte and 2 GB"
+                            }
+                            digest.update(buffer, 0, count)
+                            output.write(buffer, 0, count)
+                        }
+                        output.fd.sync()
+                    }
+                } ?: throw IllegalStateException("The selected model could not be read")
+                check(total > 0L) { "The selected model is empty" }
+                check(temporary.renameTo(destination)) { "The model could not be installed" }
+                settings().edit()
+                    .putString("litertModelSha256", digest.digest().joinToString("") { "%02x".format(it) })
+                    .putLong("litertModelBytes", total)
+                    .apply()
+                runOnUiThread { result.success(true) }
+            } catch (_: Exception) {
+                File(filesDir, "models/advisor.litertlm.tmp").delete()
+                runOnUiThread { result.error("model_import_failed", "The model file could not be installed", null) }
+            }
+        }.start()
+    }
+
     /** The chooser includes Google Drive, so the app itself needs no internet. */
     private fun saveFile(name: String, text: String, result: MethodChannel.Result) {
         if (saving != null) {
@@ -539,6 +670,10 @@ class MainActivity : FlutterActivity() {
         if (code == saveCode || code == openCode) {
             val uri = if (resultCode == RESULT_OK) data?.data else null
             if (code == saveCode) writeBackup(uri) else readBackup(uri)
+            return
+        }
+        if (code == modelPickCode) {
+            importLiteRtModel(if (resultCode == RESULT_OK) data?.data else null)
             return
         }
         if (code == unlockCode) {
