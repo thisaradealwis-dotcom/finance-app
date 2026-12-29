@@ -213,7 +213,9 @@ void main() {
     expect(await store.readBillBytes('receipt.jpg'), existing);
     final files = await billDirectory
         .list()
-        .where((entity) => entity is File)
+        .where((entity) =>
+            entity is File &&
+            !entity.path.endsWith(BillAttachmentCipher.directoryMarkerFileName))
         .toList();
     expect(files, hasLength(1));
     final marker = await File(
