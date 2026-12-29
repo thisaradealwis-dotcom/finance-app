@@ -217,12 +217,15 @@ class LegacyDatabaseMigration {
     final source = File(_sourcePath(databasePath));
     final candidate = File(_candidatePath(databasePath));
     final failed = File('$databasePath.migration-failed');
+    // SQLite sidecars can contain plaintext pages even after the main
+    // database file has been removed. Treat any retained database-set member
+    // as pending cleanup so an interrupted deletion is resumed on next launch.
     final hasRetainedState =
-        await File(legacy).exists() ||
+        await _databaseSetExists(legacy) ||
         await legacyPhotos.exists() ||
-        await source.exists() ||
-        await candidate.exists() ||
-        await failed.exists();
+        await _databaseSetExists(source.path) ||
+        await _databaseSetExists(candidate.path) ||
+        await _databaseSetExists(failed.path);
 
     if (hasRetainedState) {
       // Re-validate both encrypted data sets immediately before deleting the
@@ -728,8 +731,17 @@ class LegacyDatabaseMigration {
     return total;
   }
 
-  static Future<void> _deleteDatabaseSet(String path) async {
+  static Future<bool> _databaseSetExists(String path) async {
     for (final suffix in ['', ..._sidecars]) {
+      if (await File('$path$suffix').exists()) return true;
+    }
+    return false;
+  }
+
+  static Future<void> _deleteDatabaseSet(String path) async {
+    // Delete WAL/SHM/journal files before the main file. If interrupted, the
+    // main retained copy still exists and cleanup will be retried safely.
+    for (final suffix in [..._sidecars, '']) {
       final file = File('$path$suffix');
       if (await file.exists()) await file.delete();
     }
