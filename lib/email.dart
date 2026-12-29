@@ -44,6 +44,21 @@ class Receipt {
       );
 }
 
+/// Reject shared content that looks like a credential or security message.
+/// This is a local safety gate; it never logs or stores the original text.
+bool isSafeReceiptEmailText(String text) {
+  if (text.isEmpty || text.length > 100000) return false;
+  final lower = text.toLowerCase();
+  final sensitive = RegExp(
+    r'\b(otp|one[- ]time password|verification code|security code|passcode|password|cvv|cvc|pin number)\b',
+  );
+  if (sensitive.hasMatch(lower)) return false;
+  if (RegExp(r'\b(card number|account number|credit card number)\b').hasMatch(lower)) {
+    return false;
+  }
+  return true;
+}
+
 /// The only addresses whose mail is trusted as a receipt.
 const pickMeSender = 'support@pickme.lk';
 const iPaySender = 'noreply@ipayglobal.ai';
@@ -59,6 +74,7 @@ final _transactionId = RegExp(r'Transaction ID\s*:?\s*(\d+)', caseSensitive: fal
 /// The receipt in this email, or null if it is not one that can be read for
 /// certain. [sender] is given for real mail; pasted text has none.
 Receipt? readReceipt(String text, {String? sender}) {
+  if (!isSafeReceiptEmailText(text)) return null;
   final body = text.replaceAll(RegExp(r'[|*]'), ' ').replaceAll(RegExp(r'\s+'), ' ');
   final from = sender?.trim().toLowerCase();
   final trips = _tripId.allMatches(body).map((m) => m.group(1)!).toSet();
