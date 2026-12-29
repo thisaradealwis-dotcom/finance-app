@@ -1,6 +1,6 @@
 # Production encryption implementation — status and release gates
 
-Status: the implementation is consolidated in draft PR #30, based on the latest main branch. PR #24 is the earlier implementation branch and is superseded by PR #30. No production financial database has been opened, modified, migrated or deleted.
+Status: the implementation is consolidated in draft PR #31, rebased onto the current main branch. Earlier PRs #24 and #30 are superseded for integration. No production financial database has been opened, modified, migrated or deleted.
 
 ## Product Owner approval
 
@@ -77,7 +77,7 @@ That approval covers implementation and testing only. It does not authorise merg
 - R8 keep rules were expanded to include WorkManager/Room, AndroidX Startup, SQLCipher, PDFBox and Bouncy Castle.
 - A later emulator run exposed that the smoke helper did not reliably enter the Android credential prompt when the UI exposed a keypad without an EditText node. The helper now detects the system credential UI.
 - Post-upgrade validation now allows newly added schema objects while verifying all original columns and data. A new integration test covers this scenario.
-- Exact-head CI run 969 is in progress for the updated code. Physical-device QA has not yet been completed.
+- PR #31's first current-mainline CI attempt exposed a warning treated as a failure by static analysis; the redundant type check has been removed. New exact-head CI validation is running. Physical-device QA has not yet been completed.
 - No live financial database has been migrated. No merge has been performed by this workstream.
 
 ## Operational rules
@@ -90,4 +90,4 @@ That approval covers implementation and testing only. It does not authorise merg
 
 ## Release workflow incident
 
-The old main-branch workflow published prerelease `build-936` after the app-lock PR #28 was merged. That build does not contain the production encryption implementation. It was published before the manual release gate in PR #30 was available. Do not install it as the encrypted app.
+The old main-branch workflow still auto-publishes prereleases after successful main pushes. PR #31 changes this to require a deliberate manual workflow dispatch and protected release-environment approval. Until that workflow change is merged, main-branch builds may publish prereleases automatically. Existing prereleases such as `build-936` do not contain this production encryption implementation; do not install them as the encrypted app.
