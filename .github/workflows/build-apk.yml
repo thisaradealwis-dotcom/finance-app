@@ -213,7 +213,7 @@ jobs:
           if [ ! -f "$GRADLE_FILE" ]; then GRADLE_FILE="android/app/build.gradle"; fi
           test -f "$GRADLE_FILE"
           python3 - "$GRADLE_FILE" <<'PY'
-          import pathlib, sys
+          import pathlib, re, sys
           path = pathlib.Path(sys.argv[1])
           content = path.read_text()
           replacements = (
@@ -228,6 +228,13 @@ jobs:
                   break
           else:
               raise SystemExit("Could not safely identify generated Android applicationId")
+          manifest_path = pathlib.Path("android/app/src/main/AndroidManifest.xml")
+          manifest = manifest_path.read_text()
+          manifest, changed = re.subn(r'android:label="[^"]+"',
+                                      'android:label="Finance App QA"', manifest, count=1)
+          if changed != 1:
+              raise SystemExit("Could not safely label the isolated QA application")
+          manifest_path.write_text(manifest)
           PY
           flutter build apk --release --build-number=${{ github.run_number }}
           KEYSTORE="$RUNNER_TEMP/qa-smoke.jks"
