@@ -48,7 +48,7 @@ class _DuesScreenState extends State<DuesScreen> {
       });
     } catch (error) {
       if (mounted) setState(() {
-        _error = 'Could not load bills: $error';
+        _error = 'Could not load bills. Pull down or reopen this screen to try again.';
         _loading = false;
       });
     }
@@ -66,7 +66,7 @@ class _DuesScreenState extends State<DuesScreen> {
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not save bill: $error')),
+          SnackBar(content: Text('Could not save the bill. Check the details and try again.')),
         );
       }
     }
@@ -88,7 +88,7 @@ class _DuesScreenState extends State<DuesScreen> {
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not update bill: $error')),
+          SnackBar(content: Text('Could not update the bill. Please try again.')),
         );
       }
     }
@@ -110,7 +110,7 @@ class _DuesScreenState extends State<DuesScreen> {
     } on PlatformException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Could not open calendar: ${e.message}')));
+          .showSnackBar(SnackBar(content: Text('Could not open the calendar. You can still manage the bill inside the app.')));
     } on MissingPluginException {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
