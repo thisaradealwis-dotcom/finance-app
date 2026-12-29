@@ -59,7 +59,11 @@ class MainActivity : FlutterActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         captureSharedEmail(intent)
-        pendingSharedEmail?.let { shareChannel?.invokeMethod("sharedEmail", it) }
+        val shared = pendingSharedEmail
+        if (shared != null && shareChannel != null) {
+            shareChannel?.invokeMethod("sharedEmail", shared)
+            pendingSharedEmail = null
+        }
     }
 
     private fun captureSharedEmail(source: Intent?) {
