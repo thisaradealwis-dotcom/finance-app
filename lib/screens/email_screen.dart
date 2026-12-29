@@ -73,6 +73,13 @@ class _EmailScreenState extends State<EmailScreen> {
             fromStatement(links, receipt.amountCents, receipt.date);
         _status = '';
       });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _receipt = null;
+          _status = 'Could not check existing records. Nothing was saved.';
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
