@@ -72,6 +72,8 @@ jobs:
       - name: Add the SMS permission
         run: |
           M=android/app/src/main/AndroidManifest.xml
+          sed -i 's|<manifest xmlns:android="http://schemas.android.com/apk/res/android"|<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"|' "$M"
+          grep -q 'android.permission.INTERNET.*tools:node="remove"' "$M" || sed -i '/<manifest/a\    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />' "$M"
           grep -q android.permission.READ_SMS "$M" || sed -i 's|<application|<uses-permission android:name="android.permission.READ_SMS" />\n    <application|' "$M"
           grep -q android.permission.POST_NOTIFICATIONS "$M" || sed -i 's|<application|<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application|' "$M"
           grep -q android.permission.READ_SMS "$M"
