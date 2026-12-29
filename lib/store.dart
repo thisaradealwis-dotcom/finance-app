@@ -1,8 +1,14 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_sqlcipher/sqflite.dart';
+
+import 'bill_attachment_cipher.dart';
+import 'database_key_provider.dart';
+import 'database_storage.dart';
+import 'legacy_database_migration.dart';
 
 import 'backup.dart';
 import 'bill_item.dart';
@@ -32,18 +38,62 @@ class SmsDecision {
 /// Local-first SQLite store. Every write that affects multiple records is
 /// committed in a single SQLite transaction.
 class Store {
-  Store._(this._db, this.billDir);
+  Store._(this._db, this.billDir, {String? databaseKey})
+      : _databaseKey = databaseKey;
 
   /// Creates a store around an already-open database for integration tests.
   Store.testing(Database database, Directory billDirectory)
       : this._(database, billDirectory);
 
+  /// Test-only constructor for exercising the same attachment cipher used by
+  /// production Store instances.
+  Store.testingWithEncryption(
+    Database database,
+    Directory billDirectory,
+    String databaseKey,
+  ) : this._(database, billDirectory, databaseKey: databaseKey);
+
   final Database _db;
   final Directory billDir;
+  String? _databaseKey;
+  bool _closed = false;
 
   static Future<Store> open() async {
+    final databasePath = p.join(await getDatabasesPath(), 'finance.db');
+    final databaseKey = await DatabaseKeyProvider.openKey();
+
+    // The bill directory is outside SQLite. Create it before migration so all
+    // referenced receipt photos can be validated without moving or rewriting
+    // any attachment.
+    final docs = await getApplicationDocumentsDirectory();
+    final billDir = Directory(p.join(docs.path, 'bills'));
+    await billDir.create(recursive: true);
+
+    final migrationPending = await DatabaseKeyProvider.migrationPending();
+    if (migrationPending) {
+      await LegacyDatabaseMigration.migrate(
+        databasePath: databasePath,
+        databaseKey: databaseKey,
+        billDirectory: billDir,
+        availableBytesProvider: DatabaseStorage.availableBytes,
+      );
+    } else {
+      // Also catches legacy/orphaned photo files if the database was
+      // recreated independently; no plaintext attachment is left behind.
+      await BillAttachmentCipher.migrateDirectory(
+        directory: billDir,
+        databaseKey: databaseKey,
+      );
+    }
+    // Abandoned restore staging files are already encrypted; cleanup failure
+    // is a storage-hygiene issue, not a reason to expose or replace data.
+    try {
+      await BillAttachmentCipher.cleanupRestoreStaging(billDir);
+    } catch (_) {}
+
     final db = await openDatabase(
-      p.join(await getDatabasesPath(), 'finance.db'),
+      databasePath,
+      password: databaseKey,
       version: 11,
       onCreate: (db, _) async {
         await db.execute('''
@@ -84,10 +134,30 @@ class Store {
       },
     );
     try {
-      final docs = await getApplicationDocumentsDirectory();
-      final billDir = Directory(p.join(docs.path, 'bills'));
-      await billDir.create(recursive: true);
-      return Store._(db, billDir);
+      final cipherVersion = await db.rawQuery('PRAGMA cipher_version');
+      final versionValue = cipherVersion.isEmpty || cipherVersion.first.isEmpty
+          ? null
+          : cipherVersion.first.values.first;
+      if (versionValue is! String || versionValue.isEmpty) {
+        throw StateError('SQLCipher is not active. The financial database remains locked.');
+      }
+      if (migrationPending) {
+        final integrity = await db.rawQuery('PRAGMA integrity_check');
+        if (integrity.length != 1 || integrity.first.values.first != 'ok') {
+          throw StateError('The encrypted database failed integrity validation.');
+        }
+      }
+      // Keep the native migration-pending marker until the encrypted
+      // database and every attachment have been re-validated and all retained
+      // plaintext copies have been safely retired.
+      await LegacyDatabaseMigration.cleanupAfterVerifiedOpen(
+        databasePath,
+        billDir,
+        databaseKey,
+        activeDatabase: db,
+      );
+      await DatabaseKeyProvider.markInitialized();
+      return Store._(db, billDir, databaseKey: databaseKey);
     } catch (_) {
       await db.close();
       rethrow;
@@ -573,8 +643,10 @@ class Store {
     if (entry.updatedAt < 0) {
       throw ArgumentError('Record update timestamp cannot be negative');
     }
+    final end = String.fromCharCode(36);
     if (entry.billFile.isNotEmpty &&
-        (!RegExp(r'^[A-Za-z0-9._-]{1,128}$').hasMatch(entry.billFile) ||
+        (entry.billFile == BillAttachmentCipher.directoryMarkerFileName ||
+            !RegExp('^[A-Za-z0-9._-]{1,128}' + end).hasMatch(entry.billFile) ||
             entry.billFile.contains('..'))) {
       throw ArgumentError('Invalid bill attachment name');
     }
@@ -706,12 +778,22 @@ class Store {
         final links = await txn.query('links');
         final accounts = await txn.query('financial_accounts');
         final billItems = await txn.query('bill_items');
+        final smsSources = await txn.query('sms_sources');
+        final smsSourceRules = await txn.query('sms_source_rules');
+        final smsTemplates = await txn.query('sms_templates');
+        final smsAudit = await txn.query('sms_audit');
+        final smsOffers = await txn.query('sms_offers');
         return Backup(
           entries.map((row) => Entry.fromMap(Map<String, Object?>.from(row))).toList(),
           dues.map((row) => Due.fromMap(Map<String, Object?>.from(row))).toList(),
           links.map((row) => Link.fromMap(Map<String, Object?>.from(row))).toList(),
           accounts.map((row) => Map<String, Object?>.from(row)).toList(),
           billItems.map((row) => BillItemRecord.fromMap(Map<String, Object?>.from(row))).toList(),
+          smsSources.map((row) => Map<String, Object?>.from(row)).toList(),
+          smsSourceRules.map((row) => Map<String, Object?>.from(row)).toList(),
+          smsTemplates.map((row) => Map<String, Object?>.from(row)).toList(),
+          smsAudit.map((row) => Map<String, Object?>.from(row)).toList(),
+          smsOffers.map((row) => Map<String, Object?>.from(row)).toList(),
         );
       });
 
@@ -728,6 +810,7 @@ class Store {
         backup.billItems.map((item) => item.id).toSet().length != backup.billItems.length) {
       throw ArgumentError('Backup contains duplicate record IDs');
     }
+    _validateBackupMetadata(backup);
     final backupEntries = {for (final entry in backup.entries) entry.id: entry};
     final itemTotals = <String, int>{};
     for (final item in backup.billItems) {
@@ -802,10 +885,188 @@ class Store {
         }
         await merge('bill_items', item.toMap());
       }
+
+      Future<void> mergeByKey(
+        String table,
+        Map<String, Object?> row,
+        List<String> keyColumns,
+      ) async {
+        final where = keyColumns.map((key) => '$key = ?').join(' AND ');
+        final old = await txn.query(
+          table,
+          where: where,
+          whereArgs: keyColumns.map((key) => row[key]).toList(),
+          limit: 1,
+        );
+        if (old.isNotEmpty) {
+          final oldRow = Map<String, Object?>.from(old.first);
+          final oldTime = oldRow['updated_at'] as int;
+          final newTime = row['updated_at'] as int;
+          if (oldTime > newTime) return;
+          if (oldTime == newTime) {
+            final identical = row.keys.every((key) => oldRow[key] == row[key]);
+            if (!identical) {
+              throw StateError('Backup conflicts with a local SMS rule updated at the same time.');
+            }
+            return;
+          }
+        }
+        await txn.insert(table, row, conflictAlgorithm: ConflictAlgorithm.replace);
+        changed++;
+      }
+
+      for (final row in backup.smsSources) {
+        await mergeByKey('sms_sources', row, ['sender_key']);
+      }
+      for (final row in backup.smsSourceRules) {
+        await mergeByKey('sms_source_rules', row, ['sender_key', 'message_kind']);
+      }
+      for (final row in backup.smsTemplates) {
+        await mergeByKey('sms_templates', row, ['sender_key', 'fingerprint']);
+      }
+      for (final row in backup.smsAudit) {
+        final old = await txn.query(
+          'sms_audit', where: 'id = ?', whereArgs: [row['id']], limit: 1,
+        );
+        if (old.isEmpty) {
+          await txn.insert('sms_audit', row, conflictAlgorithm: ConflictAlgorithm.abort);
+          changed++;
+        } else {
+          final oldRow = Map<String, Object?>.from(old.first);
+          if (!row.keys.every((key) => oldRow[key] == row[key])) {
+            throw StateError('Backup contains a conflicting SMS audit record.');
+          }
+        }
+      }
+      for (final row in backup.smsOffers) {
+        final old = await txn.query(
+          'sms_offers', where: 'id = ?', whereArgs: [row['id']], limit: 1,
+        );
+        if (old.isEmpty) {
+          await txn.insert('sms_offers', row, conflictAlgorithm: ConflictAlgorithm.abort);
+          changed++;
+        } else {
+          final oldRow = Map<String, Object?>.from(old.first);
+          if (oldRow['sender_key'] != row['sender_key'] ||
+              oldRow['fingerprint'] != row['fingerprint'] ||
+              oldRow['received_at'] != row['received_at'] ||
+              oldRow['masked_body'] != row['masked_body']) {
+            throw StateError('Backup contains a conflicting SMS offer.');
+          }
+          // A dismissed offer must never be made visible again by restoring
+          // an older backup.
+          if (oldRow['dismissed'] != 1 && row['dismissed'] == 1) {
+            await txn.update(
+              'sms_offers', {'dismissed': 1},
+              where: 'id = ?', whereArgs: [row['id']],
+            );
+            changed++;
+          }
+        }
+      }
       return changed;
     });
   }
 
+
+  void _validateBackupMetadata(Backup backup) {
+    bool onlyKeys(Map<String, Object?> row, Set<String> allowed) =>
+        row.keys.every(allowed.contains);
+    final sourceIds = <String>{};
+    for (final row in backup.smsSources) {
+      final sender = row['sender_key'];
+      final name = row['display_name'];
+      final status = row['status'];
+      final updated = row['updated_at'];
+      if (!onlyKeys(row, const {'sender_key', 'display_name', 'status', 'updated_at'}) ||
+          sender is! String || sender.trim().isEmpty ||
+          name is! String || name.trim().isEmpty ||
+          status is! String ||
+          !const {'pending', 'approved', 'paused', 'blocked'}.contains(status) ||
+          updated is! int || updated < 0 ||
+          !sourceIds.add(sender)) {
+        throw ArgumentError('Backup contains invalid SMS source metadata');
+      }
+    }
+    const validSmsKinds = {'purchase', 'billPayment', 'incomingTransfer', 'outgoingTransfer', 'refundOrReversal', 'cardRepayment', 'billNotice', 'security', 'unknown'};
+    const validTemplateKinds = {'purchase', 'billPayment', 'incomingTransfer', 'outgoingTransfer', 'refundOrReversal', 'cardRepayment', 'billNotice'};
+    final ruleIds = <String>{};
+    for (final row in backup.smsSourceRules) {
+      final sender = row['sender_key'];
+      final kind = row['message_kind'];
+      final action = row['action'];
+      final updated = row['updated_at'];
+      if (!onlyKeys(row, const {'sender_key', 'message_kind', 'action', 'updated_at'}) ||
+          sender is! String || sender.trim().isEmpty ||
+          kind is! String || !validSmsKinds.contains(kind) ||
+          action is! String ||
+          !const {'allow', 'review', 'ignore'}.contains(action) ||
+          (kind == 'security' && action != 'ignore') ||
+          updated is! int || updated < 0 ||
+          !ruleIds.add('$sender|$kind')) {
+        throw ArgumentError('Backup contains invalid SMS source rules');
+      }
+    }
+    final templateIds = <String>{};
+    for (final row in backup.smsTemplates) {
+      final sender = row['sender_key'];
+      final fingerprint = row['fingerprint'];
+      final kind = row['message_kind'];
+      final approved = row['approved'];
+      final sample = row['sample_masked'];
+      final updated = row['updated_at'];
+      if (!onlyKeys(row, const {'sender_key', 'fingerprint', 'message_kind', 'approved', 'sample_masked', 'updated_at'}) ||
+          sender is! String || sender.trim().isEmpty ||
+          fingerprint is! String || fingerprint.trim().isEmpty ||
+          kind is! String || !validTemplateKinds.contains(kind) ||
+          approved is! int || (approved != 0 && approved != 1) ||
+          sample is! String ||
+          updated is! int || updated < 0 ||
+          !templateIds.add('$sender|$fingerprint')) {
+        throw ArgumentError('Backup contains invalid SMS templates');
+      }
+    }
+    final auditIds = <String>{};
+    for (final row in backup.smsAudit) {
+      final id = row['id'];
+      final sender = row['sender_key'];
+      final fingerprint = row['fingerprint'];
+      final kind = row['message_kind'];
+      final decision = row['decision'];
+      final reason = row['reason'];
+      final occurred = row['occurred_at'];
+      if (!onlyKeys(row, const {'id', 'sender_key', 'fingerprint', 'message_kind', 'decision', 'reason', 'occurred_at'}) ||
+          id is! String || id.trim().isEmpty ||
+          sender is! String || sender.trim().isEmpty ||
+          fingerprint is! String || fingerprint.trim().isEmpty ||
+          kind is! String || kind.trim().isEmpty ||
+          decision is! String || decision.trim().isEmpty ||
+          reason is! String ||
+          occurred is! int || occurred < 0 ||
+          !auditIds.add(id)) {
+        throw ArgumentError('Backup contains invalid SMS audit metadata');
+      }
+    }
+    final offerIds = <String>{};
+    for (final row in backup.smsOffers) {
+      final id = row['id'];
+      final sender = row['sender_key'];
+      final fingerprint = row['fingerprint'];
+      final received = row['received_at'];
+      final body = row['masked_body'];
+      final dismissed = row['dismissed'];
+      if (!onlyKeys(row, const {'id', 'sender_key', 'fingerprint', 'received_at', 'masked_body', 'dismissed'}) ||
+          id is! String || id.trim().isEmpty ||
+          sender is! String || sender.trim().isEmpty ||
+          fingerprint is! String || fingerprint.trim().isEmpty ||
+          received is! int || received < 0 ||
+          body is! String ||
+          dismissed is! int || (dismissed != 0 && dismissed != 1) ||
+          !offerIds.add(id)) {
+        throw ArgumentError('Backup contains invalid SMS offer metadata');
+      }
+    }
+  }
 
   void _validateBillItem(BillItemRecord item) {
     if (item.id.trim().isEmpty ||
@@ -997,35 +1258,102 @@ class Store {
     });
   }
 
-  File billFile(String name) {
+  File _billFile(String name) {
+    final end = String.fromCharCode(36);
     if (name.isEmpty ||
         p.basename(name) != name ||
         name.contains('..') ||
-        !RegExp(r'^[A-Za-z0-9._-]{1,128}$').hasMatch(name)) {
+        name == BillAttachmentCipher.directoryMarkerFileName ||
+        !RegExp('^[A-Za-z0-9._-]{1,128}' + end).hasMatch(name)) {
       throw ArgumentError('Invalid bill attachment name');
     }
     return File(p.join(billDir.path, name));
   }
 
-  Future<String> keepBill(String sourcePath) async {
-    final source = File(sourcePath);
-    if (!await source.exists()) {
-      throw FileSystemException('Selected bill photo no longer exists', sourcePath);
+  Future<Uint8List> readBillBytes(String name) async {
+    _ensureOpen();
+    final file = _billFile(name);
+    if (!await file.exists()) {
+      throw FileSystemException('Bill attachment is unavailable');
     }
-    final extension = p.extension(sourcePath).toLowerCase();
-    final safeExtension = RegExp(r'^\.[a-z0-9]{1,8}$').hasMatch(extension)
-        ? extension
-        : '.img';
-    final name = '${newId()}$safeExtension';
-    await source.copy(billFile(name).path);
+    final stored = await file.readAsBytes();
+    final key = _databaseKey;
+    if (key == null) return Uint8List.fromList(stored);
+    return BillAttachmentCipher.decryptBytes(stored, key, fileName: name);
+  }
+
+  Future<Uint8List> encodeBillBytes(String name, List<int> plaintext) async {
+    _ensureOpen();
+    _billFile(name);
+    final key = _databaseKey;
+    if (key == null) return Uint8List.fromList(plaintext);
+    return BillAttachmentCipher.encryptBytes(plaintext, key, fileName: name);
+  }
+
+  Future<void> writeBillBytes(String name, List<int> plaintext) async {
+    final encoded = await encodeBillBytes(name, plaintext);
+    await _billFile(name).writeAsBytes(encoded, flush: true);
+    await refreshBillAttachmentManifest();
+  }
+
+  Future<void> refreshBillAttachmentManifest() async {
+    _ensureOpen();
+    final key = _databaseKey;
+    if (key == null) return;
+    try {
+      await BillAttachmentCipher.refreshDirectoryMarkerIfPresent(billDir, key);
+    } catch (_) {
+      // The marker is a startup optimisation, not the source of truth.
+      // Per-file AES-GCM authentication remains mandatory on every read.
+    }
+  }
+
+  Future<String> keepBillBytes(
+    List<int> bytes, {
+    String? extension,
+  }) async {
+    _ensureOpen();
+    final requestedExtension = (extension ?? '').toLowerCase();
+    final safeExtension =
+        RegExp(r'^\.[a-z0-9]{1,8}' + String.fromCharCode(36))
+                .hasMatch(requestedExtension)
+            ? requestedExtension
+            : '.img';
+    final name = newId() + safeExtension;
+    await writeBillBytes(name, bytes);
     return name;
   }
 
-  Future<void> removeBill(String name) async {
-    if (name.isEmpty) return;
-    final file = billFile(name);
-    if (await file.exists()) await file.delete();
+  Future<String> keepBill(String sourcePath) async {
+    _ensureOpen();
+    final source = File(sourcePath);
+    if (!await source.exists()) {
+      throw FileSystemException('Selected bill photo no longer exists');
+    }
+    return keepBillBytes(
+      await source.readAsBytes(),
+      extension: p.extension(sourcePath),
+    );
   }
 
-  Future<void> close() => _db.close();
+  Future<void> removeBill(String name) async {
+    _ensureOpen();
+    if (name.isEmpty) return;
+    final file = _billFile(name);
+    if (await file.exists()) {
+      await file.delete();
+      await refreshBillAttachmentManifest();
+    }
+  }
+
+  void _ensureOpen() {
+    if (_closed) throw StateError('The financial store is closed.');
+  }
+
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    _databaseKey = null;
+    await _db.close();
+  }
 }

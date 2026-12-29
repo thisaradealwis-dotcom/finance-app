@@ -66,7 +66,7 @@ The worker must not:
 - Trigger scans from SMS arrival broadcasts.
 - Log message text, account/card numbers, OTPs, credentials, financial amounts or encrypted key material.
 
-The current WeeklySmsWorker.kt direct SQLiteDatabase access is a known bypass and must be removed as part of the later approved implementation. This design document does not modify that worker.
+The former WeeklySmsWorker.kt implementation directly accessed finance.db through ordinary SQLiteDatabase and persisted masked SMS content. That implementation has been replaced on the SQLCipher integration branch with a no-op security stub. MainActivity now cancels legacy periodic/manual SMS jobs and refuses to enqueue new background jobs. Foreground, user-initiated SMS reads remain available. This is a containment measure, not implementation of encrypted staging.
 
 ## 5. Foreground import protocol
 
@@ -131,6 +131,10 @@ No production database migration may begin until all of the following are demons
 - Decide the minimum Android API, Keystore hardware-backed requirement, RSA-OAEP provider configuration, auth validity policy, staging retention, and recovery/rescan behaviour during the disposable proof-of-concept.
 - If private-key authentication makes unattended scheduled scans impossible on a supported device, retain encrypted staging and defer decryption until the user unlocks the app. Do not weaken the primary database boundary to make background processing easier.
 
-## 10. Scope statement
+## 10. Current implementation status and scope
 
-This is an architecture and security-boundary proposal only. It does not add SQLCipher, change Store, edit WeeklySmsWorker.kt, create a staging queue, generate keys, migrate data, or authorise Phase 2. Implementation requires a separate explicit Product Owner approval.
+**Containment implemented on `chatgpt/encryption-mainline-integration`:** the legacy background worker is a no-op, MainActivity cancels legacy SMS jobs and does not enqueue new ones, and the foreground user-initiated SMS reader remains available. CI must statically verify that the worker has no SQLite, SMS-provider, file-write or key access.
+
+**Not implemented:** encrypted staging inbox, asymmetric staging key pair, envelope encryption, authenticated foreground importer, crash-safe file lifecycle and end-to-end staging tests. These remain a separate Phase 2 implementation requiring explicit Product Owner approval and the assigned Android worker implementation owner. No claim is made that background SMS scanning is operational.
+
+This containment change does not alter the database schema, migrate data, merge a PR, generate production keys or authorise a release.

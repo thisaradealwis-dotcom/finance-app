@@ -6,13 +6,13 @@ import '../features/debt_payoff/debt_payoff_screen.dart';
 import '../store.dart';
 import 'dues_screen.dart';
 import 'email_screen.dart';
+import 'financial_advisor_screen.dart';
 import 'financial_accounts_screen.dart';
 import 'entry_form.dart';
 import 'feature_screens.dart';
 import 'sms_screen.dart';
 import '../lock.dart';
 import 'statement_screen.dart';
-import 'financial_advisor_screen.dart';
 
 const _ink = Color(0xFF172B4D);
 const _muted = Color(0xFF758398);
@@ -50,11 +50,11 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
           ..sort((a, b) => b.date.compareTo(a.date));
         _loading = false;
       });
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
         setState(() => _loading = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not load transactions: $e')),
+          SnackBar(content: Text('Could not load transactions.')),
         );
       }
     }
@@ -419,9 +419,9 @@ class SettingsScreen extends StatelessWidget {
           _SettingsItem(icon: Icons.phone_android_rounded, title: 'Local-first storage',
             detail: 'Your current records are stored on this phone. Cloud backup and multi-device sync are not connected.'),
           _SettingsItem(icon: Icons.lock_outline_rounded, title: 'Encryption status',
-            detail: 'Records and bill photos are not encrypted by the app. Use a screen lock on your phone and turn on App lock above. Android cloud backup of this app is off.'),
+            detail: 'Financial records and bill photos are encrypted on this device. App access uses your phone credential. Keep your recovery passphrase safe; it is required to restore an encrypted backup.'),
           _SettingsItem(icon: Icons.backup_outlined, title: 'Backup and restore',
-            detail: 'On Home, open the menu and save a backup file, for example to Google Drive. It is plain text. It leaves out bill photos, SMS senders and offers.'),
+            detail: 'Save an encrypted backup file to a location you choose, including Google Drive. It includes financial records, bill photos, SMS sender rules, templates, audit history and offers. Pending SMS messages, scan schedule/checkpoints and device-specific app settings are not included.'),
         ]),
         SizedBox(height: 18),
         _SettingsSection(title: 'Automation & integrations', items: [
