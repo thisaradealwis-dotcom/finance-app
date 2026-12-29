@@ -58,8 +58,8 @@ class FinancialQuestionService {
     if (query.contains('spend') || query.contains('expense')) {
       return 'Across all valid recorded transactions, expenses total LKR ${formatCents(snapshot.expenseCents)}.';
     }
-    if (query.contains('cash flow') || query.contains('balance') || query.contains('save')) {
-      return 'Across all valid recorded transactions, income minus expenses is LKR ${formatCents(snapshot.netCents)}. This is not your bank balance or verified available cash.';
+    if (query.contains('saving') || query.contains('cash flow') || query.contains('balance') || query.contains('save')) {
+      return 'Across all valid recorded transactions, income minus expenses is LKR ${formatCents(snapshot.netCents)}. The all-record net-to-income ratio is ${snapshot.savingsRate == null ? 'unavailable' : '${(snapshot.savingsRate! * 100).toStringAsFixed(1)}%'} . This is not your bank balance or verified available cash.';
     }
 
     return 'I can answer questions about recorded income, expenses, this month, last month, cash flow, upcoming bills, overdue commitments, debt, recurring expenses and the three-month run-rate. Answers use only records stored on this device.';
