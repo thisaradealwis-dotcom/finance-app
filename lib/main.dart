@@ -200,7 +200,7 @@ String safeStartupErrorMessage(Object error) {
   };
   if (error is StateError) {
     final message = error.message;
-    if (message is String && safeMessages.contains(message)) return message;
+    if (safeMessages.contains(message)) return message;
   }
   return 'The app could not open its encrypted records. Your existing data has not intentionally been deleted. Do not uninstall the app while troubleshooting.';
 }
