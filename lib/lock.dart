@@ -27,10 +27,16 @@ Future<bool> askUnlock() async => await _channel.invokeMethod<bool>('unlock') ==
 /// Covers the app until the user proves it is them. The phone's own screen lock
 /// does the checking, so there is no new password that could be forgotten.
 class LockGate extends StatefulWidget {
-  const LockGate({super.key, required this.child, this.onUnlocked});
+  const LockGate({
+    super.key,
+    required this.child,
+    this.onUnlocked,
+    this.onLocked,
+  });
 
   final Widget child;
-  final VoidCallback? onUnlocked;
+  final Future<void> Function()? onUnlocked;
+  final Future<void> Function()? onLocked;
 
   @override
   State<LockGate> createState() => _LockGateState();
@@ -43,6 +49,7 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
   DateTime? _leftAt;
   bool _didNotifyUnlocked = false;
   bool _deviceSecure = false;
+  bool _closingStore = false;
 
   @override
   void initState() {
@@ -62,12 +69,12 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
     if (!mounted) return;
     setState(() {
       _deviceSecure = state.secure;
-      _locked = state.on;
+      _locked = state.on || !state.secure;
     });
     if (_locked == true) {
       await _unlock();
     } else {
-      _notifyUnlocked();
+      await _notifyUnlocked();
     }
   }
 
@@ -78,17 +85,17 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
       final ok = await askUnlock();
       if (ok && mounted) {
         setState(() => _locked = false);
-        _notifyUnlocked();
+        await _notifyUnlocked();
       }
     } finally {
       _asking = false;
     }
   }
 
-  void _notifyUnlocked() {
+  Future<void> _notifyUnlocked() async {
     if (_didNotifyUnlocked) return;
     _didNotifyUnlocked = true;
-    widget.onUnlocked?.call();
+    await widget.onUnlocked?.call();
   }
 
   @override
@@ -104,13 +111,30 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
   Future<void> _relockIfAway() async {
     final left = _leftAt;
     _leftAt = null;
-    if (left == null || DateTime.now().difference(left).inSeconds < 60) return;
+    if (left == null) return;
+    final awaySeconds = DateTime.now().difference(left).inSeconds;
     final lock = await lockState();
-    if (mounted) {
-      setState(() {
-        _deviceSecure = lock.secure;
-        if (lock.on) _locked = true;
-      });
+    if (!mounted) return;
+    final mustLock = !lock.secure || (lock.on && awaySeconds >= 60);
+    if (!mustLock) {
+      setState(() => _deviceSecure = lock.secure);
+      return;
+    }
+    final wasOpen = _locked == false;
+    setState(() {
+      _deviceSecure = lock.secure;
+      _locked = true;
+      _didNotifyUnlocked = false;
+    });
+    if (wasOpen) {
+      setState(() => _closingStore = true);
+      try {
+        await widget.onLocked?.call();
+      } catch (_) {
+        // Keep the gate closed if the database could not be closed safely.
+        return;
+      }
+      if (mounted) setState(() => _closingStore = false);
     }
   }
 
@@ -142,7 +166,10 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
                             ),
                           ),
                         const SizedBox(height: 12),
-                        FilledButton(onPressed: _unlock, child: const Text('Unlock')),
+                        FilledButton(
+                          onPressed: _closingStore || _asking ? null : _unlock,
+                          child: const Text('Unlock'),
+                        ),
                       ],
                     ),
             ),
@@ -190,7 +217,7 @@ class _AppLockSwitchState extends State<AppLockSwitch> {
   Widget build(BuildContext context) => SwitchListTile(
         title: const Text('App lock'),
         subtitle: Text(_secure
-            ? 'Ask for your phone PIN or fingerprint to open the app.'
+            ? 'Ask for your phone PIN, pattern, or password to open the app.'
             : 'Set a screen lock on your phone first.'),
         value: _on && _secure,
         onChanged: _secure ? _change : null,
