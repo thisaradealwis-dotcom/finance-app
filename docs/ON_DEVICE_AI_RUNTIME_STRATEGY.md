@@ -46,6 +46,7 @@ The financial intelligence engine is always available and remains the authoritat
 ## Validation gates
 
 - CI must pass on the exact PR head: Dart analyzer, Dart tests, both release APK compilations and emulator smoke tests for both variants.
+- Main-branch pushes build and test only. Production signing and prerelease publishing require a manual workflow dispatch with the explicit `publish_release=true` input and the repository's `release` environment gate.
 - Test the core APK on API 24/Android 11, including upgrade installation and the offline path.
 - Test Gemini Nano only on a supported physical Android 14+ device. An emulator cannot establish AICore/model availability or real device performance.
 - Test LiteRT-LM with approved model files on representative low-, mid- and high-memory devices. Measure model-load time, first-token latency, generation latency, peak memory, storage, thermal impact, battery use and English/Sinhala output quality.
