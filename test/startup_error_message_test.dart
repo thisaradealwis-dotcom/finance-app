@@ -14,13 +14,13 @@ void main() {
   test('does not expose arbitrary exception details in startup UI', () {
     expect(
       safeStartupErrorMessage(
-        Exception('/private/path/finance.db: synthetic platform failure'),
+        StateError('/private/path/finance.db: synthetic platform failure'),
       ),
       contains('The app could not open its encrypted records.'),
     );
     expect(
       safeStartupErrorMessage(
-        Exception('/private/path/finance.db: synthetic platform failure'),
+        StateError('/private/path/finance.db: synthetic platform failure'),
       ),
       isNot(contains('/private/path/finance.db')),
     );
