@@ -48,7 +48,7 @@ class _DuesScreenState extends State<DuesScreen> {
       });
     } catch (_) {
       if (mounted) setState(() {
-        _error = 'Could not load bills. Pull down or reopen this screen to try again.';
+        _error = 'Could not load bills. Tap Retry to try again.';
         _loading = false;
       });
     }
