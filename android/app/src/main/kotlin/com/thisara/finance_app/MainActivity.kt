@@ -56,10 +56,10 @@ class MainActivity : FlutterActivity() {
     private val geminiNanoModel by geminiNanoModelDelegate
 
     override fun onDestroy() {
+        super.onDestroy()
         if (geminiNanoModelDelegate.isInitialized()) {
             geminiNanoModel.close()
         }
-        super.onDestroy()
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
