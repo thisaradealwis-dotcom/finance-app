@@ -35,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     # Lets the signing secrets be limited to main in the repository settings.
     environment: ${{ github.event_name == 'workflow_dispatch' && (inputs.publish_release == true || inputs.signed_apk == true) && github.ref == 'refs/heads/main' && 'release' || '' }}
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -87,6 +87,31 @@ jobs:
           # The PDF reader brings an old Bouncy Castle with known faults.
           printf '%s\n' 'configurations.all {' '    resolutionStrategy {' '        force("org.bouncycastle:bcprov-jdk15to18:1.87")' '        force("org.bouncycastle:bcpkix-jdk15to18:1.87")' '        force("org.bouncycastle:bcutil-jdk15to18:1.87")' '    }' '}' >> "$G"
 
+      - name: Configure API-compatible on-device AI variants and dependencies
+        run: |
+          G=android/app/build.gradle.kts
+          cat >> "$G" <<'GRADLE'
+
+          android {
+              flavorDimensions += "ai"
+              productFlavors {
+                  create("core") { dimension = "ai" }
+                  create("gemini") {
+                      dimension = "ai"
+                      minSdk = 26
+                  }
+              }
+          }
+
+          dependencies {
+              implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+              implementation("androidx.annotation:annotation:1.9.1")
+              implementation("com.google.ai.edge.litertlm:litertlm-android:0.17.1")
+              add("geminiImplementation", "com.google.mlkit:genai-prompt:1.0.0")
+          }
+          GRADLE
+          grep -R 'org.jetbrains.kotlin.android.*version "2.4.' android/settings.gradle.kts
+
       - name: Keep SQLCipher classes during Android shrinking
         run: |
           mkdir -p android/app
@@ -130,15 +155,28 @@ jobs:
 
       - run: flutter test
 
-      - run: flutter build apk --release --build-number=${{ github.run_number }}
+      - name: Build API 24 core APK
+        run: flutter build apk --release --flavor core --build-number=${{ github.run_number }}
 
-      - name: Audit merged APK permissions and manifest
+      - name: Build optional API 26+ Gemini APK
+        run: flutter build apk --release --flavor gemini --build-number=${{ github.run_number }}
+
+      - name: Stage both APK variants
         run: |
-          APK=build/app/outputs/flutter-apk/app-release.apk
+          cp build/app/outputs/flutter-apk/app-core-release.apk build/app/outputs/flutter-apk/app-release.apk
+          cp build/app/outputs/flutter-apk/app-core-release.apk finance-app-core.apk
+          cp build/app/outputs/flutter-apk/app-gemini-release.apk finance-app-gemini.apk
+
+
+      - name: Audit both APK permissions and manifests
+        run: |
           AAPT="$(ls "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)"
-          "$AAPT" dump permissions "$APK" | tee apk-permissions.txt
-          "$AAPT" dump xmltree "$APK" AndroidManifest.xml > merged-manifest.txt
-          python3 tool/audit_android_manifest.py apk-permissions.txt merged-manifest.txt
+          for name in core gemini; do
+            APK="finance-app-${name}.apk"
+            "$AAPT" dump permissions "$APK" | tee "${name}-apk-permissions.txt"
+            "$AAPT" dump xmltree "$APK" AndroidManifest.xml > "${name}-merged-manifest.txt"
+            python3 tool/audit_android_manifest.py "${name}-apk-permissions.txt" "${name}-merged-manifest.txt"
+          done
 
       - name: Upload merged manifest audit
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -187,7 +225,7 @@ jobs:
           KEYSTORE="$RUNNER_TEMP/pr-smoke.jks"
           keytool -genkeypair -noprompt -keystore "$KEYSTORE" -storepass qa-smoke -keypass qa-smoke -alias qa-smoke -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Finance QA"
           APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
-          for apk in build/app/outputs/flutter-apk/app-release.apk older-*.apk; do
+          for apk in build/app/outputs/flutter-apk/app-release.apk finance-app-gemini.apk older-*.apk; do
             test -f "$apk"
             "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias qa-smoke \
               --ks-pass pass:qa-smoke --key-pass pass:qa-smoke "$apk"
@@ -224,6 +262,14 @@ jobs:
             # SQLCipher key release requires a secure credential from first launch.
             adb -s emulator-5554 shell locksettings set-pin 1234
             python3 tool/smoke.py "$(ls finance-app.apk 2>/dev/null || echo build/app/outputs/flutter-apk/app-release.apk)" $(ls older-*.apk 2>/dev/null)
+
+      - name: Test Gemini APK on Android 14 emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          script: python3 tool/smoke.py finance-app-gemini.apk
 
       - name: Preserve the PR smoke-test APK
         if: github.event_name == 'pull_request'
@@ -263,14 +309,14 @@ jobs:
               raise SystemExit("Could not safely label the isolated QA application")
           manifest_path.write_text(manifest)
           PY
-          flutter build apk --release --build-number=${{ github.run_number }}
+          flutter build apk --release --flavor core --build-number=${{ github.run_number }}
           KEYSTORE="$RUNNER_TEMP/qa-smoke.jks"
           keytool -genkeypair -noprompt -keystore "$KEYSTORE" -storepass qa-smoke -keypass qa-smoke -alias qa-smoke -keyalg RSA -keysize 2048 -validity 2 -dname "CN=Finance QA"
           APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
-          "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias qa-smoke --ks-pass pass:qa-smoke --key-pass pass:qa-smoke build/app/outputs/flutter-apk/app-release.apk
-          "$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk
+          "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias qa-smoke --ks-pass pass:qa-smoke --key-pass pass:qa-smoke build/app/outputs/flutter-apk/app-core-release.apk
+          "$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-core-release.apk
           mkdir -p build/qa-artifact
-          cp build/app/outputs/flutter-apk/app-release.apk build/qa-artifact/finance-app-qa.apk
+          cp build/app/outputs/flutter-apk/app-core-release.apk build/qa-artifact/finance-app-qa.apk
           rm -f "$KEYSTORE"
 
       - name: Audit isolated QA APK permissions
