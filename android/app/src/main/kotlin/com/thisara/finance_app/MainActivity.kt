@@ -14,11 +14,8 @@ import android.net.Uri
 import android.provider.CalendarContract
 import android.provider.Telephony
 import android.view.WindowManager
-import androidx.work.Constraints
-import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
@@ -217,21 +214,14 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/sms")
             .setMethodCallHandler { call, result ->
                 if (call.method == "weekly") {
-                    result.success(weeklyOn())
+                    // Background SMS scanning is disabled until encrypted staging is approved and implemented.
+                    result.success(false)
                 } else if (call.method == "weeklyLastRun") {
-                    result.success(settings().getLong("weeklyLastRun", 0L))
-                } else if (call.method == "setWeekly") {
-                    settings().edit().putBoolean("weeklyScan", call.arguments == true).apply()
-                    applyWeeklyScan()
-                    result.success(null)
-                } else if (call.method == "runBackgroundNow") {
-                    val immediateWork = OneTimeWorkRequestBuilder<WeeklySmsWorker>().build()
-                    WorkManager.getInstance(applicationContext).enqueueUniqueWork(
-                        "finance-weekly-sms-manual-test",
-                        ExistingWorkPolicy.REPLACE,
-                        immediateWork,
-                    )
-                    result.success(null)
+                    result.success(0L)
+                } else if (call.method == "setWeekly" || call.method == "runBackgroundNow") {
+                    // Keep the channel contract stable, but never enqueue a worker that can persist SMS.
+                    disableBackgroundSmsScan()
+                    result.success(false)
                 } else if (call.method != "read") {
                     result.notImplemented()
                 } else if (waiting != null) {
@@ -253,20 +243,12 @@ class MainActivity : FlutterActivity() {
 
     private fun settings() = getSharedPreferences("finance", MODE_PRIVATE)
 
-    private fun weeklyOn() = settings().getBoolean("weeklyScan", false)
-
-    private fun applyWeeklyScan() {
+    /** Cancels every legacy background SMS job; foreground, user-initiated reads remain available. */
+    private fun disableBackgroundSmsScan() {
+        settings().edit().putBoolean("weeklyScan", false).apply()
         val manager = WorkManager.getInstance(applicationContext)
-        if (!weeklyOn()) {
-            manager.cancelUniqueWork("finance-weekly-sms-scan")
-            return
-        }
-        val work = PeriodicWorkRequestBuilder<WeeklySmsWorker>(7, TimeUnit.DAYS)
-            .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build())
-            .build()
-        manager.enqueueUniquePeriodicWork(
-            "finance-weekly-sms-scan", ExistingPeriodicWorkPolicy.KEEP, work,
-        )
+        manager.cancelUniqueWork("finance-weekly-sms-scan")
+        manager.cancelUniqueWork("finance-weekly-sms-manual-test")
     }
 
 
