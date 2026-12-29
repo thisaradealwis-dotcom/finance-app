@@ -95,6 +95,25 @@ void main() {
       ],
     );
     expect(() => Backup.decode(unexpectedField.encode()), throwsFormatException);
+
+    final unsafeSecurityRule = Backup(
+      [entry], [due], const [], const [], const [],
+      const [],
+      [
+        {'sender_key': 'BANK', 'message_kind': 'security', 'action': 'allow', 'updated_at': 10},
+      ],
+    );
+    expect(() => Backup.decode(unsafeSecurityRule.encode()), throwsFormatException);
+
+    final promotionTemplate = Backup(
+      [entry], [due], const [], const [], const [],
+      const [], const [],
+      [
+        {'sender_key': 'BANK', 'fingerprint': 'fp-2', 'message_kind': 'promotion',
+         'approved': 1, 'sample_masked': 'offer', 'updated_at': 10},
+      ],
+    );
+    expect(() => Backup.decode(promotionTemplate.encode()), throwsFormatException);
   });
 
   test('rejects cut off, foreign or damaged text', () {
