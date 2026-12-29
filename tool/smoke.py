@@ -33,23 +33,27 @@ def screen():
 
 
 def find(label):
-    """Centre of the item saying [label], or else the first starting with it."""
+    """Centre of an accessible item matching its visible text or input hint."""
+    wanted = " ".join(label.casefold().split())
     nodes = []
     for node in re.findall(r'<node [^>]*>', screen()):
-        texts = re.findall(r'(?:text|content-desc)="([^"]*)"', node)
-        nodes.append((node, texts))
-    hits = [n for n, texts in nodes if label in texts] or [
-        n for n, texts in nodes if any(t.startswith(label) for t in texts)]
-    # Flutter may merge adjacent static text into one semantics node. For
-    # visibility assertions, accept a substring in that merged content-desc.
-    # Exact and prefix matches remain preferred for tappable controls.
-    if not hits:
-        hits = [n for n, texts in nodes if any(label in t for t in texts)]
+        attributes = dict(re.findall(r'([a-zA-Z0-9_-]+)="([^"]*)"', node))
+        values = [
+            attributes.get("text", ""),
+            attributes.get("content-desc", ""),
+            attributes.get("hint", ""),
+        ]
+        normalized = [" ".join(value.casefold().split()) for value in values if value]
+        nodes.append((node, normalized))
+    hits = [n for n, values in nodes if wanted in values] or [
+        n for n, values in nodes if any(wanted in value for value in values)]
     if not hits:
         return None
-    x1, y1, x2, y2 = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', hits[0]).groups())
+    bounds = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', hits[0])
+    if not bounds:
+        return None
+    x1, y1, x2, y2 = map(int, bounds.groups())
     return (x1 + x2) // 2, (y1 + y2) // 2
-
 
 def see(label, step):
     for attempt in range(8):
