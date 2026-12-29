@@ -200,15 +200,21 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       # A build that crashes on a phone must never be published.
-      - name: Start the app on an emulator
+      - name: Test API 24 core APK on Android 11 emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 30
+          arch: x86_64
+          profile: pixel_2
+          script: python3 tool/smoke.py finance-app-core.apk $(ls older-*.apk 2>/dev/null)
+
+      - name: Test Gemini APK on Android 14 emulator
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 34
           arch: x86_64
           profile: pixel_6
-          script: |
-            python3 tool/smoke.py finance-app-core.apk $(ls older-*.apk 2>/dev/null)
-            python3 tool/smoke.py finance-app-gemini.apk
+          script: python3 tool/smoke.py finance-app-gemini.apk
 
       - name: Upload both PR APKs for Product Owner device testing
         if: github.event_name == 'pull_request'
