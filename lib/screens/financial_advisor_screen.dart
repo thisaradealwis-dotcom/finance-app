@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../ai/financial_intelligence.dart';
 import '../ai/gemini_nano_service.dart';
+import '../ai/financial_question_service.dart';
 import '../due.dart';
 import '../entry.dart';
 import '../store.dart';
@@ -19,6 +20,9 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
   late Future<FinancialSnapshot> _data;
   late Future<String> _modelStatus;
   final GeminiNanoService _nano = GeminiNanoService();
+  final FinancialQuestionService _questionService = const FinancialQuestionService();
+  final TextEditingController _questionController = TextEditingController();
+  String? _questionAnswer;
   String? _explanation;
   bool _explaining = false;
   bool _downloading = false;
@@ -75,6 +79,18 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
       _explaining = false;
       _explanation = explanation ??
           'Gemini Nano could not generate an explanation. The locally calculated analysis remains available above.';
+    });
+  }
+
+  @override
+  void dispose() {
+    _questionController.dispose();
+    super.dispose();
+  }
+
+  void _askOfflineQuestion(FinancialSnapshot snapshot) {
+    setState(() {
+      _questionAnswer = _questionService.answer(_questionController.text, snapshot);
     });
   }
 
@@ -222,6 +238,38 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                   data.projectedNextMonthExpenseCents!,
                 ),
               ],
+              const SizedBox(height: 16),
+              const Text(
+                'Ask the built-in offline Advisor',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+              ),
+              const Text(
+                'Available on Android 11 and unsupported Gemini Nano devices. '
+                'This uses local rules and recorded figures, not a generative language model.',
+              ),
+              TextField(
+                controller: _questionController,
+                textInputAction: TextInputAction.search,
+                onSubmitted: (_) => _askOfflineQuestion(data),
+                decoration: const InputDecoration(
+                  hintText: 'e.g. How much did I spend this month?',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: FilledButton(
+                  onPressed: () => _askOfflineQuestion(data),
+                  child: const Text('Ask offline Advisor'),
+                ),
+              ),
+              if (_questionAnswer != null)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Text(_questionAnswer!),
+                  ),
+                ),
               if (data.debtPriorities.isNotEmpty) ...[
                 const SizedBox(height: 16),
                 const Text(
