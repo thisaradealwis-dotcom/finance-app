@@ -211,9 +211,19 @@ class BillAttachmentCipher {
 
   static Future<void> cleanupLegacyDirectory(Directory directory) async {
     final legacy = Directory('${directory.path}.legacy-plaintext');
+    final cleanup = Directory('${directory.path}.legacy-plaintext-cleanup');
     final candidate = Directory('${directory.path}.encrypted-candidate');
     final failed = Directory('${directory.path}.encrypted-failed');
-    if (await legacy.exists()) await legacy.delete(recursive: true);
+
+    // Rename the verified plaintext directory out of the migration path before
+    // recursive deletion. If the process dies halfway through deletion, the
+    // next startup will not mistake a partially deleted legacy source for a
+    // failed migration; it will simply resume deleting this cleanup directory.
+    if (await cleanup.exists()) await cleanup.delete(recursive: true);
+    if (await legacy.exists()) {
+      await legacy.rename(cleanup.path);
+      await cleanup.delete(recursive: true);
+    }
     if (await candidate.exists()) await candidate.delete(recursive: true);
     if (await failed.exists()) await failed.delete(recursive: true);
   }
