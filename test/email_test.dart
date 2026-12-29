@@ -57,6 +57,10 @@ void main() {
     expect(isSafeReceiptEmailText('Your verification code is 123456'), isFalse);
     expect(isSafeReceiptEmailText('Your account number is 123456789'), isFalse);
     expect(isSafeReceiptEmailText('Your CVV is 123'), isFalse);
+    expect(isSafeReceiptEmailText('Your PIN is 1234'), isFalse);
+    expect(isSafeReceiptEmailText('Use this authentication code: 123456'), isFalse);
+    expect(isSafeReceiptEmailText('Card: 4111 1111 1111 1111'), isFalse);
+    expect(isSafeReceiptEmailText('Account No: 1234567890'), isFalse);
     expect(isSafeReceiptEmailText('Your PickMe receipt is ready'), isTrue);
     expect(isSafeReceiptEmailText(List.filled(100001, 'x').join()), isFalse);
   });
