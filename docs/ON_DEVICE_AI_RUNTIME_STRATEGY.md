@@ -26,3 +26,9 @@
 - Test Gemini Nano only on a supported physical Android 14+ device; an emulator cannot establish model availability or real device performance.
 - Test the Android 11 offline path on the actual target phone, including memory pressure and large-ledger performance.
 - The current implementation is not production-ready until exact-head CI and device validation are complete.
+
+## Compatibility decision still required
+- The current Flutter-generated Android app declares minSdk 24. ML Kit GenAI Prompt API 1.0.0 declares minSdk 26.
+- Do not use tools:overrideLibrary to bypass this requirement. That could allow installation on unsupported Android versions and lead to runtime failure.
+- To ship Gemini Nano in the same APK, the Product Owner must approve raising the app minimum to API 26 (Android 8.0). Android 11 remains supported. This would exclude API 24–25 devices.
+- The alternative is to keep the base app at API 24 and build/distribute a separate Gemini-enabled variant or dynamic feature. That is a larger release and testing change.
