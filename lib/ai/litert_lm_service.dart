@@ -97,7 +97,7 @@ class LiteRtLmService {
       if (response?['status'] != 'success') return null;
       final value = response?['text'];
       if (value is! String) return null;
-      final clean = value.replaceAll(RegExp(r'[\\u0000-\\u001F\\u007F]'), '').trim();
+      final clean = value.replaceAll(RegExp(r'[\u0000-\u001F\u007F]'), '').trim();
       if (clean.isEmpty) return null;
       return clean.length > 2000 ? clean.substring(0, 2000) : clean;
     } on PlatformException {
