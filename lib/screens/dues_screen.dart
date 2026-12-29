@@ -48,7 +48,7 @@ class _DuesScreenState extends State<DuesScreen> {
       });
     } catch (_) {
       if (mounted) setState(() {
-        _error = 'Could not load bills. Please retry.';
+        _error = 'Could not load bills. Tap Retry to try again.';
         _loading = false;
       });
     }
@@ -66,7 +66,7 @@ class _DuesScreenState extends State<DuesScreen> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not save the bill. Please retry.')),
+          SnackBar(content: Text('Could not save the bill. Check the details and try again.')),
         );
       }
     }
@@ -88,7 +88,7 @@ class _DuesScreenState extends State<DuesScreen> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not update the bill. Please retry.')),
+          SnackBar(content: Text('Could not update the bill. Please try again.')),
         );
       }
     }
@@ -107,10 +107,10 @@ class _DuesScreenState extends State<DuesScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Calendar opened. Save the event to activate the reminder.')),
       );
-    } on PlatformException catch (_) {
+    } on PlatformException {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Could not open a calendar app.')));
+          .showSnackBar(SnackBar(content: Text('Could not open the calendar. You can still manage the bill inside the app.')));
     } on MissingPluginException {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
