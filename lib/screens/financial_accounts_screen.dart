@@ -32,7 +32,7 @@ class _FinancialAccountsScreenState extends State<FinancialAccountsScreen> {
       context: context, builder: (_) => _AccountDialog(type: type, current: current));
     if (result == null) return;
     try { await widget.store.saveFinancialAccount(result); await _load(); }
-    catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not save the account. Please try again.'))); }
+    catch (_) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not save the account. Please try again.'))); }
   }
 
   Future<void> _archive(String id) async {
