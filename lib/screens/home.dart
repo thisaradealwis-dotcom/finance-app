@@ -52,7 +52,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (mounted && key == _monthKey) {
         setState(() { _entries = entries; _lastBackup = lastBackup; _loading = false; });
       }
-    } catch (error) {
+    } catch (_) {
       if (mounted && key == _monthKey) {
         setState(() { _error = 'Could not load records. Check available storage and try again.'; _loading = false; });
       }
@@ -100,7 +100,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text('Copied ${entries.length} records. Paste them into a spreadsheet.'),
       ));
-    } catch (error) {
+    } catch (_) {
       if (mounted) _say('Could not export records. Please try again.');
     }
   }
@@ -113,7 +113,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final backup = await widget.store.backup();
       await copyPrivately(backup.encode());
       if (mounted) _say('Backup copied. It is plain text and contains financial data; store it securely.');
-    } catch (error) {
+    } catch (_) {
       if (mounted) _say('Could not create the backup. Check available storage and try again.');
     }
   }
@@ -126,7 +126,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
       _say('Backup saved. Anyone who opens the file can read it.');
       await _load();
-    } catch (error) {
+    } catch (_) {
       if (mounted) _say('Could not save the backup. Please try again.');
     }
   }
@@ -135,7 +135,7 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       final text = await openTextFile();
       if (text != null) await _restoreText(text);
-    } catch (error) {
+    } catch (_) {
       if (mounted) _say('Could not open that file. Check that it is a supported backup and try again.');
     }
   }
@@ -168,7 +168,7 @@ class _HomeScreenState extends State<HomeScreen> {
       await _load();
     } on FormatException {
       if (mounted) _say('This is not a complete backup. Nothing was changed.');
-    } catch (error) {
+    } catch (_) {
       if (mounted) _say('Could not restore the backup. Your existing records have not been intentionally changed.');
     }
   }
