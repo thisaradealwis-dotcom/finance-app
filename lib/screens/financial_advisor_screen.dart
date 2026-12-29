@@ -187,7 +187,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
               _metric('All recorded income', data.incomeCents),
               _metric('All recorded expenses', data.expenseCents),
               _metric('All-record net cash flow', data.netCents),
-              _metric(
+              _metricText(
                 'All-record net-to-income ratio',
                 data.savingsRate == null
                     ? null
