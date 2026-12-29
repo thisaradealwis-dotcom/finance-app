@@ -46,7 +46,7 @@ class _DuesScreenState extends State<DuesScreen> {
         _allowed = allowed;
         _loading = false;
       });
-    } catch (error) {
+    } catch (_) {
       if (mounted) setState(() {
         _error = 'Could not load bills. Pull down or reopen this screen to try again.';
         _loading = false;
@@ -63,7 +63,7 @@ class _DuesScreenState extends State<DuesScreen> {
     try {
       await widget.store.saveDue(due);
       await _load();
-    } catch (error) {
+    } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Could not save the bill. Check the details and try again.')),
@@ -85,7 +85,7 @@ class _DuesScreenState extends State<DuesScreen> {
         updatedAt: DateTime.now().millisecondsSinceEpoch,
       ));
       await _load();
-    } catch (error) {
+    } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Could not update the bill. Please try again.')),
@@ -107,7 +107,7 @@ class _DuesScreenState extends State<DuesScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Calendar opened. Save the event to activate the reminder.')),
       );
-    } on PlatformException catch (e) {
+    } on PlatformException {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text('Could not open the calendar. You can still manage the bill inside the app.')));
