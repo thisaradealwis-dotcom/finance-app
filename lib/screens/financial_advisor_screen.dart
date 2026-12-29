@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../ai/financial_intelligence.dart';
 import '../ai/gemini_nano_service.dart';
+import '../ai/litert_lm_service.dart';
 import '../ai/financial_question_service.dart';
 import '../due.dart';
 import '../entry.dart';
@@ -19,13 +20,18 @@ class FinancialAdvisorScreen extends StatefulWidget {
 class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
   late Future<FinancialSnapshot> _data;
   late Future<String> _modelStatus;
+  late Future<String> _liteRtStatus;
   final GeminiNanoService _nano = GeminiNanoService();
+  final LiteRtLmService _liteRt = LiteRtLmService();
   final FinancialQuestionService _questionService = const FinancialQuestionService();
   final TextEditingController _questionController = TextEditingController();
   String? _questionAnswer;
   String? _explanation;
   bool _explaining = false;
   bool _downloading = false;
+  bool _selectingLiteRtModel = false;
+  bool _explainingWithLiteRt = false;
+  String? _liteRtExplanation;
 
   @override
   void initState() {
@@ -36,6 +42,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
   void _refresh() {
     _data = _load();
     _modelStatus = _nano.status();
+    _liteRtStatus = _liteRt.status();
   }
 
   Future<FinancialSnapshot> _load() async {
@@ -79,6 +86,31 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
       _explaining = false;
       _explanation = explanation ??
           'Gemini Nano could not generate an explanation. The locally calculated analysis remains available above.';
+    });
+  }
+
+  Future<void> _selectLiteRtModel() async {
+    setState(() => _selectingLiteRtModel = true);
+    final selected = await _liteRt.selectModel();
+    if (!mounted) return;
+    setState(() {
+      _selectingLiteRtModel = false;
+      _liteRtStatus = _liteRt.status();
+      if (selected) _liteRtExplanation = null;
+    });
+  }
+
+  Future<void> _explainWithLiteRt(List<FinancialInsight> insights) async {
+    setState(() {
+      _explainingWithLiteRt = true;
+      _liteRtExplanation = null;
+    });
+    final explanation = await _liteRt.explain(insights);
+    if (!mounted) return;
+    setState(() {
+      _explainingWithLiteRt = false;
+      _liteRtExplanation = explanation ??
+          'The selected local model could not produce an explanation. Built-in analysis remains available.';
     });
   }
 
@@ -188,6 +220,63 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                   );
                 },
               ),
+              FutureBuilder<String>(
+                future: _liteRtStatus,
+                builder: (context, localModel) {
+                  final status = localModel.data ?? 'checking';
+                  final label = switch (status) {
+                    'ready' => 'A local LiteRT-LM model is installed. Device screening passed; actual model fit is verified at load time.',
+                    'model_not_installed' => 'No local language model is installed.',
+                    'device_not_eligible' => 'This phone does not meet the conservative memory/storage screening for the selected model.',
+                    'unsupported_android_version' => 'LiteRT-LM requires Android 7.0 or later.',
+                    'checking' => 'Checking local model availability…',
+                    _ => 'Local model runtime is unavailable. Built-in offline analysis remains active.',
+                  };
+                  return Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Optional LiteRT-LM local model',
+                              style: TextStyle(fontWeight: FontWeight.bold)),
+                          const SizedBox(height: 6),
+                          Text(label),
+                          const SizedBox(height: 6),
+                          const Text(
+                            'Choose a .litertlm model file obtained from a trusted model publisher. Models may be hundreds of MB or larger. The app does not download models automatically; the selected file is stored locally.',
+                          ),
+                          Wrap(
+                            spacing: 8,
+                            children: [
+                              OutlinedButton.icon(
+                                onPressed: _selectingLiteRtModel ? null : _selectLiteRtModel,
+                                icon: const Icon(Icons.folder_open),
+                                label: Text(_selectingLiteRtModel ? 'Importing model…' : 'Select local model'),
+                              ),
+                              if (status == 'ready')
+                                FilledButton.icon(
+                                  onPressed: _explainingWithLiteRt
+                                      ? null
+                                      : () => _explainWithLiteRt(data.insights),
+                                  icon: const Icon(Icons.auto_awesome),
+                                  label: Text(_explainingWithLiteRt ? 'Explaining…' : 'Explain with LiteRT-LM'),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+              if (_liteRtExplanation != null)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Text(_liteRtExplanation!),
+                  ),
+                ),
               if (_explanation != null)
                 Card(
                   child: Padding(
