@@ -605,16 +605,40 @@ class FinancialIntelligenceV2Engine {
     _Spending spending,
   ) {
     final result = <FinancialIntelligenceV2Insight>[];
-    if (recurring.isNotEmpty) {
+    final paymentCandidates = recurring
+        .where((item) => item.kind != RecurringPaymentKind.recurringTransfer)
+        .toList();
+    final transferCandidates = recurring
+        .where((item) => item.kind == RecurringPaymentKind.recurringTransfer)
+        .toList();
+    final expectedPayments = expected
+        .where((item) => item.kind != RecurringPaymentKind.recurringTransfer);
+    final expectedTransfers = expected
+        .where((item) => item.kind == RecurringPaymentKind.recurringTransfer);
+    if (paymentCandidates.isNotEmpty) {
       result.add(FinancialIntelligenceV2Insight(
         id: 'recurring-payment-candidates',
         title: 'Recurring payments to review',
-        message: 'Repeated patterns were detected. Confirm whether they are subscriptions, bills or ordinary purchases.',
+        message: 'Repeated payment patterns were detected. Confirm whether they are subscriptions, bills or ordinary purchases.',
         severity: 'info',
         evidence: {
-          'candidate_count': recurring.length,
-          'occurrence_count': recurring.fold<int>(0, (s, e) => s + e.occurrences),
-          'expected_next_30_days_cents': expected.fold<int>(0, (s, e) => s + e.typicalAmountCents),
+          'candidate_count': paymentCandidates.length,
+          'occurrence_count': paymentCandidates.fold<int>(0, (s, e) => s + e.occurrences),
+          'expected_next_30_days_cents': expectedPayments.fold<int>(0, (s, e) => s + e.typicalAmountCents),
+        },
+      ));
+    }
+    if (transferCandidates.isNotEmpty) {
+      result.add(FinancialIntelligenceV2Insight(
+        id: 'recurring-transfer-candidates',
+        title: 'Recurring transfers to review',
+        message: 'Repeated outgoing transfer patterns were detected. Confirm whether these are standing orders or regular account movements.',
+        severity: 'info',
+        evidence: {
+          'transfer_candidate_count': transferCandidates.length,
+          'transfer_occurrence_count': transferCandidates.fold<int>(0, (s, e) => s + e.occurrences),
+          'expected_transfer_30_days_cents': expectedTransfers.fold<int>(0, (s, e) => s + e.typicalAmountCents),
+          'expected_transfer_count': expectedTransfers.length,
         },
       ));
     }
