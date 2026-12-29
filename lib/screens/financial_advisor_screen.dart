@@ -222,6 +222,26 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                   data.projectedNextMonthExpenseCents!,
                 ),
               ],
+              if (data.debtPriorities.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                const Text(
+                  'Debt priority by confirmed interest rate',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                ),
+                const Text(
+                  'Highest-rate-first ordering only. This is not a repayment schedule and does not assume an extra payment amount.',
+                ),
+                for (final debt in data.debtPriorities)
+                  Card(
+                    child: ListTile(
+                      title: Text(debt.accountType),
+                      subtitle: Text(
+                        'Confirmed rate: ${(debt.interestRateBps / 100).toStringAsFixed(2)}%',
+                      ),
+                      trailing: Text(_money(debt.outstandingCents)),
+                    ),
+                  ),
+              ],
               if (data.recurringExpenses.isNotEmpty) ...[
                 const SizedBox(height: 16),
                 const Text(
