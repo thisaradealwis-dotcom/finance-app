@@ -60,7 +60,16 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
     return MaterialApp(
       builder: (context, child) => LockGate(
         child: child!,
-        onUnlocked: () { _openStore(); },
+        onUnlocked: _openStore,
+        onLocked: () async {
+          final current = _store;
+          if (current == null) return;
+          setState(() {
+            _store = null;
+            _opening = false;
+          });
+          await current.close();
+        },
       ),
       title: 'Finance App',
       debugShowCheckedModeBanner: false,
@@ -91,7 +100,7 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'The app has not intentionally deleted your records. Do not uninstall it while troubleshooting. Check available device storage and retry. Details: $_error',
+                          safeStartupErrorMessage(_error!),
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 20),
@@ -175,4 +184,23 @@ class FinanceApp extends StatelessWidget {
       home: FinanceShell(store: store),
     );
   }
+}
+/// Converts startup failures to a short allowlisted message. Arbitrary native
+/// exception text, paths, database contents and platform details are never
+/// rendered in the UI.
+String safeStartupErrorMessage(Object error) {
+  const safeMessages = <String>{
+    'The encrypted database failed integrity validation.',
+    'Set a secure device PIN, pattern or password before opening financial records.',
+    'Authentication was cancelled. Your financial database remains locked.',
+    'This installation has an existing database that requires the approved encrypted migration. No records were changed.',
+    'The encrypted database key is unavailable. No replacement key was created.',
+    'The encrypted database is missing. The app did not create an empty replacement.',
+    'The encrypted database could not be unlocked. No records were changed.',
+  };
+  if (error is StateError) {
+    final message = error.message;
+    if (message is String && safeMessages.contains(message)) return message;
+  }
+  return 'The app could not open its encrypted records. Your existing data has not intentionally been deleted. Do not uninstall the app while troubleshooting.';
 }
