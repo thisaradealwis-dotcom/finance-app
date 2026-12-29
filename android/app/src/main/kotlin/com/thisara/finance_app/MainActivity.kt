@@ -106,7 +106,16 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "pick" -> pick(result)
-                    "text" -> text(call.argument<String>("password") ?: "", result)
+                    "text" -> text(
+                        call.argument<String>("password") ?: "",
+                        call.argument<Boolean>("remember") == true,
+                        result,
+                    )
+                    "savedPasswords" -> result.success(StatementPasswords(applicationContext).count())
+                    "forgetPasswords" -> {
+                        StatementPasswords(applicationContext).clear()
+                        result.success(null)
+                    }
                     "forget" -> {
                         picked().delete()
                         result.success(null)
@@ -433,11 +442,30 @@ class MainActivity : FlutterActivity() {
     }
 
     /** Reading a PDF is slow, so it runs away from the screen's thread. */
-    private fun text(password: String, result: MethodChannel.Result) {
+    private fun text(password: String, remember: Boolean, result: MethodChannel.Result) {
         Thread {
             try {
-                val text = PDDocument.load(picked(), password).use { document ->
-                    PDFTextStripper().apply { sortByPosition = true }.getText(document)
+                val saved = StatementPasswords(applicationContext)
+                val text = try {
+                    extract(password)
+                } catch (e: InvalidPasswordException) {
+                    // Nothing typed yet: try the ones the user asked to keep.
+                    if (password.isNotEmpty()) throw e
+                    saved.all().firstNotNullOfOrNull {
+                        try {
+                            extract(it)
+                        } catch (wrong: InvalidPasswordException) {
+                            null
+                        }
+                    } ?: throw e
+                }
+                // Only a password that opened the file is worth keeping. If it
+                // cannot be kept, the statement is still read.
+                if (remember) {
+                    try {
+                        saved.add(password)
+                    } catch (e: Exception) {
+                    }
                 }
                 runOnUiThread { result.success(text) }
             } catch (e: InvalidPasswordException) {
@@ -447,6 +475,11 @@ class MainActivity : FlutterActivity() {
             }
         }.start()
     }
+
+    private fun extract(password: String): String =
+        PDDocument.load(picked(), password).use { document ->
+            PDFTextStripper().apply { sortByPosition = true }.getText(document)
+        }
 
     override fun onRequestPermissionsResult(
         code: Int,
