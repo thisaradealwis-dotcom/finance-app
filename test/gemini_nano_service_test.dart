@@ -95,4 +95,34 @@ void main() {
     expect(prompt, isNot(contains('999999')));
   });
 
+  test('recurring transfer insights expose only numeric aggregates', () async {
+    String? prompt;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'explain') {
+        prompt = (call.arguments as Map<Object?, Object?>)['prompt'] as String;
+        return {'status': 'success', 'text': 'Review the standing transfer.'};
+      }
+      return {'status': 'unavailable'};
+    });
+    const insight = FinancialInsight(
+      id: 'recurring-transfer-candidates',
+      title: 'PRIVATE_ACCOUNT_LABEL',
+      message: 'PRIVATE_TRANSFER_DESCRIPTION',
+      severity: 'info',
+      confidence: 0.8,
+      evidence: {
+        'transfer_candidate_count': 1,
+        'expected_transfer_30_days_cents': 45000,
+        'private_label': 999999,
+      },
+    );
+    expect(await GeminiNanoService().explain([insight]), 'Review the standing transfer.');
+    expect(prompt, contains('recurring-transfer-candidates'));
+    expect(prompt, contains('45000'));
+    expect(prompt, isNot(contains('PRIVATE_ACCOUNT_LABEL')));
+    expect(prompt, isNot(contains('PRIVATE_TRANSFER_DESCRIPTION')));
+    expect(prompt, isNot(contains('999999')));
+  });
+
 }
