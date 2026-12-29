@@ -14,7 +14,8 @@ import kotlinx.coroutines.withContext
 /** Compiled only into the optional Gemini flavor (minSdk 26). */
 class GeminiNanoBridge : OnDeviceModelBridge {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val model by lazy { Generation.getClient() }
+    private val modelDelegate = lazy { Generation.getClient() }
+    private val model by modelDelegate
 
     override fun status(callback: (String) -> Unit) {
         if (android.os.Build.VERSION.SDK_INT < 34) {
@@ -81,13 +82,8 @@ class GeminiNanoBridge : OnDeviceModelBridge {
 
     override fun close() {
         scope.cancel()
-        if (this::class.java.classLoader != null) {
-            // Only touch the lazy client if it was initialized.
-            runCatching {
-                val field = this::class.java.getDeclaredField("model")
-                field.isAccessible = true
-                (field.get(this) as? com.google.mlkit.genai.prompt.GenerativeModel)?.close()
-            }
+        if (modelDelegate.isInitialized()) {
+            runCatching { model.close() }
         }
     }
 }
