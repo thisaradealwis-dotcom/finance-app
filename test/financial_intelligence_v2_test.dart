@@ -311,4 +311,33 @@ void main() {
     expect(stopwatch.elapsed, lessThan(const Duration(seconds: 10)));
   });
 
+  test('pairs 5,000 statement transfers without quadratic full-ledger scans', () {
+    String dateText(DateTime date) =>
+        date.year.toString().padLeft(4, '0') + '-' +
+        date.month.toString().padLeft(2, '0') + '-' +
+        date.day.toString().padLeft(2, '0');
+    final links = <Link>[];
+    final origin = DateTime(2026, 1, 1);
+    for (var i = 0; i < 5000; i++) {
+      final date = origin.add(Duration(days: i % 300));
+      final ref = 'reference-' + i.toString();
+      final amount = 10000 + i;
+      links.add(transfer('out-' + i.toString(), 'Bank ' + (i % 10).toString(),
+          dateText(date), amount, moneyIn: false, ref: ref));
+      links.add(transfer('in-' + i.toString(), 'Savings ' + (i % 10).toString(),
+          dateText(date.add(const Duration(days: 1))), amount, moneyIn: true, ref: ref));
+    }
+    final stopwatch = Stopwatch()..start();
+    final snapshot = engine.analyse(
+      entries: const [],
+      links: links,
+      accounts: const [],
+      asOf: DateTime(2026, 12, 29),
+    );
+    stopwatch.stop();
+    expect(snapshot.transfers.pairs, hasLength(5000));
+    expect(snapshot.transfers.unpairedConfirmedCount, 0);
+    expect(stopwatch.elapsed, lessThan(const Duration(seconds: 10)));
+  });
+
 }
