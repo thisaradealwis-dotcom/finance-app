@@ -218,8 +218,8 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                 'Monthly comparison',
                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
               ),
-              _metric('Current month income', data.currentMonthIncomeCents),
-              _metric('Current month expenses', data.currentMonthExpenseCents),
+              _metric('Current month income (to date)', data.currentMonthIncomeCents),
+              _metric('Current month expenses (to date)', data.currentMonthExpenseCents),
               _metric('Previous month income', data.previousMonthIncomeCents),
               _metric('Previous month expenses', data.previousMonthExpenseCents),
               if (data.threeMonthAverageIncomeCents != null &&
