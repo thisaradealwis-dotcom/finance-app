@@ -8,8 +8,9 @@ import '../store.dart';
 
 /// Reads a receipt email the user pastes. Nothing is saved without a tap.
 class EmailScreen extends StatefulWidget {
-  const EmailScreen({super.key, required this.store});
+  const EmailScreen({super.key, required this.store, this.initialText = ''});
   final Store store;
+  final String initialText;
 
   @override
   State<EmailScreen> createState() => _EmailScreenState();
@@ -24,6 +25,17 @@ class _EmailScreenState extends State<EmailScreen> {
   var _status = '';
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.initialText.isNotEmpty && widget.initialText.length <= 100000) {
+      _text.text = widget.initialText;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _read();
+      });
+    }
+  }
+
+  @override
   void dispose() {
     _text.dispose();
     super.dispose();
@@ -31,6 +43,14 @@ class _EmailScreenState extends State<EmailScreen> {
 
   Future<void> _read() async {
     if (_busy) return;
+    if (!isSafeReceiptEmailText(_text.text)) {
+      setState(() {
+        _receipt = null;
+        _text.clear();
+        _status = 'This message appears to contain a password, security code or sensitive account detail. It was not imported. Share only the receipt content.';
+      });
+      return;
+    }
     final receipt = readReceipt(_text.text);
     if (receipt == null) {
       setState(() {
@@ -97,8 +117,7 @@ class _EmailScreenState extends State<EmailScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text('Open a PickMe or iPay receipt in your email, copy all of it and paste it here. '
-              'The app cannot open your email yet.'),
+          const Text('In Gmail or another email app, open a receipt and choose Share, then select Finance App. You can also paste the receipt below. Only PickMe and iPay formats are currently recognised. Nothing is saved until you approve it.'),
           const SizedBox(height: 12),
           TextField(
             controller: _text,
