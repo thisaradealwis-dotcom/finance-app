@@ -257,6 +257,7 @@ def upgrade_core_to_gemini(gemini_apk):
     tap('Credit cards', 'credit cards before Gemini upgrade')
     add_and_edit_card()
     adb('shell', 'input', 'keyevent', '4')
+    tap('Home', 'Home tab before Gemini upgrade')
     adb('install', '-r', gemini_apk)
     start('Gemini APK upgrades the core app')
     tap('More', 'More tab after Gemini upgrade')
