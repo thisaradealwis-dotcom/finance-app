@@ -200,7 +200,7 @@ class FinancialIntelligenceEngine {
       return outstanding > 0 && account['interest_rate_bps'] == null;
     }).length;
 
-    final debtPriorities = missingRates.isEmpty
+    final debtPriorities = missingRates == 0
         ? debtAccounts.map((account) => DebtPriorityCandidate(
               accountType: account['account_type'] as String? ?? 'Debt account',
               outstandingCents: _asInt(account['outstanding_cents']),
