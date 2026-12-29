@@ -69,7 +69,7 @@ def unlock_if_needed():
     """Authenticates the synthetic emulator PIN required for database access."""
     for attempt in range(10):
         xml = screen()
-        if 'MONTH OVERVIEW' in xml:
+        if 'THIS MONTH' in xml:
             return
         has_pin_field = 'android.widget.EditText' in xml
         mentions_pin = 'PIN' in xml or 'pin' in xml.lower()
@@ -97,7 +97,7 @@ def start(step, expect_home=True):
     adb('shell', 'am', 'start', '-W', '-n', PKG + '/.MainActivity')
     alive(step, 2)
     unlock_if_needed()
-    see('MONTH OVERVIEW', step)
+    see('THIS MONTH', step)
 
 
 def type_in(text):
@@ -166,7 +166,7 @@ def backup_file():
     tap('Unlock', 'unlocking backup for restore')
     see('Restore encrypted backup?', 'restore confirmation')
     tap('Restore', 'merging encrypted backup')
-    see('MONTH OVERVIEW', 'back on Home after encrypted restore')
+    see('THIS MONTH', 'back on Home after encrypted restore')
 
 
 def waiting_jobs():
@@ -254,7 +254,7 @@ def reminder():
 def app_lock():
     """Turns the app lock on, restarts, and unlocks with the phone's PIN."""
     start_app()
-    see('MONTH OVERVIEW', 'start with a PIN set')
+    see('THIS MONTH', 'start with a PIN set')
     tap('More', 'More tab')
     tap('Settings', 'settings')
     tap('App lock', 'asking to turn the lock on')
@@ -270,11 +270,11 @@ def app_lock():
         fail('the lock switch did not turn on')
     start_app(unlock=False)
     time.sleep(4)
-    if 'MONTH OVERVIEW' in screen():
+    if 'THIS MONTH' in screen():
         print(screen()[:20000])
         fail('records visible while locked')
     type_in('1234')
-    see('MONTH OVERVIEW', 'unlocked')
+    see('THIS MONTH', 'unlocked')
     adb('shell', 'locksettings', 'clear', '--old', '1234')
 
 
