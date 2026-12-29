@@ -115,13 +115,16 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                     style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
                 _metric('Likely recurring payments next 30 days',
                     data.expectedRecurringPaymentsNext30DaysCents),
-                Text('${data.expectedRecurringPaymentsNext30DaysCount} candidate(s) expected in the next 30 days. These may overlap with bills already recorded below.'),
+                _metric('Likely recurring transfers next 30 days',
+                    data.expectedRecurringTransfersNext30DaysCents),
+                Text('${data.expectedRecurringPaymentsNext30DaysCount} payment candidate(s) and ${data.expectedRecurringTransfersNext30DaysCount} transfer candidate(s) are expected in the next 30 days. Payment candidates may overlap with bills already recorded below.'),
                 for (final item in data.recurringPayments)
                   Card(
                     child: ListTile(
                       title: Text(item.merchant),
                       subtitle: Text(
-                        '${item.kind.name} · ${item.category} · ${item.cadence.name} · '
+                        '${item.kind.name} · ${item.category} · ${item.cadence.name}'
+                        '${item.sourceAccount.isEmpty ? '' : ' · From ${item.sourceAccount}'} · '
                         '${item.occurrences} occurrences · ${(item.confidence * 100).round()}% pattern confidence\n'
                         'Last: ${_day(item.lastPaymentDate)} · Next expected: ${_day(item.nextExpectedDate)}\n'
                         'Range: ${_money(item.minimumAmountCents)}–${_money(item.maximumAmountCents)}',
