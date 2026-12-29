@@ -209,9 +209,9 @@ class _HomeScreenState extends State<HomeScreen> {
               if (choice == 'restore') _restore();
             },
             itemBuilder: (_) => const [
-              PopupMenuItem(value: 'save', child: Text('Save backup to a file')),
+              PopupMenuItem(value: 'save', child: Text('Save unencrypted backup file')),
               PopupMenuItem(value: 'open', child: Text('Restore from a file')),
-              PopupMenuItem(value: 'backup', child: Text('Copy backup')),
+              PopupMenuItem(value: 'backup', child: Text('Copy unencrypted backup')),
               PopupMenuItem(value: 'restore', child: Text('Restore copied backup')),
               PopupMenuItem(value: 'csv', child: Text('Copy spreadsheet (CSV)')),
             ],
