@@ -243,18 +243,20 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
       _explaining = true;
       _explanation = null;
     });
-    final advanced = await _advancedData;
-    final combined = <FinancialInsight>[
-      ...insights,
-      ...advanced.insights.map((item) => FinancialInsight(
+    var combined = List<FinancialInsight>.from(insights);
+    try {
+      final advanced = await _advancedData;
+      combined.addAll(advanced.insights.map((item) => FinancialInsight(
         id: item.id,
         title: item.title,
         message: item.message,
         severity: item.severity,
         confidence: 0.75,
         evidence: item.evidence,
-      )),
-    ];
+      )));
+    } catch (_) {
+      // The base offline analysis remains explainable if the expanded read fails.
+    }
     final explanation = await _nano.explain(combined);
     if (!mounted) return;
     setState(() {
@@ -280,18 +282,20 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
       _explainingWithLiteRt = true;
       _liteRtExplanation = null;
     });
-    final advanced = await _advancedData;
-    final combined = <FinancialInsight>[
-      ...insights,
-      ...advanced.insights.map((item) => FinancialInsight(
+    var combined = List<FinancialInsight>.from(insights);
+    try {
+      final advanced = await _advancedData;
+      combined.addAll(advanced.insights.map((item) => FinancialInsight(
         id: item.id,
         title: item.title,
         message: item.message,
         severity: item.severity,
         confidence: 0.75,
         evidence: item.evidence,
-      )),
-    ];
+      )));
+    } catch (_) {
+      // The base offline analysis remains explainable if the expanded read fails.
+    }
     final explanation = await _liteRt.explain(combined);
     if (!mounted) return;
     setState(() {
