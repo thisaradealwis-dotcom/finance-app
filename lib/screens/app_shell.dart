@@ -16,22 +16,26 @@ class FinanceShell extends StatefulWidget {
 
 class _FinanceShellState extends State<FinanceShell> {
   int _selected = 0;
+  final Set<int> _visited = {0};
 
   @override
   Widget build(BuildContext context) {
     final pages = [
-      HomeScreen(store: widget.store),
-      TransactionsScreen(store: widget.store),
-      MessageIntelligenceScreen(store: widget.store),
-      ReportsScreen(store: widget.store),
-      MoreScreen(store: widget.store),
+      _visited.contains(0) ? HomeScreen(store: widget.store) : const SizedBox.shrink(),
+      _visited.contains(1) ? TransactionsScreen(store: widget.store) : const SizedBox.shrink(),
+      _visited.contains(2) ? MessageIntelligenceScreen(store: widget.store) : const SizedBox.shrink(),
+      _visited.contains(3) ? ReportsScreen(store: widget.store) : const SizedBox.shrink(),
+      _visited.contains(4) ? MoreScreen(store: widget.store) : const SizedBox.shrink(),
     ];
 
     return Scaffold(
       body: IndexedStack(index: _selected, children: pages),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selected,
-        onDestinationSelected: (index) => setState(() => _selected = index),
+        onDestinationSelected: (index) => setState(() {
+          _selected = index;
+          _visited.add(index);
+        }),
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.space_dashboard_outlined),
