@@ -213,6 +213,8 @@ jobs:
               sleep 1
             done
             test "$(timeout 5 adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = "1"
+            # SQLCipher key release requires a secure credential from first launch.
+            adb -s emulator-5554 shell locksettings set-pin 1234
             python3 tool/smoke.py "$(ls finance-app.apk 2>/dev/null || echo build/app/outputs/flutter-apk/app-release.apk)" $(ls older-*.apk 2>/dev/null)
 
       - name: Preserve the PR smoke-test APK
