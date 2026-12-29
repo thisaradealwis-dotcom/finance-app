@@ -6,6 +6,7 @@ import android.app.KeyguardManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.Build
+import android.os.Bundle
 import android.os.PersistableBundle
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -46,10 +47,49 @@ class MainActivity : FlutterActivity() {
     private var saving: MethodChannel.Result? = null
     private var savingText = ""
     private var opening: MethodChannel.Result? = null
+    private var pendingSharedEmail: String? = null
+    private var shareChannel: MethodChannel? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        captureSharedEmail(intent)
+        super.onCreate(savedInstanceState)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureSharedEmail(intent)
+        pendingSharedEmail?.let { shareChannel?.invokeMethod("sharedEmail", it) }
+    }
+
+    private fun captureSharedEmail(source: Intent?) {
+        if (source?.action != Intent.ACTION_SEND) return
+        val mime = source.type?.lowercase() ?: return
+        if (mime != "text/plain" && mime != "text/html") return
+        val shared = source.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+            ?: source.getCharSequenceExtra(Intent.EXTRA_HTML_TEXT)?.toString()
+            ?: return
+        val text = if (mime == "text/html") {
+            android.text.Html.fromHtml(shared, android.text.Html.FROM_HTML_MODE_COMPACT).toString()
+        } else shared
+        if (text.isBlank() || text.length > 100_000) return
+        pendingSharedEmail = text
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         PDFBoxResourceLoader.init(applicationContext)
+        shareChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/share")
+        shareChannel?.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "takeInitial" -> {
+                    val value = pendingSharedEmail
+                    pendingSharedEmail = null
+                    result.success(value)
+                }
+                else -> result.notImplemented()
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/lock")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
