@@ -209,4 +209,63 @@ void main() {
       expect(snapshot.spendingTrends.single.currentMonthToDateCents, 10000);
     });
   });
+  test('excludes invalid dates and reports the excluded count', () {
+    final snapshot = engine.analyse(
+      entries: [
+        record('bad', 'not-a-date', 5000),
+        record('future', '2026-04-01', 6000),
+        record('valid', '2026-03-01', 7000),
+      ],
+      links: const [],
+      accounts: const [],
+      asOf: DateTime(2026, 3, 10),
+    );
+    expect(snapshot.invalidDateCount, 1);
+    expect(snapshot.spendingTrends.single.currentMonthToDateCents, 7000);
+  });
+
+  test('does not estimate payoff when the payment cannot cover interest', () {
+    final snapshot = engine.analyse(
+      entries: const [],
+      links: const [],
+      accounts: [
+        {
+          'id': 'loan1', 'name': 'High-rate loan', 'account_type': 'loan',
+          'outstanding_cents': 1000000, 'interest_rate_bps': 24000,
+          'monthly_payment_cents': 1000, 'active': 1,
+        },
+      ],
+      asOf: DateTime(2026, 4, 15),
+    );
+    expect(snapshot.debt.accounts.single.estimatedPayoffMonths, isNull);
+    expect(snapshot.debt.accounts.single.estimatedTotalInterestCents, isNull);
+  });
+
+  test('analyses a 10,000-entry synthetic ledger within a bounded time', () {
+    final entries = List<Entry>.generate(10000, (index) {
+      final month = 1 + (index % 11);
+      final day = 1 + ((index ~/ 11) % 28);
+      final monthText = month.toString().padLeft(2, '0');
+      final dayText = day.toString().padLeft(2, '0');
+      return record(
+        'synthetic-' + index.toString(),
+        '2026-' + monthText + '-' + dayText,
+        1000 + (index % 50000),
+        note: 'Merchant ' + (index % 40).toString(),
+        category: 'Category ' + (index % 10).toString(),
+      );
+    });
+    final stopwatch = Stopwatch()..start();
+    final snapshot = engine.analyse(
+      entries: entries,
+      links: const [],
+      accounts: const [],
+      asOf: DateTime(2026, 12, 29),
+    );
+    stopwatch.stop();
+    expect(snapshot.spendingTrends, isNotEmpty);
+    expect(snapshot.invalidDateCount, 0);
+    expect(stopwatch.elapsed, lessThan(const Duration(seconds: 10)));
+  });
+
 }
