@@ -35,35 +35,6 @@ class _SmsScreenState extends State<SmsScreen> {
   void initState() {
     super.initState();
     _setPreset('90');
-    _loadWeekly();
-  }
-
-  bool _weekly = false;
-  int _lastScan = 0;
-
-  Future<void> _loadWeekly() async {
-    try {
-      final on = await _channel.invokeMethod<bool>('weekly');
-      final last = await _channel.invokeMethod<int>('weeklyLastRun');
-      if (mounted) {
-        setState(() {
-          _weekly = on == true;
-          _lastScan = last ?? 0;
-        });
-      }
-    } on MissingPluginException {
-      // No phone underneath, as in tests.
-    }
-  }
-
-  Future<void> _setWeekly(bool on) async {
-    try {
-      await _channel.invokeMethod<void>('setWeekly', on);
-      if (!on) await widget.store.clearPendingSms();
-      if (mounted) setState(() => _weekly = on);
-    } catch (_) {
-      if (mounted) setState(() => _status = 'Could not change the weekly scan setting.');
-    }
   }
 
   Future<void> _chooseCustomRange() async {
@@ -111,23 +82,6 @@ class _SmsScreenState extends State<SmsScreen> {
           break;
       }
     });
-  }
-
-  Future<void> _runBackgroundScanNow() async {
-    try {
-      await _channel.invokeMethod<void>('runBackgroundNow');
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Background scan queued. Wait briefly, then tap Read SMS to review captured messages.'),
-        ),
-      );
-    } on PlatformException catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not queue the background scan.')),
-      );
-    }
   }
 
   Future<void> _read() async {
@@ -650,24 +604,15 @@ class _SmsScreenState extends State<SmsScreen> {
             child: Text(_busy ? 'Please wait…' : 'Read SMS'),
           ),
           const SizedBox(height: 6),
-          SwitchListTile(
+          const ListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('Weekly background scan'),
-            subtitle: const Text('Copies messages that mention an amount, for you to check. '
-                'Needs SMS permission: tap Read SMS once first. Turning it off removes the copies.'),
-            value: _weekly,
-            onChanged: _busy ? null : _setWeekly,
-          ),
-          if (_weekly)
-            Text(_lastScan == 0
-                ? 'No scan has finished yet.'
-                : 'Last scan finished ${formatDate(DateTime.fromMillisecondsSinceEpoch(_lastScan))}.'),
-          if (_weekly)
-            OutlinedButton.icon(
-              onPressed: _busy ? null : _runBackgroundScanNow,
-              icon: const Icon(Icons.schedule_send_rounded),
-              label: const Text('Test background scan now'),
+            leading: Icon(Icons.pause_circle_outline),
+            title: Text('Weekly background scan unavailable'),
+            subtitle: Text(
+              'Disabled for security until encrypted staging is implemented. '
+              'Use Read SMS to scan manually; messages are reviewed before anything is saved.',
             ),
+          ),
           if (_payments.isNotEmpty) _heading('Payments found'),
           if (fresh.isNotEmpty)
             OutlinedButton(
