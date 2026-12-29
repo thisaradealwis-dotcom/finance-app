@@ -154,7 +154,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
               const Text('Debt and repayment position',
                   style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
               _metric('Total outstanding debt', data.debt.totalOutstandingCents),
-              _metric('Estimated monthly interest', data.debt.estimatedMonthlyInterestCents),
+              _metric('Estimated monthly interest (confirmed rates only)', data.debt.estimatedMonthlyInterestCents),
               _metric('Scheduled loan/lease payments', data.debt.scheduledMonthlyPaymentsCents),
               _metric('Current card minimum payments', data.debt.currentCardMinimumsCents),
               _metricText('Loan/lease payment to income ratio',
@@ -172,11 +172,12 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                         '${account.estimatedMonthlyInterestCents == null ? '' : '\nEstimated monthly interest: ${_money(account.estimatedMonthlyInterestCents!)}'}'
                         '${account.monthlyPaymentCents == null ? '' : '\nScheduled payment: ${_money(account.monthlyPaymentCents!)}'}'
                         '${account.currentMinimumPaymentCents == null ? '' : '\nCurrent card minimum: ${_money(account.currentMinimumPaymentCents!)}'}'
-                        '${account.estimatedPayoffMonths == null ? '' : '\nEstimated payoff: ${account.estimatedPayoffMonths} months (fixed payment/rate assumption)'}',
+                        '${account.estimatedPayoffMonths == null ? '' : '\nEstimated payoff: ${account.estimatedPayoffMonths} months (fixed payment/rate; no fees or new borrowing assumed)'}',
                       ),
                       trailing: Text(_money(account.outstandingCents)),
                     ),
                   ),
+              Text('Interest and payoff figures are estimates using the recorded balance, confirmed APR and fixed payment. Fees, rate changes, payment timing and new borrowing are not modelled.'),
               if (data.debt.accountsMissingInterestRate > 0 ||
                   data.debt.accountsMissingPaymentAmount > 0)
                 Text('Missing confirmed rates: ${data.debt.accountsMissingInterestRate}. Missing loan/lease payment amounts: ${data.debt.accountsMissingPaymentAmount}. Incomplete data limits repayment estimates.'),
