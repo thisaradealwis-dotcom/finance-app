@@ -57,13 +57,37 @@ jobs:
           grep -q 'android:allowBackup' "$M" || sed -i 's|<application|<application android:allowBackup="false"|' "$M"
           grep -q 'android:allowBackup="false"' "$M"
 
-      - name: Add the PDF reader and the scheduler
+      - name: Configure API-compatible AI build variants and dependencies
         run: |
           G=android/app/build.gradle.kts
           test -f "$G"
-          printf '\n%s\n' 'dependencies {' '    implementation("com.tom-roush:pdfbox-android:2.0.27.0")' '    implementation("androidx.work:work-runtime-ktx:2.10.0")' '    implementation("com.google.mlkit:genai-prompt:1.0.0")' '    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.4")' '}' >> "$G"
-          # The PDF reader brings an old Bouncy Castle with known faults.
-          printf '%s\n' 'configurations.all {' '    resolutionStrategy {' '        force("org.bouncycastle:bcprov-jdk15to18:1.87")' '        force("org.bouncycastle:bcpkix-jdk15to18:1.87")' '        force("org.bouncycastle:bcutil-jdk15to18:1.87")' '    }' '}' >> "$G"
+          cat >> "$G" <<'GRADLE'
+
+          android {
+              flavorDimensions += "ai"
+              productFlavors {
+                  create("core") {
+                      dimension = "ai"
+                  }
+                  create("gemini") {
+                      dimension = "ai"
+                      minSdk = 26
+                      applicationIdSuffix = ".gemini"
+                  }
+              }
+          }
+
+          dependencies {
+              implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+              implementation("androidx.work:work-runtime-ktx:2.10.0")
+              implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+              // Pin a Kotlin 2.2-compatible LiteRT-LM release; models are user-selected.
+              implementation("com.google.ai.edge.litertlm:litertlm-android:0.16.1")
+              add("geminiImplementation", "com.google.mlkit:genai-prompt:1.0.0")
+          }
+          GRADLE
+          # LiteRT-LM 0.16.1 requires Kotlin 2.2+ metadata support.
+          grep -R -E 'org.jetbrains.kotlin.android.*2\\.2\\.' android/settings.gradle.kts
 
       - name: Prepare bundled offline OCR language models
         run: bash tool/prepare_ocr_assets.sh
@@ -93,7 +117,16 @@ jobs:
 
       - run: flutter test
 
-      - run: flutter build apk --release --build-number=${{ github.run_number }}
+      - name: Build API 24 core APK
+        run: flutter build apk --release --flavor core --build-number=${{ github.run_number }}
+
+      - name: Build optional API 26+ Gemini APK
+        run: flutter build apk --release --flavor gemini --build-number=${{ github.run_number }}
+
+      - name: Stage both APK variants
+        run: |
+          cp build/app/outputs/flutter-apk/app-core-release.apk finance-app-core.apk
+          cp build/app/outputs/flutter-apk/app-gemini-release.apk finance-app-gemini.apk
 
       - name: Sign the APK
         id: sign
@@ -103,16 +136,21 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          cp build/app/outputs/flutter-apk/app-release.apk finance-app.apk
-          echo "Permissions in this APK:"
-          "$(ls "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)" dump permissions finance-app.apk
+          cp finance-app-core.apk finance-app-core-signed.apk
+          cp finance-app-gemini.apk finance-app-gemini-signed.apk
+          echo "Core APK permissions:"
+          "$(ls "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)" dump permissions finance-app-core-signed.apk
+          echo "Gemini APK permissions:"
+          "$(ls "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)" dump permissions finance-app-gemini-signed.apk
           TITLE="THROWAWAY test build ${{ github.run_number }}"
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
             printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/key.jks"
             APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
-            "$APKSIGNER" sign --ks "$RUNNER_TEMP/key.jks" --ks-key-alias finance \
-              --ks-pass env:KEYSTORE_PASSWORD finance-app.apk
-            "$APKSIGNER" verify --print-certs finance-app.apk
+            for apk in finance-app-core-signed.apk finance-app-gemini-signed.apk; do
+              "$APKSIGNER" sign --ks "$RUNNER_TEMP/key.jks" --ks-key-alias finance \
+                --ks-pass env:KEYSTORE_PASSWORD "$apk"
+              "$APKSIGNER" verify --print-certs "$apk"
+            done
             rm -f "$RUNNER_TEMP/key.jks"
             TITLE="Signed build ${{ github.run_number }}"
           fi
@@ -138,7 +176,7 @@ jobs:
             -storepass smoke-test -keypass smoke-test -alias smoke-test \
             -keyalg RSA -keysize 2048 -validity 2 -dname "CN=PR Smoke Test"
           APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
-          for apk in build/app/outputs/flutter-apk/app-release.apk older-*.apk; do
+          for apk in finance-app-core.apk finance-app-gemini.apk older-*.apk; do
             test -f "$apk"
             "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias smoke-test \
               --ks-pass pass:smoke-test --key-pass pass:smoke-test "$apk"
@@ -159,7 +197,9 @@ jobs:
           api-level: 34
           arch: x86_64
           profile: pixel_6
-          script: python3 tool/smoke.py "$(ls finance-app.apk 2>/dev/null || echo build/app/outputs/flutter-apk/app-release.apk)" $(ls older-*.apk 2>/dev/null)
+          script: |
+            python3 tool/smoke.py finance-app-core.apk $(ls older-*.apk 2>/dev/null)
+            python3 tool/smoke.py finance-app-gemini.apk
 
       - name: Publish the APK
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -167,7 +207,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TITLE="$(cat "$RUNNER_TEMP/title")"
-          gh release create "build-${{ github.run_number }}" finance-app.apk \
+          gh release create "build-${{ github.run_number }}" finance-app-core-signed.apk finance-app-gemini-signed.apk \
             --title "$TITLE" \
-            --notes "Built from ${{ github.sha }}" \
+            --notes "API 24 core + API 26 Gemini variant. Built from ${{ github.sha }}" \
             --prerelease
