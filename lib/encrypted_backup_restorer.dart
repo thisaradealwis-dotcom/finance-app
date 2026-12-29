@@ -106,6 +106,15 @@ class EncryptedBackupRestorer {
           // A leftover unreferenced encrypted photo is safer than data loss.
         }
       }
+      try {
+        // The manifest was refreshed before the DB transaction. Roll it back
+        // after removing staged files, otherwise startup sees a stale manifest.
+        await store.refreshBillAttachmentManifest();
+      } catch (_) {
+        throw StateError(
+          'Backup restore failed and the attachment integrity manifest could not be repaired. Preserve the app data and seek support.',
+        );
+      }
       rethrow;
     } finally {
       try {
