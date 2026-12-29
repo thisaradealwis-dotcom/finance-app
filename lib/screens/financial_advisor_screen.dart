@@ -222,8 +222,8 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
               _metric('Current month expenses', data.currentMonthExpenseCents),
               _metric('Previous month income', data.previousMonthIncomeCents),
               _metric('Previous month expenses', data.previousMonthExpenseCents),
-              if (data.projectedNextMonthIncomeCents != null &&
-                  data.projectedNextMonthExpenseCents != null) ...[
+              if (data.threeMonthAverageIncomeCents != null &&
+                  data.threeMonthAverageExpenseCents != null) ...[
                 const SizedBox(height: 8),
                 const Text(
                   'Three-month run-rate (estimate, not a guaranteed forecast)',
@@ -231,11 +231,11 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                 ),
                 _metric(
                   'Average monthly income',
-                  data.projectedNextMonthIncomeCents!,
+                  data.threeMonthAverageIncomeCents!,
                 ),
                 _metric(
                   'Average monthly expenses',
-                  data.projectedNextMonthExpenseCents!,
+                  data.threeMonthAverageExpenseCents!,
                 ),
               ],
               const SizedBox(height: 16),
