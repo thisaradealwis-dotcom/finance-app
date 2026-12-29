@@ -105,4 +105,4 @@ Run on the supported Android versions, including the user's Android 11 device:
 
 ## Merge/release gate
 
-PR #24 must remain unmerged until the protocol is implemented, CI passes on the exact PR head, the existing-install update test passes, and the migration has been exercised on a physical device using synthetic data. The user's real financial database must not be used as the first migration test.
+PR #31 must remain unmerged until the protocol is implemented, CI passes on the exact PR head, the existing-install update test passes, and the migration has been exercised on a physical device using synthetic data. The user's real financial database must not be used as the first migration test.
