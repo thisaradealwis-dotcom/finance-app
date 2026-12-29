@@ -1,0 +1,9 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:finance_app/due.dart';import 'package:finance_app/entry.dart';import 'package:finance_app/ai/financial_intelligence.dart';
+void main(){Entry e(String id,bool inc,int cents,String date,{bool deleted=false})=>Entry(id:id,isIncome:inc,amountCents:cents,category:'Food',date:date,updatedAt:1,deleted:deleted);
+test('empty ledger has no invented values',(){final s=const FinancialIntelligenceEngine().analyse(entries:[],dues:[],accounts:[],asOf:DateTime(2026,12,29));expect(s.savingsRate,isNull);expect(s.insights.single.id,'no-ledger-data');});
+test('deleted rows excluded and cash flow exact',(){final s=const FinancialIntelligenceEngine().analyse(entries:[e('i',true,100000,'2026-12-01'),e('x',false,25000,'2026-12-02'),e('d',false,900000,'2026-12-03',deleted:true)],dues:[],accounts:[],asOf:DateTime(2026,12,29));expect(s.netCents,75000);expect(s.savingsRate,.75);});
+test('negative cash flow flagged',(){final s=const FinancialIntelligenceEngine().analyse(entries:[e('i',true,10000,'2026-12-01'),e('x',false,20000,'2026-12-02')],dues:[],accounts:[],asOf:DateTime(2026,12,29));expect(s.insights.any((i)=>i.id=='negative-cash-flow'),isTrue);});
+test('overdue and upcoming commitments separated',(){final s=const FinancialIntelligenceEngine().analyse(entries:[],dues:[Due(id:'old',title:'Old',amountCents:5000,date:DateTime(2026,12,20),updatedAt:1),Due(id:'soon',title:'Soon',amountCents:7000,date:DateTime(2027,1,5),updatedAt:1)],accounts:[],asOf:DateTime(2026,12,29));expect(s.overdueDuesCents,5000);expect(s.upcomingDuesCents,7000);});
+test('missing debt rate is not assumed',(){final s=const FinancialIntelligenceEngine().analyse(entries:[e('i',true,100000,'2026-12-01')],dues:[],accounts:[{'active':1,'outstanding_cents':500000,'interest_rate_bps':null}],asOf:DateTime(2026,12,29));expect(s.accountsMissingInterestRate,1);});
+}
