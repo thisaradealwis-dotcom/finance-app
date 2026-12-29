@@ -9,7 +9,7 @@ class FinancialAdvisorScreen extends StatefulWidget {
 class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
  late Future<FinancialSnapshot> _data;
  late Future<String> _modelStatus;
- String? _explanation; bool _explaining=false;
+ String? _explanation; bool _explaining=false; bool _downloading=false;
  final _nano=GeminiNanoService();
  @override void initState(){super.initState();_refresh();}
  void _refresh(){_data=_load();_modelStatus=_nano.status();}
@@ -18,6 +18,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
   return const FinancialIntelligenceEngine().analyse(entries:d[0] as List<Entry>,dues:d[1] as List<Due>,accounts:d[2] as List<Map<String,Object?>>,asOf:DateTime.now());
  }
  String _money(int c)=>'LKR ${formatCents(c)}';
+ Future<void> _download() async { setState(()=>_downloading=true); final result=await _nano.download(); if(!mounted)return; setState(()=>{_downloading=false,_modelStatus=Future.value(result=='available'?'available':'unavailable')}); }
  Future<void> _explain(List<FinancialInsight> insights) async {
   setState(()=>_explaining=true);
   final text=await _nano.explain(insights);
@@ -33,7 +34,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
    FutureBuilder<String>(future:_modelStatus,builder:(context,m){
     final status=m.data??'checking';
     final label=status=='available'?'Gemini Nano available on this device':status=='unsupported_android_version'?'Gemini Nano unavailable on this Android version':status=='downloadable'?'Gemini Nano is supported but needs its model downloaded':'Gemini Nano unavailable; built-in advisor active';
-    return Card(child:ListTile(leading:const Icon(Icons.memory),title:const Text('On-device language model'),subtitle:Text(label)));
+    return Column(children:[Card(child:ListTile(leading:const Icon(Icons.memory),title:const Text('On-device language model'),subtitle:Text(label))),if(status=='downloadable')Padding(padding:const EdgeInsets.only(bottom:8),child:OutlinedButton.icon(onPressed:_downloading?null:_download,icon:const Icon(Icons.download),label:Text(_downloading?'Downloading model…':'Download Gemini Nano on this device')))]);
    }),
    const SizedBox(height:12),const Text('Recorded financial position',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold)),
    metric('Income',_money(v.incomeCents)),metric('Expenses',_money(v.expenseCents)),metric('Net cash flow',_money(v.netCents)),
