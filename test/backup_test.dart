@@ -82,6 +82,19 @@ void main() {
       ],
     );
     expect(() => Backup.decode(invalid.encode()), throwsFormatException);
+
+    final unexpectedField = Backup(
+      [entry],
+      [due],
+      const [],
+      const [],
+      const [],
+      [
+        {'sender_key': 'BANK', 'display_name': 'Sample Bank', 'status': 'approved',
+         'updated_at': 10, 'raw_body': 'must never be backed up'},
+      ],
+    );
+    expect(() => Backup.decode(unexpectedField.encode()), throwsFormatException);
   });
 
   test('rejects cut off, foreign or damaged text', () {
