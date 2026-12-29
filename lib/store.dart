@@ -1032,7 +1032,7 @@ class Store {
           fingerprint is! String || fingerprint.trim().isEmpty ||
           kind is! String || kind.trim().isEmpty ||
           decision is! String || decision.trim().isEmpty ||
-          reason is! String || reason.trim().isEmpty ||
+          reason is! String ||
           occurred is! int || occurred < 0 ||
           !auditIds.add(id)) {
         throw ArgumentError('Backup contains invalid SMS audit metadata');
