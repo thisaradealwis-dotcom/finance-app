@@ -59,3 +59,8 @@ The financial intelligence engine is always available and remains the authoritat
 - LiteRT-LM model weights are not included in either APK. The user supplies a `.litertlm` file from a trusted publisher. Model licensing and provenance must be checked before recommending a particular model.
 - ML Kit GenAI Additional Terms of Service apply to the Gemini flavor. The app must maintain a clear user-facing disclosure that inference is on-device and subject to AICore/device availability.
 - Official dependency references: [ML Kit Prompt API setup](https://developers.google.com/ml-kit/genai/prompt/android/get-started) and [LiteRT-LM Kotlin API](https://github.com/google-ai-edge/LiteRT-LM/blob/main/docs/api/kotlin/getting_started.md).
+
+
+## Current integrated validation gate — 30 Dec 2026
+
+The Advisor foundation is now stacked on the SQLCipher/encrypted-recovery workstream. CI builds an API 24 core APK and an API 26+ Gemini APK, pins LiteRT-LM 0.17.1 with Kotlin 2.4.x and coroutines 1.11.0, audits both merged manifests, and runs Android 11/Android 14 emulator smoke tests. Weekly background SMS scanning remains disabled; only foreground user-initiated reads are available. Do not enable family sharing or use real financial data until encrypted recovery and device validation gates pass.
