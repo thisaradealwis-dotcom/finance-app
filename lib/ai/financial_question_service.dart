@@ -17,7 +17,7 @@ class FinancialQuestionService {
       if (advanced.recurringPayments.isEmpty) {
         return 'No reliable recurring-payment pattern was detected. This does not prove that no subscriptions exist; descriptions or history may be incomplete.';
       }
-      return 'I found ${advanced.recurringPayments.length} recurring-payment candidate(s). ${advanced.expectedRecurringPaymentsNext30DaysCount} are expected within 30 days, totalling LKR ${formatCents(advanced.expectedRecurringPaymentsNext30DaysCents). These are candidates, not confirmed subscriptions.';
+      return 'I found ${advanced.recurringPayments.length} recurring-payment candidate(s). ${advanced.expectedRecurringPaymentsNext30DaysCount} are expected within 30 days, totalling LKR ${formatCents(advanced.expectedRecurringPaymentsNext30DaysCents)}. These are candidates, not confirmed subscriptions.';
     }
     if (advanced != null && query.contains('transfer')) {
       return 'Your statement history has ${advanced.transfers.confirmedLineCount} confirmed transfer line(s), ${advanced.transfers.pairs.length} paired transfer(s), and ${advanced.transfers.unpairedConfirmedCount} unpaired line(s). ${advanced.transfers.reviewCandidates.length} possible transfer(s) still need review. Unconfirmed lines have not been reclassified.';
