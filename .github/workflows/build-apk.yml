@@ -196,18 +196,17 @@ jobs:
           profile: pixel_6
           script: |
             flutter test integration_test/legacy_database_migration_test.dart -d emulator-5554
-            # Reconnect after Flutter's integration test before running the update smoke test.
-            adb kill-server || true
+            # Reconnect after Flutter's integration test without killing the emulator's ADB server.
             adb start-server
             for attempt in $(seq 1 60); do
-              if adb devices | grep -q 'emulator-5554.*device' &&
-                 [ "$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
-                break
+              devices="$(adb devices)"
+              if printf '%s\n' "$devices" | grep -q 'emulator-5554.*device'; then
+                boot="$(timeout 5 adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+                if [ "$boot" = "1" ]; then break; fi
               fi
               sleep 1
             done
-            adb -s emulator-5554 wait-for-device
-            test "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = "1"
+            test "$(timeout 5 adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = "1"
             python3 tool/smoke.py "$(ls finance-app.apk 2>/dev/null || echo build/app/outputs/flutter-apk/app-release.apk)" $(ls older-*.apk 2>/dev/null)
 
       - name: Preserve the PR smoke-test APK
