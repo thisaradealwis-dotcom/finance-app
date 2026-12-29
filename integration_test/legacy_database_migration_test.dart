@@ -486,6 +486,5 @@ void main() {
       await File(LegacyDatabaseMigration.legacyPath(databasePath)).exists(),
       isFalse,
     );
-  });;
-
+  });
 }
