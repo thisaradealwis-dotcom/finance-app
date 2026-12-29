@@ -682,7 +682,7 @@ class FinancialIntelligenceV2Engine {
   String _normaliseMerchant(String value) => value.toLowerCase()
       .replaceAll(RegExp(r'\b(lkr|rs|debit|credit|purchase|payment|pos|card|txn|transaction|ref|id)\b'), ' ')
       .replaceAll(RegExp(r'\d+'), ' ')
-       .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ')
+       .replaceAll(RegExp(r'[.,:;()/#_\-]+'), ' ')
       .trim()
       .split(RegExp(r'\s+'))
       .where((word) => word.length > 1)
