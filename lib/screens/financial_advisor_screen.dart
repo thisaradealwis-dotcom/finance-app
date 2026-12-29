@@ -38,6 +38,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
   bool _downloading = false;
   bool _selectingLiteRtModel = false;
   bool _explainingWithLiteRt = false;
+  bool _answering = false;
   String? _liteRtExplanation;
 
   @override
@@ -321,21 +322,19 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
   }
 
   Future<void> _askOfflineQuestion(FinancialSnapshot snapshot) async {
+    final question = _questionController.text.trim();
+    if (question.isEmpty || _answering) return;
+    setState(() { _answering = true; _questionAnswer = null; });
     try {
       final advanced = await _advancedData;
       if (!mounted) return;
-      setState(() {
-        _questionAnswer = _questionService.answer(
-          _questionController.text,
-          snapshot,
-          advanced: advanced,
-        );
-      });
+      final answer = _questionService.answer(question, snapshot, advanced: advanced);
+      setState(() => _questionAnswer = answer);
     } catch (_) {
       if (!mounted) return;
-      setState(() {
-        _questionAnswer = _questionService.answer(_questionController.text, snapshot);
-      });
+      setState(() => _questionAnswer = _questionService.answer(question, snapshot));
+    } finally {
+      if (mounted) setState(() => _answering = false);
     }
   }
 
@@ -367,9 +366,12 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
           }
 
           final data = snapshot.data!;
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 820),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+                children: [
               Card(
                 color: Theme.of(context).colorScheme.primaryContainer,
                 child: const Padding(
@@ -381,6 +383,21 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                   ),
                 ),
               ),
+              if (data.monthsWithData == 0)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(Icons.info_outline, color: Theme.of(context).colorScheme.primary),
+                        const SizedBox(width: 12),
+                        const Expanded(child: Text('Your financial picture is not ready yet. Add or import a few transactions to unlock spending trends, recurring patterns and meaningful comparisons. Estimates will remain limited until enough history is available.')),
+                      ],
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 8),
               FutureBuilder<String>(
                 future: _modelStatus,
                 builder: (context, model) {
@@ -553,25 +570,40 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
               ),
               TextField(
                 controller: _questionController,
-                textInputAction: TextInputAction.search,
+                textInputAction: TextInputAction.send,
+                minLines: 1,
+                maxLines: 2,
+                maxLength: 160,
+                onChanged: (_) => setState(() {}),
                 onSubmitted: (_) => _askOfflineQuestion(data),
                 decoration: const InputDecoration(
                   hintText: 'e.g. How much did I spend this month?',
+                  helperText: 'Your question is processed on this device.',
+                  prefixIcon: Icon(Icons.chat_bubble_outline),
                   border: OutlineInputBorder(),
                 ),
               ),
+              const SizedBox(height: 8),
               Align(
                 alignment: Alignment.centerRight,
-                child: FilledButton(
-                  onPressed: () => _askOfflineQuestion(data),
-                  child: const Text('Ask offline Advisor'),
+                child: FilledButton.icon(
+                  onPressed: _answering || _questionController.text.trim().isEmpty ? null : () => _askOfflineQuestion(data),
+                  icon: _answering ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.send_rounded),
+                  label: Text(_answering ? 'Preparing answer…' : 'Ask offline Advisor'),
                 ),
               ),
               if (_questionAnswer != null)
                 Card(
                   child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Text(_questionAnswer!),
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(children: [Icon(Icons.lightbulb_outline, color: Theme.of(context).colorScheme.primary), const SizedBox(width: 8), const Text('Offline Advisor response', style: TextStyle(fontWeight: FontWeight.bold))]),
+                        const SizedBox(height: 8),
+                        Text(_questionAnswer!),
+                      ],
+                    ),
                   ),
                 ),
               if (data.debtPriorities.isNotEmpty) ...[
@@ -620,6 +652,8 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                 'Evidence-backed insights',
                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
               ),
+              if (data.insights.isEmpty)
+                const Card(child: Padding(padding: EdgeInsets.all(14), child: Text('No actionable insight is available from the current records. Add more history or check again after your next update.'))),
               for (final insight in data.insights)
                 Card(
                   child: Padding(
@@ -654,7 +688,9 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               _advancedIntelligence(),
-            ],
+                ],
+              ),
+            ),
           );
         },
       ),
@@ -662,23 +698,28 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
   }
 
   Widget _metric(String label, int cents) => Card(
+        margin: const EdgeInsets.only(bottom: 6),
         child: ListTile(
-          dense: true,
-          title: Text(label),
-          trailing: Text(
-            _money(cents),
-            style: const TextStyle(fontWeight: FontWeight.bold),
+          minVerticalPadding: 10,
+          title: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
+          trailing: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 150),
+            child: Text(_money(cents), textAlign: TextAlign.end, softWrap: true,
+                style: const TextStyle(fontWeight: FontWeight.bold)),
           ),
         ),
       );
 
   Widget _metricText(String label, String? value, {String suffix = ''}) => Card(
+        margin: const EdgeInsets.only(bottom: 6),
         child: ListTile(
-          dense: true,
-          title: Text(label),
-          trailing: Text(
-            value == null ? 'Unavailable' : '$value$suffix',
-            style: const TextStyle(fontWeight: FontWeight.bold),
+          minVerticalPadding: 10,
+          title: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
+          trailing: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 130),
+            child: Text(value == null ? 'Unavailable' : value + suffix,
+                textAlign: TextAlign.end, softWrap: true,
+                style: const TextStyle(fontWeight: FontWeight.bold)),
           ),
         ),
       );
