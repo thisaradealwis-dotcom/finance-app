@@ -137,14 +137,10 @@ def waiting_jobs():
     return len(ids)
 
 
-def tap_field(index, text):
-    """Types into the text box number [index] of the open dialog."""
-    boxes = re.findall(r'<node [^>]*class="android.widget.EditText"[^>]*>', screen())
-    if len(boxes) <= index:
-        print(screen()[:4000])
-        fail('text box not found')
-    x1, y1, x2, y2 = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', boxes[index]).groups())
-    adb('shell', 'input', 'tap', str((x1 + x2) // 2), str((y1 + y2) // 2))
+def tap_field(label, text):
+    """Types into a named Flutter text field."""
+    x, y = see(label, 'field ' + label)
+    adb('shell', 'input', 'tap', str(x), str(y))
     time.sleep(2)
     adb('shell', 'input', 'text', text)
     time.sleep(2)
@@ -154,9 +150,9 @@ def add_and_edit_card():
     """A card can be saved, opened again and changed."""
     tap('Add financial account', 'adding an account')
     tap('Add credit card', 'credit card')
-    tap_field(0, 'Testcard')
-    tap_field(2, '500')
-    tap_field(3, '1000')
+    tap_field('Account name', 'Testcard')
+    tap_field('Current outstanding (LKR)', '500')
+    tap_field('Credit limit (LKR)', '1000')
     tap('Save', 'card saved')
     see('Testcard', 'card in the list')
     tap('Testcard', 'opening the card')
@@ -169,8 +165,8 @@ def bill_schedules_reminders():
     """A bill due next month must leave three reminders waiting."""
     before = waiting_jobs()
     tap('Add bill', 'new bill')
-    tap_field(0, 'Testbill')
-    tap_field(1, '500')
+    tap_field('Name, e.g. Bike lease', 'Testbill')
+    tap_field('Total amount (LKR)', '500')
     # Back closes the keyboard only. Without a keyboard it would close the dialog.
     if 'mInputShown=true' in adb('shell', 'dumpsys', 'input_method'):
         adb('shell', 'input', 'keyevent', '4')
