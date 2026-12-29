@@ -168,7 +168,7 @@ jobs:
       # unsigned PR APK can be tested as an upgrade without exposing the
       # production signing key to pull-request code.
       - name: Sign PR and main-push smoke-test APKs with a temporary key
-        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        if: github.event_name == 'pull_request' || (github.ref == 'refs/heads/main' && inputs.publish_release != true)
         run: |
           KEYSTORE="$RUNNER_TEMP/pr-smoke.jks"
           keytool -genkeypair -noprompt -keystore "$KEYSTORE" -storepass qa-smoke -keypass qa-smoke -alias qa-smoke -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Finance QA"
