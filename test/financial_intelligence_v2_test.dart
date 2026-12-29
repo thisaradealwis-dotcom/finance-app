@@ -61,8 +61,8 @@ void main() {
         ],
         links: const [], accounts: const [], asOf: DateTime(2026, 3, 10),
       );
-      expect(snapshot.recurringPayments, hasLength(1));
-      expect(snapshot.recurringPayments.single.kind, RecurringPaymentKind.recurringBill);
+      expect(snapshot.recurringPayments, hasLength(2));
+      expect(snapshot.recurringPayments.every((item) => item.kind == RecurringPaymentKind.recurringBill), isTrue);
     });
 
 
@@ -72,6 +72,9 @@ void main() {
           record('si1', '2026-01-05', 80000, note: 'විදුලි බිල 01', category: 'Utilities'),
           record('si2', '2026-02-05', 85000, note: 'විදුලි බිල 02', category: 'Utilities'),
           record('si3', '2026-03-05', 82000, note: 'විදුලි බිල 03', category: 'Utilities'),
+          record('ta1', '2026-01-06', 80000, note: 'மின்சார கட்டணம் 01', category: 'Utilities'),
+          record('ta2', '2026-02-06', 85000, note: 'மின்சார கட்டணம் 02', category: 'Utilities'),
+          record('ta3', '2026-03-06', 82000, note: 'மின்சார கட்டணம் 03', category: 'Utilities'),
         ],
         links: const [],
         accounts: const [],
