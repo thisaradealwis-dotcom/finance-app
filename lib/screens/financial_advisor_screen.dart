@@ -530,39 +530,45 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                     _ => 'Local model runtime is unavailable. Built-in offline analysis remains active.',
                   };
                   return Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('Optional LiteRT-LM local model',
-                              style: TextStyle(fontWeight: FontWeight.bold)),
-                          const SizedBox(height: 6),
-                          Text(label),
-                          const SizedBox(height: 6),
-                          const Text(
-                            'Choose a .litertlm model file obtained from a trusted model publisher. Models may be hundreds of MB or larger. The app does not download models automatically; the selected file is stored locally.',
-                          ),
-                          Wrap(
-                            spacing: 8,
+                    child: ExpansionTile(
+                      initiallyExpanded: status == 'ready',
+                      leading: const Icon(Icons.tune_rounded),
+                      title: const Text('Optional local model (advanced)',
+                          style: TextStyle(fontWeight: FontWeight.bold)),
+                      subtitle: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              OutlinedButton.icon(
-                                onPressed: _selectingLiteRtModel ? null : _selectLiteRtModel,
-                                icon: const Icon(Icons.folder_open),
-                                label: Text(_selectingLiteRtModel ? 'Importing model…' : 'Select local model'),
+                              const Text(
+                                'Choose a .litertlm model file from a trusted publisher. Models may be hundreds of MB or larger. The app does not download models automatically; the selected file stays on this device.',
                               ),
-                              if (status == 'ready')
-                                FilledButton.icon(
-                                  onPressed: _explainingWithLiteRt
-                                      ? null
-                                      : () => _explainWithLiteRt(data.insights),
-                                  icon: const Icon(Icons.auto_awesome),
-                                  label: Text(_explainingWithLiteRt ? 'Explaining…' : 'Explain with LiteRT-LM'),
-                                ),
+                              const SizedBox(height: 12),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  OutlinedButton.icon(
+                                    onPressed: _selectingLiteRtModel ? null : _selectLiteRtModel,
+                                    icon: const Icon(Icons.folder_open),
+                                    label: Text(_selectingLiteRtModel ? 'Importing model…' : 'Select local model'),
+                                  ),
+                                  if (status == 'ready')
+                                    FilledButton.icon(
+                                      onPressed: _explainingWithLiteRt
+                                          ? null
+                                          : () => _explainWithLiteRt(data.insights),
+                                      icon: const Icon(Icons.auto_awesome),
+                                      label: Text(_explainingWithLiteRt ? 'Explaining…' : 'Explain with LiteRT-LM'),
+                                    ),
+                                ],
+                              ),
                             ],
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   );
                 },
