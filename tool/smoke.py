@@ -78,7 +78,10 @@ def unlock_if_needed():
             for package in ('com.android.settings', 'com.android.systemui',
                             'com.android.keyguard')
         )
-        if has_pin_field and (mentions_pin or system_credential_ui):
+        if system_credential_ui or (has_pin_field and mentions_pin):
+            # Android 11 credential confirmation may expose only keypad buttons,
+            # not an EditText node. The system package is sufficient evidence
+            # that the secure credential prompt is active.
             adb('shell', 'input', 'text', '1234')
             adb('shell', 'input', 'keyevent', '66')
             time.sleep(4)
