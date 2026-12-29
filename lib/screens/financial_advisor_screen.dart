@@ -38,6 +38,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
   bool _downloading = false;
   bool _selectingLiteRtModel = false;
   bool _explainingWithLiteRt = false;
+  bool _answering = false;
   String? _liteRtExplanation;
 
   @override
@@ -51,6 +52,15 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
     _advancedData = _loadAdvanced();
     _modelStatus = _nano.status();
     _liteRtStatus = _liteRt.status();
+  }
+
+  Future<void> _refreshData() async {
+    setState(_refresh);
+    try {
+      await Future.wait([_data, _advancedData, _modelStatus, _liteRtStatus]);
+    } catch (_) {
+      // The page displays a recoverable error state below.
+    }
   }
 
   Future<FinancialSnapshot> _load() async {
@@ -83,6 +93,21 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
   }
 
   String _day(DateTime date) => date.toIso8601String().substring(0, 10);
+
+  String _cadenceLabel(PaymentCadence cadence) => switch (cadence) {
+        PaymentCadence.weekly => 'Weekly',
+        PaymentCadence.fortnightly => 'Fortnightly',
+        PaymentCadence.monthly => 'Monthly',
+        PaymentCadence.quarterly => 'Quarterly',
+        PaymentCadence.yearly => 'Yearly',
+      };
+
+  String _kindLabel(RecurringPaymentKind kind) => switch (kind) {
+        RecurringPaymentKind.subscription => 'Subscription candidate',
+        RecurringPaymentKind.recurringBill => 'Recurring bill candidate',
+        RecurringPaymentKind.recurringPayment => 'Recurring payment candidate',
+        RecurringPaymentKind.recurringTransfer => 'Recurring transfer candidate',
+      };
 
   Widget _advancedIntelligence() => FutureBuilder<FinancialIntelligenceV2Snapshot>(
         future: _advancedData,
@@ -123,7 +148,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                     child: ListTile(
                       title: Text(item.merchant),
                       subtitle: Text(
-                        '${item.kind.name} · ${item.category} · ${item.cadence.name}'
+                        '${_kindLabel(item.kind)} · ${item.category} · ${_cadenceLabel(item.cadence)}'
                         '${item.sourceAccount.isEmpty ? '' : ' · From ${item.sourceAccount}'} · '
                         '${item.occurrences} occurrences · ${(item.confidence * 100).round()}% pattern confidence\n'
                         'Last: ${_day(item.lastPaymentDate)} · Next expected: ${_day(item.nextExpectedDate)}\n'
@@ -165,6 +190,11 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                       ? null
                       : (data.debt.debtServiceRatio! * 100).toStringAsFixed(1),
                   suffix: data.debt.debtServiceRatio == null ? '' : '%'),
+              if (data.debt.accounts.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: Text('No active loans, leases or credit-card balances have been recorded. Add an account to see debt analysis here.'),
+                ),
               if (data.debt.accounts.isNotEmpty)
                 for (final account in data.debt.accounts)
                   Card(
@@ -187,6 +217,11 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
               const SizedBox(height: 12),
               const Text('Spending trends and budget pressure',
                   style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+              if (data.spendingTrends.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: Text('Spending trends will appear after transactions have been recorded across enough dates and categories.'),
+                ),
               for (final trend in data.spendingTrends.take(10))
                 Card(
                   child: ListTile(
@@ -321,21 +356,19 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
   }
 
   Future<void> _askOfflineQuestion(FinancialSnapshot snapshot) async {
+    final question = _questionController.text.trim();
+    if (question.isEmpty || _answering) return;
+    setState(() { _answering = true; _questionAnswer = null; });
     try {
       final advanced = await _advancedData;
       if (!mounted) return;
-      setState(() {
-        _questionAnswer = _questionService.answer(
-          _questionController.text,
-          snapshot,
-          advanced: advanced,
-        );
-      });
+      final answer = _questionService.answer(question, snapshot, advanced: advanced);
+      setState(() => _questionAnswer = answer);
     } catch (_) {
       if (!mounted) return;
-      setState(() {
-        _questionAnswer = _questionService.answer(_questionController.text, snapshot);
-      });
+      setState(() => _questionAnswer = _questionService.answer(question, snapshot));
+    } finally {
+      if (mounted) setState(() => _answering = false);
     }
   }
 
@@ -358,18 +391,52 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
         future: _data,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircularProgressIndicator(),
+                  SizedBox(height: 12),
+                  Text('Preparing your financial picture…'),
+                ],
+              ),
+            );
           }
           if (snapshot.hasError || snapshot.data == null) {
-            return const Center(
-              child: Text('Financial analysis is temporarily unavailable.'),
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.insights_outlined, size: 42),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Financial analysis is temporarily unavailable.',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      onPressed: _refreshData,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Try again'),
+                    ),
+                  ],
+                ),
+              ),
             );
           }
 
           final data = snapshot.data!;
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 820),
+              child: RefreshIndicator(
+                onRefresh: _refreshData,
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+                  children: [
               Card(
                 color: Theme.of(context).colorScheme.primaryContainer,
                 child: const Padding(
@@ -381,6 +448,21 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                   ),
                 ),
               ),
+              if (data.monthsWithData == 0)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(Icons.info_outline, color: Theme.of(context).colorScheme.primary),
+                        const SizedBox(width: 12),
+                        const Expanded(child: Text('Your financial picture is not ready yet. Add or import a few transactions to unlock spending trends, recurring patterns and meaningful comparisons. Estimates will remain limited until enough history is available.')),
+                      ],
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 8),
               FutureBuilder<String>(
                 future: _modelStatus,
                 builder: (context, model) {
@@ -448,39 +530,45 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                     _ => 'Local model runtime is unavailable. Built-in offline analysis remains active.',
                   };
                   return Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('Optional LiteRT-LM local model',
-                              style: TextStyle(fontWeight: FontWeight.bold)),
-                          const SizedBox(height: 6),
-                          Text(label),
-                          const SizedBox(height: 6),
-                          const Text(
-                            'Choose a .litertlm model file obtained from a trusted model publisher. Models may be hundreds of MB or larger. The app does not download models automatically; the selected file is stored locally.',
-                          ),
-                          Wrap(
-                            spacing: 8,
+                    child: ExpansionTile(
+                      initiallyExpanded: status == 'ready',
+                      leading: const Icon(Icons.tune_rounded),
+                      title: const Text('Optional local model (advanced)',
+                          style: TextStyle(fontWeight: FontWeight.bold)),
+                      subtitle: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              OutlinedButton.icon(
-                                onPressed: _selectingLiteRtModel ? null : _selectLiteRtModel,
-                                icon: const Icon(Icons.folder_open),
-                                label: Text(_selectingLiteRtModel ? 'Importing model…' : 'Select local model'),
+                              const Text(
+                                'Choose a .litertlm model file from a trusted publisher. Models may be hundreds of MB or larger. The app does not download models automatically; the selected file stays on this device.',
                               ),
-                              if (status == 'ready')
-                                FilledButton.icon(
-                                  onPressed: _explainingWithLiteRt
-                                      ? null
-                                      : () => _explainWithLiteRt(data.insights),
-                                  icon: const Icon(Icons.auto_awesome),
-                                  label: Text(_explainingWithLiteRt ? 'Explaining…' : 'Explain with LiteRT-LM'),
-                                ),
+                              const SizedBox(height: 12),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  OutlinedButton.icon(
+                                    onPressed: _selectingLiteRtModel ? null : _selectLiteRtModel,
+                                    icon: const Icon(Icons.folder_open),
+                                    label: Text(_selectingLiteRtModel ? 'Importing model…' : 'Select local model'),
+                                  ),
+                                  if (status == 'ready')
+                                    FilledButton.icon(
+                                      onPressed: _explainingWithLiteRt
+                                          ? null
+                                          : () => _explainWithLiteRt(data.insights),
+                                      icon: const Icon(Icons.auto_awesome),
+                                      label: Text(_explainingWithLiteRt ? 'Explaining…' : 'Explain with LiteRT-LM'),
+                                    ),
+                                ],
+                              ),
                             ],
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   );
                 },
@@ -553,25 +641,40 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
               ),
               TextField(
                 controller: _questionController,
-                textInputAction: TextInputAction.search,
+                textInputAction: TextInputAction.send,
+                minLines: 1,
+                maxLines: 2,
+                maxLength: 160,
+                onChanged: (_) => setState(() {}),
                 onSubmitted: (_) => _askOfflineQuestion(data),
                 decoration: const InputDecoration(
                   hintText: 'e.g. How much did I spend this month?',
+                  helperText: 'Your question is processed on this device.',
+                  prefixIcon: Icon(Icons.chat_bubble_outline),
                   border: OutlineInputBorder(),
                 ),
               ),
+              const SizedBox(height: 8),
               Align(
                 alignment: Alignment.centerRight,
-                child: FilledButton(
-                  onPressed: () => _askOfflineQuestion(data),
-                  child: const Text('Ask offline Advisor'),
+                child: FilledButton.icon(
+                  onPressed: _answering || _questionController.text.trim().isEmpty ? null : () => _askOfflineQuestion(data),
+                  icon: _answering ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.send_rounded),
+                  label: Text(_answering ? 'Preparing answer…' : 'Ask offline Advisor'),
                 ),
               ),
               if (_questionAnswer != null)
                 Card(
                   child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Text(_questionAnswer!),
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(children: [Icon(Icons.lightbulb_outline, color: Theme.of(context).colorScheme.primary), const SizedBox(width: 8), const Text('Offline Advisor response', style: TextStyle(fontWeight: FontWeight.bold))]),
+                        const SizedBox(height: 8),
+                        Text(_questionAnswer!),
+                      ],
+                    ),
                   ),
                 ),
               if (data.debtPriorities.isNotEmpty) ...[
@@ -620,6 +723,8 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                 'Evidence-backed insights',
                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
               ),
+              if (data.insights.isEmpty)
+                const Card(child: Padding(padding: EdgeInsets.all(14), child: Text('No actionable insight is available from the current records. Add more history or check again after your next update.'))),
               for (final insight in data.insights)
                 Card(
                   child: Padding(
@@ -633,11 +738,11 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                         ),
                         const SizedBox(height: 6),
                         Text(insight.message),
-                        if (insight.evidence.isNotEmpty)
-                          Text(
-                            'Evidence: ${insight.evidence.entries.map((entry) => '${entry.key}: ${entry.value}').join(' · ')}',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Calculated from recorded data. Review the underlying records before making a financial decision.',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
                         Text(
                           'Confidence ${(insight.confidence * 100).toStringAsFixed(0)}%',
                           style: Theme.of(context).textTheme.labelSmall,
@@ -646,15 +751,34 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                     ),
                   ),
                 ),
-              Text(
-                'Coverage: ${data.monthsWithData} months contain valid records. '
-                '${data.invalidDateCount} active records with invalid dates were excluded. '
-                'Deleted and future-dated transactions are excluded. '
-                'These figures reflect entered/imported records, not a verified bank balance or complete net worth.',
-                style: Theme.of(context).textTheme.bodySmall,
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(children: [
+                        Icon(Icons.fact_check_outlined, color: Theme.of(context).colorScheme.primary),
+                        const SizedBox(width: 8),
+                        const Text('Data coverage and limitations', style: TextStyle(fontWeight: FontWeight.bold)),
+                      ]),
+                      const SizedBox(height: 6),
+                      Text(
+                        '${data.monthsWithData} months contain valid records. '
+                        '${data.invalidDateCount} active records with invalid dates were excluded. '
+                        'Deleted and future-dated transactions are excluded. '
+                        'Figures reflect entered or imported records, not a verified bank balance or complete net worth.',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
               ),
               _advancedIntelligence(),
-            ],
+                ],
+                ),
+              ),
+            ),
           );
         },
       ),
@@ -662,23 +786,28 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
   }
 
   Widget _metric(String label, int cents) => Card(
+        margin: const EdgeInsets.only(bottom: 6),
         child: ListTile(
-          dense: true,
-          title: Text(label),
-          trailing: Text(
-            _money(cents),
-            style: const TextStyle(fontWeight: FontWeight.bold),
+          minVerticalPadding: 10,
+          title: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
+          trailing: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 150),
+            child: Text(_money(cents), textAlign: TextAlign.end, softWrap: true,
+                style: const TextStyle(fontWeight: FontWeight.bold)),
           ),
         ),
       );
 
   Widget _metricText(String label, String? value, {String suffix = ''}) => Card(
+        margin: const EdgeInsets.only(bottom: 6),
         child: ListTile(
-          dense: true,
-          title: Text(label),
-          trailing: Text(
-            value == null ? 'Unavailable' : '$value$suffix',
-            style: const TextStyle(fontWeight: FontWeight.bold),
+          minVerticalPadding: 10,
+          title: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
+          trailing: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 130),
+            child: Text(value == null ? 'Unavailable' : value + suffix,
+                textAlign: TextAlign.end, softWrap: true,
+                style: const TextStyle(fontWeight: FontWeight.bold)),
           ),
         ),
       );
