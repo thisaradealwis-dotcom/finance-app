@@ -12,15 +12,15 @@ class FinancialAccountsScreen extends StatefulWidget {
 class _FinancialAccountsScreenState extends State<FinancialAccountsScreen> {
   List<Map<String, Object?>> _accounts = [];
   bool _loading = true;
+  String? _error;
 
   Future<void> _load() async {
-    setState(() => _loading = true);
+    if (mounted) setState(() { _loading = true; _error = null; });
     try {
       final rows = await widget.store.financialAccounts();
       if (mounted) setState(() { _accounts = rows; _loading = false; });
     } catch (e) {
-      if (mounted) setState(() => _loading = false);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not load accounts. Please try again.')));
+      if (mounted) setState(() { _loading = false; _error = 'Accounts could not be loaded. Check your storage and try again.'; });
     }
   }
 
@@ -43,9 +43,50 @@ class _FinancialAccountsScreenState extends State<FinancialAccountsScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Credit cards, loans & leases')),
-    body: _loading ? const Center(child: CircularProgressIndicator()) :
-      _accounts.isEmpty ? const Center(child: Text('No financial accounts added yet.')) :
-      ListView(padding: const EdgeInsets.all(16), children: [
+    body: _loading
+      ? const Center(child: CircularProgressIndicator())
+      : _error != null
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.account_balance_outlined, size: 42),
+                    const SizedBox(height: 12),
+                    Text(_error!, textAlign: TextAlign.center),
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      onPressed: _load,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Try again'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : _accounts.isEmpty
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.account_balance_wallet_outlined, size: 44),
+                        const SizedBox(height: 12),
+                        const Text('No financial accounts added yet.',
+                            style: TextStyle(fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 6),
+                        const Text('Add a credit card, loan or lease to track balances and payment commitments.',
+                            textAlign: TextAlign.center),
+                        const SizedBox(height: 8),
+                        const Text('Use the + button to add your first account.',
+                            textAlign: TextAlign.center),
+                      ],
+                    ),
+                  ),
+                )
+              : ListView(padding: const EdgeInsets.all(16), children: [
         for (final a in _accounts) Card(child: ListTile(
           leading: Icon(a['account_type'] == 'creditCard' ? Icons.credit_card : Icons.account_balance),
           title: Text(a['name'] as String),
