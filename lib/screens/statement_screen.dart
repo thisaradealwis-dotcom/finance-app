@@ -58,10 +58,10 @@ class _StatementScreenState extends State<StatementScreen> {
     try {
       await change();
       await _load();
-    } on PlatformException catch (_) {
-      if (mounted) setState(() => _status = 'Could not read the selected statement file.');
+    } on PlatformException {
+      if (mounted) setState(() => _status = 'Could not read the statement file. Check the file and password, then try again.');
     } catch (_) {
-      if (mounted) setState(() => _status = 'The statement could not be processed.');
+      if (mounted) setState(() => _status = 'Statement processing could not be completed. Your saved records were not intentionally changed.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -358,6 +358,22 @@ class _StatementScreenState extends State<StatementScreen> {
     final asking = _links.where((l) => l.status == 'ask').toList();
     final done = _links.where((l) => l.status != 'ask').toList();
     final rows = <Widget>[
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.privacy_tip_outlined, color: Theme.of(context).colorScheme.primary),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text('Choose a statement PDF to reconcile its lines with your records. Nothing is added or changed until you review and confirm the result.'),
+              ),
+            ],
+          ),
+        ),
+      ),
+      const SizedBox(height: 10),
       Text(_status),
       const SizedBox(height: 8),
       FilledButton(
