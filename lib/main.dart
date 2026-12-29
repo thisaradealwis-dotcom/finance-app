@@ -20,7 +20,6 @@ class FinanceBootstrap extends StatefulWidget {
 
 class _FinanceBootstrapState extends State<FinanceBootstrap> {
   Store? _store;
-  Object? _error;
   bool _opening = true;
 
   @override
@@ -32,7 +31,6 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
     if (mounted) {
       setState(() {
         _opening = true;
-        _error = null;
       });
     }
     try {
@@ -45,10 +43,9 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
         _store = store;
         _opening = false;
       });
-    } catch (error) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
-        _error = error;
         _opening = false;
       });
     }
