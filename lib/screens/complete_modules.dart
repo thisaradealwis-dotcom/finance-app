@@ -215,6 +215,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
   late Future<List<Entry>> _all = widget.store.all();
 
+  void _reload() => setState(() { _all = widget.store.all(); });
+
   void _move(int step) => setState(() {
         _month = DateTime(_month.year, _month.month + step);
         _all = widget.store.all();
@@ -229,7 +231,28 @@ class _ReportsScreenState extends State<ReportsScreen> {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
         }
-        if (snapshot.hasError) return Center(child: Text('Could not load reports. Pull down to try again.'));
+        if (snapshot.hasError) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.bar_chart_outlined, size: 42),
+                  const SizedBox(height: 12),
+                  const Text('Reports could not be loaded. Your saved transactions have not been changed.',
+                      textAlign: TextAlign.center),
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    onPressed: _reload,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Try again'),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
         final entries = (snapshot.data ?? []).where((e) => !e.deleted).toList();
         final now = DateTime.now();
         final current = _month.year == now.year && _month.month == now.month;
