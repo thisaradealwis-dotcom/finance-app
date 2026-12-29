@@ -47,6 +47,7 @@ class _FinanceShellState extends State<FinanceShell> {
     Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => EmailScreen(store: widget.store, initialText: text),
     ));
+    _shareChannel.invokeMethod<void>('acknowledge').catchError((_) {});
   }
 
   @override
