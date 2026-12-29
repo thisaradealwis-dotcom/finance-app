@@ -1,0 +1,78 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:finance_app/ai/financial_intelligence.dart';
+import 'package:finance_app/ai/litert_lm_service.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const channel = MethodChannel('finance/litertLm');
+
+  tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null);
+  });
+
+  test('LiteRT-LM status and model selection use the native local bridge', () async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'status') return {'status': 'model_not_installed'};
+      if (call.method == 'selectModel') return true;
+      return null;
+    });
+
+    final service = LiteRtLmService();
+    expect(await service.status(), 'model_not_installed');
+    expect(await service.selectModel(), isTrue);
+  });
+
+  test('LiteRT-LM prompt excludes user-entered category and merchant text', () async {
+    String? prompt;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'explain') {
+        prompt = (call.arguments as Map<Object?, Object?>)['prompt'] as String;
+        return {'status': 'success', 'text': 'Recorded spending is above income.'};
+      }
+      return {'status': 'ready'};
+    });
+
+    const insight = FinancialInsight(
+      id: 'negative-cash-flow',
+      title: 'PRIVATE_CATEGORY_123',
+      message: 'PRIVATE_MERCHANT_456',
+      severity: 'warning',
+      confidence: 1,
+      evidence: {'net_cents': -120000, 'private_amount': 999999},
+    );
+
+    final answer = await LiteRtLmService().explain([insight]);
+    expect(answer, 'Recorded spending is above income.');
+    expect(prompt, contains('negative-cash-flow'));
+    expect(prompt, contains('-120000'));
+    expect(prompt, isNot(contains('PRIVATE_CATEGORY_123')));
+    expect(prompt, isNot(contains('PRIVATE_MERCHANT_456')));
+    expect(prompt, isNot(contains('999999')));
+  });
+
+  test('unknown insight identifiers are rejected before native invocation', () async {
+    var called = false;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      called = true;
+      return {'status': 'success', 'text': 'unexpected'};
+    });
+
+    const insight = FinancialInsight(
+      id: 'user-defined-private-insight',
+      title: 'Private',
+      message: 'Private',
+      severity: 'high',
+      confidence: 1,
+      evidence: {'private_amount': 999999},
+    );
+
+    expect(await LiteRtLmService().explain([insight]), isNull);
+    expect(called, isFalse);
+  });
+}
