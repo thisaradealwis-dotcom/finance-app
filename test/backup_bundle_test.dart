@@ -30,9 +30,28 @@ void main() {
           billFile: billFile,
           updatedAt: 100,
         ),
-      ], []);
+      ], [], const [], const [], const [],
+      [
+        {'sender_key': 'BANK', 'display_name': 'Sample Bank', 'status': 'approved', 'updated_at': 101},
+      ],
+      [
+        {'sender_key': 'BANK', 'message_kind': 'purchase', 'action': 'allow', 'updated_at': 102},
+      ],
+      [
+        {'sender_key': 'BANK', 'fingerprint': 'fp-1', 'message_kind': 'purchase',
+         'approved': 1, 'sample_masked': 'Card purchase [AMOUNT] at [MERCHANT]', 'updated_at': 103},
+      ],
+      [
+        {'id': 'audit-1', 'sender_key': 'BANK', 'fingerprint': 'fp-1',
+         'message_kind': 'purchase', 'decision': 'approved', 'reason': 'user approved',
+         'occurred_at': 104},
+      ],
+      [
+        {'id': 'offer-1', 'sender_key': 'BANK', 'fingerprint': 'fp-offer',
+         'received_at': 105, 'masked_body': 'Sample bank offer', 'dismissed': 1},
+      ]);
 
-  test('round-trips records and every referenced bill photo', () async {
+  test('round-trips records, SMS learning metadata and every referenced bill photo', () async {
     const photoName = 'synthetic-receipt.jpg';
     final photo = List<int>.generate(1024, (index) => index % 256);
     await File('${temp.path}/$photoName').writeAsBytes(photo);
@@ -49,6 +68,11 @@ void main() {
       recoveryPassphrase: passphrase,
     );
     expect(opened.backup.entries.single.note, 'Synthetic test record');
+    expect(opened.backup.smsSources.single['status'], 'approved');
+    expect(opened.backup.smsSourceRules.single['action'], 'allow');
+    expect(opened.backup.smsTemplates.single['fingerprint'], 'fp-1');
+    expect(opened.backup.smsAudit.single['decision'], 'approved');
+    expect(opened.backup.smsOffers.single['dismissed'], 1);
     expect(opened.attachments.keys.toSet(), {photoName});
     expect(opened.attachments[photoName], photo);
   });
