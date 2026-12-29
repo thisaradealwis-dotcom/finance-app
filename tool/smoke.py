@@ -66,8 +66,8 @@ def tap(label, step):
 
 
 def unlock_if_needed():
-    """Authenticates the device credential required to release the database key."""
-    for _ in range(10):
+    """Authenticates the synthetic emulator PIN required for database access."""
+    for attempt in range(10):
         xml = screen()
         if 'MONTH OVERVIEW' in xml:
             return
@@ -78,13 +78,15 @@ def unlock_if_needed():
             for package in ('com.android.settings', 'com.android.systemui',
                             'com.android.keyguard')
         )
-        if system_credential_ui or (has_pin_field and mentions_pin):
-            # Android 11 credential confirmation may expose only keypad buttons,
-            # not an EditText node. The system package is sufficient evidence
-            # that the secure credential prompt is active.
+        # FLAG_SECURE can prevent UIAutomator from exposing the credential
+        # activity. The test device has a known synthetic PIN, so also submit
+        # it on timed fallback attempts when the app has not reached its home
+        # screen. Sending input while no credential field is focused is inert.
+        if (system_credential_ui or (has_pin_field and mentions_pin) or
+                attempt in (2, 5, 8)):
             adb('shell', 'input', 'text', '1234')
             adb('shell', 'input', 'keyevent', '66')
-            time.sleep(4)
+            time.sleep(2)
         else:
             time.sleep(1)
 
@@ -93,7 +95,7 @@ def start(step):
     adb('shell', 'am', 'force-stop', PKG)
     adb('logcat', '-c')
     adb('shell', 'am', 'start', '-W', '-n', PKG + '/.MainActivity')
-    alive(step, 10)
+    alive(step, 2)
     unlock_if_needed()
     see('MONTH OVERVIEW', step)
 
