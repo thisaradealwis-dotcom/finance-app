@@ -34,7 +34,7 @@ class FinancialQuestionService {
           ? 'No category is currently pacing materially above its three-complete-month average, or there is not enough history for a comparison. These are historical guardrails, not a user-defined budget.'
           : '$count category/categories are pacing above their recent average. Review the Spending trends section. Month-end pace is an estimate, not a guaranteed forecast.';
     }
-    if (advanced != null && (query.contains('debt') || query.contains('loan') || query.contains('lease') || query.contains('credit card')) && (query.contains('interest') || query.contains('payoff') || query.contains('payment'))) {
+    if (advanced != null && (query.contains('debt') || query.contains('loan') || query.contains('lease') || query.contains('credit card')) && (query.contains('interest') || query.contains('payoff') || query.contains('payment') || query.contains('repay') || query.contains('minimum'))) {
       return 'Your active accounts show LKR ${formatCents(advanced.debt.totalOutstandingCents)} outstanding. Estimated monthly interest from confirmed rates is LKR ${formatCents(advanced.debt.estimatedMonthlyInterestCents)}. ${advanced.debt.accountsMissingInterestRate} balance-bearing account(s) lack a confirmed rate and ${advanced.debt.accountsMissingPaymentAmount} loan/lease account(s) lack a scheduled payment amount. Payoff estimates are shown only when both inputs are available.';
     }
 
