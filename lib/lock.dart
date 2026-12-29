@@ -31,7 +31,7 @@ class LockGate extends StatefulWidget {
 
   final Widget child;
   final VoidCallback? onUnlocked;
-  final VoidCallback? onLocked;
+  final Future<void> Function()? onLocked;
 
   @override
   State<LockGate> createState() => _LockGateState();
@@ -115,7 +115,7 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
         _locked = true;
         _didNotifyUnlocked = false;
       });
-      widget.onLocked?.call();
+      await widget.onLocked?.call();
     }
   }
 
