@@ -680,8 +680,8 @@ class FinancialIntelligenceV2Engine {
   }
 
   String _normaliseMerchant(String value) => value.toLowerCase()
-      .replaceAll(RegExp(r'\\b(lkr|rs|debit|credit|purchase|payment|pos|card|txn|transaction|ref|id)\\b'), ' ')
-      .replaceAll(RegExp(r'\\d+'), ' ')
+      .replaceAll(RegExp(r'\b(lkr|rs|debit|credit|purchase|payment|pos|card|txn|transaction|ref|id)\b'), ' ')
+      .replaceAll(RegExp(r'\d+'), ' ')
       .replaceAll(',', ' ')
       .replaceAll('.', ' ')
       .replaceAll(':', ' ')
@@ -691,7 +691,7 @@ class FinancialIntelligenceV2Engine {
       .replaceAll('_', ' ')
       .replaceAll('(', ' ')
       .replaceAll(')', ' ')
-      .replaceAll(RegExp(r'\\s+'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
 
   DateTime _date(String value) {
