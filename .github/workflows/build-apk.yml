@@ -111,6 +111,23 @@ jobs:
 
       - run: flutter build apk --release --build-number=${{ github.run_number }}
 
+      - name: Audit merged APK permissions and manifest
+        run: |
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          AAPT="$(ls "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)"
+          "$AAPT" dump permissions "$APK" | tee apk-permissions.txt
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml > merged-manifest.txt
+          python3 tool/audit_android_manifest.py apk-permissions.txt merged-manifest.txt
+
+      - name: Upload merged manifest audit
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: apk-manifest-audit-${{ github.run_number }}
+          path: |
+            apk-permissions.txt
+            merged-manifest.txt
+          if-no-files-found: error
+
       - name: Preserve unsigned release candidate
         if: github.ref == 'refs/heads/main'
         run: cp build/app/outputs/flutter-apk/app-release.apk release-candidate.apk
@@ -164,7 +181,75 @@ jobs:
           api-level: 34
           arch: x86_64
           profile: pixel_6
-          script: python3 tool/smoke.py "$(ls finance-app.apk 2>/dev/null || echo build/app/outputs/flutter-apk/app-release.apk)" $(ls older-*.apk 2>/dev/null)
+          script: |
+            flutter test integration_test/legacy_database_migration_test.dart -d emulator-5554
+            python3 tool/smoke.py "$(ls finance-app.apk 2>/dev/null || echo build/app/outputs/flutter-apk/app-release.apk)" $(ls older-*.apk 2>/dev/null)
+
+      - name: Preserve the PR smoke-test APK
+        if: github.event_name == 'pull_request'
+        run: |
+          mkdir -p build/pr-artifact
+          cp build/app/outputs/flutter-apk/app-release.apk build/pr-artifact/finance-app-pr.apk
+
+      - name: Build isolated QA APK for physical-device validation
+        if: github.event_name == 'pull_request'
+        run: |
+          GRADLE_FILE="android/app/build.gradle.kts"
+          if [ ! -f "$GRADLE_FILE" ]; then GRADLE_FILE="android/app/build.gradle"; fi
+          test -f "$GRADLE_FILE"
+          python3 - "$GRADLE_FILE" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1])
+          content = path.read_text()
+          replacements = (
+              ('applicationId = "com.thisara.finance_app"',
+               'applicationId = "com.thisara.finance_app.qa"'),
+              ("applicationId 'com.thisara.finance_app'",
+               "applicationId 'com.thisara.finance_app.qa'"),
+          )
+          for old, new in replacements:
+              if old in content:
+                  path.write_text(content.replace(old, new, 1))
+                  break
+          else:
+              raise SystemExit("Could not safely identify generated Android applicationId")
+          PY
+          flutter build apk --release --build-number=${{ github.run_number }}
+          KEYSTORE="$RUNNER_TEMP/qa-smoke.jks"
+          keytool -genkeypair -noprompt -keystore "$KEYSTORE" -storepass qa-smoke -keypass qa-smoke -alias qa-smoke -keyalg RSA -keysize 2048 -validity 2 -dname "CN=Finance QA"
+          APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
+          "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias qa-smoke --ks-pass pass:qa-smoke --key-pass pass:qa-smoke build/app/outputs/flutter-apk/app-release.apk
+          "$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk
+          mkdir -p build/qa-artifact
+          cp build/app/outputs/flutter-apk/app-release.apk build/qa-artifact/finance-app-qa.apk
+          rm -f "$KEYSTORE"
+
+      - name: Audit isolated QA APK permissions
+        if: github.event_name == 'pull_request'
+        run: |
+          APK=build/qa-artifact/finance-app-qa.apk
+          AAPT="$(ls "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)"
+          "$AAPT" dump permissions "$APK" | tee qa-apk-permissions.txt
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml > qa-merged-manifest.txt
+          python3 tool/audit_android_manifest.py qa-apk-permissions.txt qa-merged-manifest.txt
+
+      - name: Upload isolated QA APK
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: finance-app-qa-${{ github.run_number }}
+          path: build/qa-artifact/finance-app-qa.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload PR test APK
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: finance-app-pr-${{ github.event.pull_request.number }}-run-${{ github.run_number }}
+          path: build/pr-artifact/finance-app-pr.apk
+          if-no-files-found: error
+          retention-days: 14
 
   publish:
     needs: build
