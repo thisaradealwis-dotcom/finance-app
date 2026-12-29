@@ -10,6 +10,8 @@ void main() {
   var appLockEnabled = true;
   var openedAfterUnlock = false;
   var closedAfterRelock = false;
+  var unlockCount = 0;
+  var currentTime = DateTime(2026, 1, 1);
 
   setUp(() {
     unlockAllowed = false;
@@ -17,6 +19,8 @@ void main() {
     appLockEnabled = true;
     openedAfterUnlock = false;
     closedAfterRelock = false;
+    unlockCount = 0;
+    currentTime = DateTime(2026, 1, 1);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
       switch (call.method) {
@@ -43,6 +47,7 @@ void main() {
           child: child!,
           onUnlocked: () async { openedAfterUnlock = true; },
           onLocked: () async { closedAfterRelock = true; },
+          clock: () => currentTime,
         ),
         home: const Scaffold(body: Text('Sensitive finance records')),
       ),
@@ -72,6 +77,7 @@ void main() {
         builder: (context, child) => LockGate(
           child: child!,
           onUnlocked: () async { openedAfterUnlock = true; },
+          clock: () => currentTime,
         ),
         home: const Scaffold(body: Text('Sensitive finance records')),
       ),
@@ -102,6 +108,7 @@ void main() {
     expect(find.text('Sensitive finance records'), findsOneWidget);
 
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    currentTime = currentTime.add(const Duration(seconds: 61));
     deviceSecure = false;
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
@@ -109,6 +116,14 @@ void main() {
     expect(find.text('My Finance is locked'), findsOneWidget);
     expect(find.text('Sensitive finance records'), findsNothing);
     expect(closedAfterRelock, isTrue);
+
+    // Restoring a secure credential must allow the next successful unlock to
+    // reopen the database rather than suppressing the callback after relock.
+    deviceSecure = true;
+    unlockAllowed = true;
+    await tester.tap(find.text('Unlock'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sensitive finance records'), findsOneWidget);
   });
 
   testWidgets('app lock fails closed when the phone credential has been removed',
