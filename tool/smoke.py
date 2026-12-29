@@ -224,13 +224,19 @@ def app_lock():
         print(screen()[:20000])
         fail('the lock switch did not turn on')
     start_app()
-    time.sleep(4)
+    # Wait for the PIN question itself: an empty screen proves nothing.
+    see('Unlock to continue', 'PIN asked after a restart')
     if 'MONTH OVERVIEW' in screen():
         print(screen()[:20000])
         fail('records visible while locked')
     type_in('1234')
     see('MONTH OVERVIEW', 'unlocked')
     adb('shell', 'locksettings', 'clear', '--old', '1234')
+    start_app()
+    see('My Finance is locked', 'stays locked when the phone PIN is removed')
+    if 'MONTH OVERVIEW' in screen():
+        print(screen()[:20000])
+        fail('records visible without a phone PIN')
 
 
 def start_app():
