@@ -50,7 +50,7 @@ class LiteRtLmBridge(private val context: Context) {
         }
         scope.launch {
             try {
-                val answer = withContext(Dispatchers.IO) {
+                val answer: String = withContext(Dispatchers.IO) {
                     if (engine == null) {
                         com.google.ai.edge.litertlm.Engine.setNativeMinLogSeverity(
                             com.google.ai.edge.litertlm.LogSeverity.ERROR
@@ -66,7 +66,7 @@ class LiteRtLmBridge(private val context: Context) {
                         engine = created
                         conversation = created.createConversation()
                     }
-                    conversation!!.sendMessage(prompt).text
+                    conversation!!.sendMessage(prompt).toString()
                 }
                 callback(answer, if (answer.isBlank()) "empty_response" else "success")
             } catch (_: Exception) {
