@@ -1,5 +1,11 @@
 name: Build APK
 
+# Keep only the newest validation run for a given PR/branch. Older commits
+# must not consume emulator capacity after a newer commit supersedes them.
+concurrency:
+  group: finance-app-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: [main]
