@@ -408,7 +408,7 @@ class FinancialIntelligenceV2Engine {
       final rawRate = account['interest_rate_bps'];
       final rate = rawRate is num && rawRate >= 0 && rawRate <= 100000 ? rawRate.toInt() : null;
       if (rate == null) missingRate++;
-      final monthlyInterest = rate == null ? null : (balance * rate / 1200000).round();
+      final monthlyInterest = rate == null ? null : (balance * rate / 120000).round();
       if (monthlyInterest != null) interestTotal += monthlyInterest;
       final rawPayment = account['monthly_payment_cents'];
       final payment = rawPayment is num && rawPayment > 0 ? rawPayment.toInt() : null;
@@ -465,7 +465,7 @@ class FinancialIntelligenceV2Engine {
   }
 
   _Payoff? _payoff(int balance, int payment, int annualRateBps) {
-    final rate = annualRateBps / 1200000;
+    final rate = annualRateBps / 120000;
     if (payment <= (balance * rate).round()) return null;
     return _simulatePayoff(balance, payment, rate, 600);
   }
