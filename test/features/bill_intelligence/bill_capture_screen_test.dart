@@ -74,7 +74,8 @@ void main() {
     expect(savedSources, [sourcePhoto.path]);
     expect(engine.imagePath, savedPhoto.path);
     expect(engine.language, BillOcrLanguage.englishAndSinhala);
-    expect(await File(engine.imagePath!).exists(), isTrue);
+    final savedPhotoExists = await tester.runAsync(() => File(engine.imagePath!).exists());
+    expect(savedPhotoExists, isTrue);
     expect(find.text('Bill photo saved privately'), findsOneWidget);
     expect(find.text('Review extracted items'), findsOneWidget);
 
