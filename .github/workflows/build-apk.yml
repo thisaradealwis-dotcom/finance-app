@@ -196,6 +196,117 @@ jobs:
           profile: pixel_6
           script: |
             flutter test integration_test/legacy_database_migration_test.dart -d emulator-5554
+            # Flutter integration tests may restart the ADB server. Reconnect
+            # explicitly before the older-install update smoke test.
+            adb kill-server || true
+            adb start-server
+            for attempt in $(seq 1 60); do
+              if adb devices | grep -q '^emulator-5554[[:space:]]*device
+      - name: Preserve the PR smoke-test APK
+        if: github.event_name == 'pull_request'
+        run: |
+          mkdir -p build/pr-artifact
+          cp build/app/outputs/flutter-apk/app-release.apk build/pr-artifact/finance-app-pr.apk
+
+      # This isolated package ID allows physical-device testing without
+      # touching an existing production installation or its financial data.
+      - name: Build isolated QA APK for physical-device validation
+        if: github.event_name == 'pull_request'
+        run: |
+          GRADLE_FILE="android/app/build.gradle.kts"
+          if [ ! -f "$GRADLE_FILE" ]; then GRADLE_FILE="android/app/build.gradle"; fi
+          test -f "$GRADLE_FILE"
+          python3 - "$GRADLE_FILE" <<'PY'
+          import pathlib, re, sys
+          path = pathlib.Path(sys.argv[1])
+          content = path.read_text()
+          replacements = (
+              ('applicationId = "com.thisara.finance_app"',
+               'applicationId = "com.thisara.finance_app.qa"'),
+              ("applicationId 'com.thisara.finance_app'",
+               "applicationId 'com.thisara.finance_app.qa'"),
+          )
+          for old, new in replacements:
+              if old in content:
+                  path.write_text(content.replace(old, new, 1))
+                  break
+          else:
+              raise SystemExit("Could not safely identify generated Android applicationId")
+          manifest_path = pathlib.Path("android/app/src/main/AndroidManifest.xml")
+          manifest = manifest_path.read_text()
+          manifest, changed = re.subn(r'android:label="[^"]+"',
+                                      'android:label="Finance App QA"', manifest, count=1)
+          if changed != 1:
+              raise SystemExit("Could not safely label the isolated QA application")
+          manifest_path.write_text(manifest)
+          PY
+          flutter build apk --release --build-number=${{ github.run_number }}
+          KEYSTORE="$RUNNER_TEMP/qa-smoke.jks"
+          keytool -genkeypair -noprompt -keystore "$KEYSTORE" -storepass qa-smoke -keypass qa-smoke -alias qa-smoke -keyalg RSA -keysize 2048 -validity 2 -dname "CN=Finance QA"
+          APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
+          "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias qa-smoke --ks-pass pass:qa-smoke --key-pass pass:qa-smoke build/app/outputs/flutter-apk/app-release.apk
+          "$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk
+          mkdir -p build/qa-artifact
+          cp build/app/outputs/flutter-apk/app-release.apk build/qa-artifact/finance-app-qa.apk
+          rm -f "$KEYSTORE"
+
+      - name: Upload isolated QA APK
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: finance-app-qa-${{ github.run_number }}
+          path: build/qa-artifact/finance-app-qa.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      # PR APKs use a disposable key and are available only as short-lived test artifacts.
+      - name: Upload PR test APK
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: finance-app-pr-${{ github.event.pull_request.number }}-run-${{ github.run_number }}
+          path: build/pr-artifact/finance-app-pr.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload signed release APK for publishing
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_release == true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: finance-app-release-${{ github.run_number }}
+          path: |
+            finance-app.apk
+            release-title.txt
+          if-no-files-found: error
+
+  publish:
+    # A successful build does not publish; publication requires a deliberate manual dispatch.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_release == true
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: finance-app-release-${{ github.run_number }}
+      - name: Publish the APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TITLE="$(cat release-title.txt)"
+          gh release create "build-${{ github.run_number }}" finance-app.apk \
+            --title "$TITLE" \
+            --notes "Built from ${{ github.sha }}" \
+            --prerelease
+ &&
+                 [ "$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r')" = "1" ]; then
+                break
+              fi
+              sleep 1
+            done
+            adb -s emulator-5554 wait-for-device
+            test "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\\r')" = "1"
             python3 tool/smoke.py "$(ls finance-app.apk 2>/dev/null || echo build/app/outputs/flutter-apk/app-release.apk)" $(ls older-*.apk 2>/dev/null)
 
       - name: Preserve the PR smoke-test APK
