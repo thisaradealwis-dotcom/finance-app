@@ -85,6 +85,21 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
 
   String _day(DateTime date) => date.toIso8601String().substring(0, 10);
 
+  String _cadenceLabel(PaymentCadence cadence) => switch (cadence) {
+        PaymentCadence.weekly => 'Weekly',
+        PaymentCadence.fortnightly => 'Fortnightly',
+        PaymentCadence.monthly => 'Monthly',
+        PaymentCadence.quarterly => 'Quarterly',
+        PaymentCadence.yearly => 'Yearly',
+      };
+
+  String _kindLabel(RecurringPaymentKind kind) => switch (kind) {
+        RecurringPaymentKind.subscription => 'Subscription candidate',
+        RecurringPaymentKind.recurringBill => 'Recurring bill candidate',
+        RecurringPaymentKind.recurringPayment => 'Recurring payment candidate',
+        RecurringPaymentKind.recurringTransfer => 'Recurring transfer candidate',
+      };
+
   Widget _advancedIntelligence() => FutureBuilder<FinancialIntelligenceV2Snapshot>(
         future: _advancedData,
         builder: (context, result) {
@@ -124,7 +139,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                     child: ListTile(
                       title: Text(item.merchant),
                       subtitle: Text(
-                        '${item.kind.name} · ${item.category} · ${item.cadence.name}'
+                        '${_kindLabel(item.kind)} · ${item.category} · ${_cadenceLabel(item.cadence)}'
                         '${item.sourceAccount.isEmpty ? '' : ' · From ${item.sourceAccount}'} · '
                         '${item.occurrences} occurrences · ${(item.confidence * 100).round()}% pattern confidence\n'
                         'Last: ${_day(item.lastPaymentDate)} · Next expected: ${_day(item.nextExpectedDate)}\n'
@@ -166,6 +181,11 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                       ? null
                       : (data.debt.debtServiceRatio! * 100).toStringAsFixed(1),
                   suffix: data.debt.debtServiceRatio == null ? '' : '%'),
+              if (data.debt.accounts.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: Text('No active loans, leases or credit-card balances have been recorded. Add an account to see debt analysis here.'),
+                ),
               if (data.debt.accounts.isNotEmpty)
                 for (final account in data.debt.accounts)
                   Card(
@@ -188,6 +208,11 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
               const SizedBox(height: 12),
               const Text('Spending trends and budget pressure',
                   style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+              if (data.spendingTrends.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: Text('Spending trends will appear after transactions have been recorded across enough dates and categories.'),
+                ),
               for (final trend in data.spendingTrends.take(10))
                 Card(
                   child: ListTile(
@@ -667,11 +692,11 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                         ),
                         const SizedBox(height: 6),
                         Text(insight.message),
-                        if (insight.evidence.isNotEmpty)
-                          Text(
-                            'Evidence: ${insight.evidence.entries.map((entry) => '${entry.key}: ${entry.value}').join(' · ')}',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Calculated from recorded data. Review the underlying records before making a financial decision.',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
                         Text(
                           'Confidence ${(insight.confidence * 100).toStringAsFixed(0)}%',
                           style: Theme.of(context).textTheme.labelSmall,
@@ -680,12 +705,28 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                     ),
                   ),
                 ),
-              Text(
-                'Coverage: ${data.monthsWithData} months contain valid records. '
-                '${data.invalidDateCount} active records with invalid dates were excluded. '
-                'Deleted and future-dated transactions are excluded. '
-                'These figures reflect entered/imported records, not a verified bank balance or complete net worth.',
-                style: Theme.of(context).textTheme.bodySmall,
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(children: [
+                        Icon(Icons.fact_check_outlined, color: Theme.of(context).colorScheme.primary),
+                        const SizedBox(width: 8),
+                        const Text('Data coverage and limitations', style: TextStyle(fontWeight: FontWeight.bold)),
+                      ]),
+                      const SizedBox(height: 6),
+                      Text(
+                        '${data.monthsWithData} months contain valid records. '
+                        '${data.invalidDateCount} active records with invalid dates were excluded. '
+                        'Deleted and future-dated transactions are excluded. '
+                        'Figures reflect entered or imported records, not a verified bank balance or complete net worth.',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
               ),
               _advancedIntelligence(),
                 ],
