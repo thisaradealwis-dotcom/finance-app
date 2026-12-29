@@ -778,12 +778,22 @@ class Store {
         final links = await txn.query('links');
         final accounts = await txn.query('financial_accounts');
         final billItems = await txn.query('bill_items');
+        final smsSources = await txn.query('sms_sources');
+        final smsSourceRules = await txn.query('sms_source_rules');
+        final smsTemplates = await txn.query('sms_templates');
+        final smsAudit = await txn.query('sms_audit');
+        final smsOffers = await txn.query('sms_offers');
         return Backup(
           entries.map((row) => Entry.fromMap(Map<String, Object?>.from(row))).toList(),
           dues.map((row) => Due.fromMap(Map<String, Object?>.from(row))).toList(),
           links.map((row) => Link.fromMap(Map<String, Object?>.from(row))).toList(),
           accounts.map((row) => Map<String, Object?>.from(row)).toList(),
           billItems.map((row) => BillItemRecord.fromMap(Map<String, Object?>.from(row))).toList(),
+          smsSources.map((row) => Map<String, Object?>.from(row)).toList(),
+          smsSourceRules.map((row) => Map<String, Object?>.from(row)).toList(),
+          smsTemplates.map((row) => Map<String, Object?>.from(row)).toList(),
+          smsAudit.map((row) => Map<String, Object?>.from(row)).toList(),
+          smsOffers.map((row) => Map<String, Object?>.from(row)).toList(),
         );
       });
 
@@ -800,6 +810,7 @@ class Store {
         backup.billItems.map((item) => item.id).toSet().length != backup.billItems.length) {
       throw ArgumentError('Backup contains duplicate record IDs');
     }
+    _validateBackupMetadata(backup);
     final backupEntries = {for (final entry in backup.entries) entry.id: entry};
     final itemTotals = <String, int>{};
     for (final item in backup.billItems) {
@@ -874,10 +885,177 @@ class Store {
         }
         await merge('bill_items', item.toMap());
       }
+
+      Future<void> mergeByKey(
+        String table,
+        Map<String, Object?> row,
+        List<String> keyColumns,
+      ) async {
+        final where = keyColumns.map((key) => '$key = ?').join(' AND ');
+        final old = await txn.query(
+          table,
+          where: where,
+          whereArgs: keyColumns.map((key) => row[key]).toList(),
+          limit: 1,
+        );
+        if (old.isNotEmpty) {
+          final oldRow = Map<String, Object?>.from(old.first);
+          final oldTime = oldRow['updated_at'] as int;
+          final newTime = row['updated_at'] as int;
+          if (oldTime > newTime) return;
+          if (oldTime == newTime) {
+            final identical = row.keys.every((key) => oldRow[key] == row[key]);
+            if (!identical) {
+              throw StateError('Backup conflicts with a local SMS rule updated at the same time.');
+            }
+            return;
+          }
+        }
+        await txn.insert(table, row, conflictAlgorithm: ConflictAlgorithm.replace);
+        changed++;
+      }
+
+      for (final row in backup.smsSources) {
+        await mergeByKey('sms_sources', row, ['sender_key']);
+      }
+      for (final row in backup.smsSourceRules) {
+        await mergeByKey('sms_source_rules', row, ['sender_key', 'message_kind']);
+      }
+      for (final row in backup.smsTemplates) {
+        await mergeByKey('sms_templates', row, ['sender_key', 'fingerprint']);
+      }
+      for (final row in backup.smsAudit) {
+        final old = await txn.query(
+          'sms_audit', where: 'id = ?', whereArgs: [row['id']], limit: 1,
+        );
+        if (old.isEmpty) {
+          await txn.insert('sms_audit', row, conflictAlgorithm: ConflictAlgorithm.abort);
+          changed++;
+        } else {
+          final oldRow = Map<String, Object?>.from(old.first);
+          if (!row.keys.every((key) => oldRow[key] == row[key])) {
+            throw StateError('Backup contains a conflicting SMS audit record.');
+          }
+        }
+      }
+      for (final row in backup.smsOffers) {
+        final old = await txn.query(
+          'sms_offers', where: 'id = ?', whereArgs: [row['id']], limit: 1,
+        );
+        if (old.isEmpty) {
+          await txn.insert('sms_offers', row, conflictAlgorithm: ConflictAlgorithm.abort);
+          changed++;
+        } else {
+          final oldRow = Map<String, Object?>.from(old.first);
+          if (oldRow['sender_key'] != row['sender_key'] ||
+              oldRow['fingerprint'] != row['fingerprint'] ||
+              oldRow['received_at'] != row['received_at']) {
+            throw StateError('Backup contains a conflicting SMS offer.');
+          }
+          // A dismissed offer must never be made visible again by restoring
+          // an older backup.
+          if (oldRow['dismissed'] != 1 && row['dismissed'] == 1) {
+            await txn.update(
+              'sms_offers', {'dismissed': 1},
+              where: 'id = ?', whereArgs: [row['id']],
+            );
+            changed++;
+          }
+        }
+      }
       return changed;
     });
   }
 
+
+  void _validateBackupMetadata(Backup backup) {
+    final sourceIds = <String>{};
+    for (final row in backup.smsSources) {
+      final sender = row['sender_key'];
+      final name = row['display_name'];
+      final status = row['status'];
+      final updated = row['updated_at'];
+      if (sender is! String || sender.trim().isEmpty ||
+          name is! String || name.trim().isEmpty ||
+          status is! String ||
+          !const {'pending', 'approved', 'paused', 'blocked'}.contains(status) ||
+          updated is! int || updated < 0 ||
+          !sourceIds.add(sender)) {
+        throw ArgumentError('Backup contains invalid SMS source metadata');
+      }
+    }
+    final ruleIds = <String>{};
+    for (final row in backup.smsSourceRules) {
+      final sender = row['sender_key'];
+      final kind = row['message_kind'];
+      final action = row['action'];
+      final updated = row['updated_at'];
+      if (sender is! String || sender.trim().isEmpty ||
+          kind is! String || kind.trim().isEmpty ||
+          action is! String ||
+          !const {'allow', 'review', 'ignore'}.contains(action) ||
+          updated is! int || updated < 0 ||
+          !ruleIds.add('$sender|$kind')) {
+        throw ArgumentError('Backup contains invalid SMS source rules');
+      }
+    }
+    final templateIds = <String>{};
+    for (final row in backup.smsTemplates) {
+      final sender = row['sender_key'];
+      final fingerprint = row['fingerprint'];
+      final kind = row['message_kind'];
+      final approved = row['approved'];
+      final sample = row['sample_masked'];
+      final updated = row['updated_at'];
+      if (sender is! String || sender.trim().isEmpty ||
+          fingerprint is! String || fingerprint.trim().isEmpty ||
+          kind is! String || kind.trim().isEmpty ||
+          approved is! int || (approved != 0 && approved != 1) ||
+          sample is! String ||
+          updated is! int || updated < 0 ||
+          !templateIds.add('$sender|$fingerprint')) {
+        throw ArgumentError('Backup contains invalid SMS templates');
+      }
+    }
+    final auditIds = <String>{};
+    for (final row in backup.smsAudit) {
+      final id = row['id'];
+      final sender = row['sender_key'];
+      final fingerprint = row['fingerprint'];
+      final kind = row['message_kind'];
+      final decision = row['decision'];
+      final reason = row['reason'];
+      final occurred = row['occurred_at'];
+      if (id is! String || id.trim().isEmpty ||
+          sender is! String || sender.trim().isEmpty ||
+          fingerprint is! String || fingerprint.trim().isEmpty ||
+          kind is! String || kind.trim().isEmpty ||
+          decision is! String || decision.trim().isEmpty ||
+          reason is! String || reason.trim().isEmpty ||
+          occurred is! int || occurred < 0 ||
+          !auditIds.add(id)) {
+        throw ArgumentError('Backup contains invalid SMS audit metadata');
+      }
+    }
+    final offerIds = <String>{};
+    for (final row in backup.smsOffers) {
+      final id = row['id'];
+      final sender = row['sender_key'];
+      final fingerprint = row['fingerprint'];
+      final received = row['received_at'];
+      final body = row['masked_body'];
+      final dismissed = row['dismissed'];
+      if (id is! String || id.trim().isEmpty ||
+          sender is! String || sender.trim().isEmpty ||
+          fingerprint is! String || fingerprint.trim().isEmpty ||
+          received is! int || received < 0 ||
+          body is! String ||
+          dismissed is! int || (dismissed != 0 && dismissed != 1) ||
+          !offerIds.add(id)) {
+        throw ArgumentError('Backup contains invalid SMS offer metadata');
+      }
+    }
+  }
 
   void _validateBillItem(BillItemRecord item) {
     if (item.id.trim().isEmpty ||
