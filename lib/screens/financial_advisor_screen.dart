@@ -7,6 +7,7 @@ import '../ai/litert_lm_service.dart';
 import '../ai/financial_question_service.dart';
 import '../due.dart';
 import '../entry.dart';
+import '../matching.dart';
 import '../store.dart';
 
 class FinancialAdvisorScreen extends StatefulWidget {
@@ -70,7 +71,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
     ]);
     return const FinancialIntelligenceV2Engine().analyse(
       entries: values[0] as List<Entry>,
-      links: values[1] as List,
+      links: values[1] as List<Link>,
       accounts: values[2] as List<Map<String, Object?>>,
       asOf: DateTime.now(),
     );
