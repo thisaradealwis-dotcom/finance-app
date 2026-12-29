@@ -4,7 +4,8 @@ import subprocess
 import sys
 import time
 
-PKG = 'com.thisara.finance_app'
+PKG = ('com.thisara.finance_app.gemini' if len(sys.argv) > 1 and 'gemini' in sys.argv[1]
+       else 'com.thisara.finance_app')
 
 
 def adb(*args, check=True):
@@ -269,6 +270,11 @@ def main():
     tap('Next month', 'back to this month')
     see('THIS MONTH', 'current report again')
     tap('More', 'More tab')
+    tap('AI Financial Advisor', 'AI Financial Advisor tile')
+    see('AI Financial Advisor', 'Advisor screen')
+    see('Ask the built-in offline Advisor', 'built-in offline engine')
+    see('Optional LiteRT-LM local model', 'optional LiteRT-LM tier')
+    adb('shell', 'input', 'keyevent', '4')
     tap('Credit cards', 'accounts')
     see('No financial accounts', 'accounts screen')
     add_and_edit_card()
