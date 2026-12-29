@@ -1,4 +1,5 @@
 import 'financial_intelligence.dart';
+import 'financial_intelligence_v2.dart';
 import '../entry.dart';
 
 /// Answers a small, explicit set of finance questions without a language model.
@@ -6,10 +7,35 @@ import '../entry.dart';
 class FinancialQuestionService {
   const FinancialQuestionService();
 
-  String answer(String question, FinancialSnapshot snapshot) {
+  String answer(String question, FinancialSnapshot snapshot, {FinancialIntelligenceV2Snapshot? advanced}) {
     final query = question.toLowerCase().trim();
     if (query.isEmpty) {
       return 'Enter a question about your recorded income, expenses, bills, debt or recurring payments.';
+    }
+
+    if (advanced != null && (query.contains('subscription') || query.contains('recurring payment'))) {
+      if (advanced.recurringPayments.isEmpty) {
+        return 'No reliable recurring-payment pattern was detected. This does not prove that no subscriptions exist; descriptions or history may be incomplete.';
+      }
+      return 'I found ${advanced.recurringPayments.length} recurring-payment candidate(s). ${advanced.expectedRecurringPaymentsNext30DaysCount} are expected within 30 days, totalling LKR ${formatCents(advanced.expectedRecurringPaymentsNext30DaysCents). These are candidates, not confirmed subscriptions.';
+    }
+    if (advanced != null && query.contains('transfer')) {
+      return 'Your statement history has ${advanced.transfers.confirmedLineCount} confirmed transfer line(s), ${advanced.transfers.pairs.length} paired transfer(s), and ${advanced.transfers.unpairedConfirmedCount} unpaired line(s). ${advanced.transfers.reviewCandidates.length} possible transfer(s) still need review. Unconfirmed lines have not been reclassified.';
+    }
+    if (advanced != null && (query.contains('unusual') || query.contains('large transaction') || query.contains('abnormal'))) {
+      if (advanced.unusualExpenses.isEmpty) {
+        return 'No unusual expense amount was detected with the available category sample sizes. This is not fraud monitoring.';
+      }
+      return 'I found ${advanced.unusualExpenses.length} unusual amount candidate(s). Review them in the Unusual expense amounts section. A high amount is not proof of fraud or unnecessary spending.';
+    }
+    if (advanced != null && (query.contains('spending trend') || query.contains('spending pace') || query.contains('budget'))) {
+      final count = advanced.spendingTrends.where((item) => item.aboveRecentAverage).length;
+      return count == 0
+          ? 'No category is currently pacing materially above its three-complete-month average, or there is not enough history for a comparison. These are historical guardrails, not a user-defined budget.'
+          : '$count category/categories are pacing above their recent average. Review the Spending trends section. Month-end pace is an estimate, not a guaranteed forecast.';
+    }
+    if (advanced != null && query.contains('debt') && (query.contains('interest') || query.contains('payoff') || query.contains('payment'))) {
+      return 'Your active accounts show LKR ${formatCents(advanced.debt.totalOutstandingCents)} outstanding. Estimated monthly interest from confirmed rates is LKR ${formatCents(advanced.debt.estimatedMonthlyInterestCents)}. ${advanced.debt.accountsMissingInterestRate} balance-bearing account(s) lack a confirmed rate and ${advanced.debt.accountsMissingPaymentAmount} loan/lease account(s) lack a scheduled payment amount. Payoff estimates are shown only when both inputs are available.';
     }
 
     if (query.contains('overdue')) {
