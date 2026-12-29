@@ -560,7 +560,7 @@ class _SmsScreenState extends State<SmsScreen> {
         _payments.removeWhere((payment) => unique.containsKey(payment.id));
         _status = 'Added $added. ${_payments.length} left to check.';
       });
-    } catch (error) {
+    } catch (_) {
       if (mounted) {
         setState(() => _status = 'No records from this batch were saved. Review the selected period and try again.');
       }
@@ -579,7 +579,7 @@ class _SmsScreenState extends State<SmsScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Copied. Remove names and addresses before sharing.')),
       );
-    } catch (error) {
+    } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Could not copy the message samples. Please try again.')),
