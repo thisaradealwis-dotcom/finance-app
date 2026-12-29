@@ -10,12 +10,12 @@ activity = (ROOT / "android/app/src/main/kotlin/com/thisara/finance_app/MainActi
 screen = (ROOT / "lib/screens/sms_screen.dart").read_text()
 
 forbidden_worker_patterns = (
-    r"android\\.database\\.sqlite",
+    r"android\.database\.sqlite",
     r"SQLiteDatabase",
-    r"Telephony\\.Sms",
+    r"Telephony\.Sms",
     r"READ_SMS",
     r"getDatabasePath",
-    r"finance\\.db",
+    r"finance\.db",
     r"FileOutputStream",
     r"openFileOutput",
     r"writeBytes",
