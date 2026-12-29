@@ -62,7 +62,6 @@ class MainActivity : FlutterActivity() {
         val shared = pendingSharedEmail
         if (shared != null && shareChannel != null) {
             shareChannel?.invokeMethod("sharedEmail", shared)
-            pendingSharedEmail = null
         }
     }
 
@@ -90,6 +89,10 @@ class MainActivity : FlutterActivity() {
                     val value = pendingSharedEmail
                     pendingSharedEmail = null
                     result.success(value)
+                }
+                "acknowledge" -> {
+                    pendingSharedEmail = null
+                    result.success(null)
                 }
                 else -> result.notImplemented()
             }
