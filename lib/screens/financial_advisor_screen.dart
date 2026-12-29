@@ -22,6 +22,10 @@ class FinancialAdvisorScreen extends StatefulWidget {
 class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
   late Future<FinancialSnapshot> _data;
   late Future<FinancialIntelligenceV2Snapshot> _advancedData;
+  List<Entry> _loadedEntries = const [];
+  List<Due> _loadedDues = const [];
+  List<Link> _loadedLinks = const [];
+  List<Map<String, Object?>> _loadedAccounts = const [];
   late Future<String> _modelStatus;
   late Future<String> _liteRtStatus;
   final GeminiNanoService _nano = GeminiNanoService();
@@ -54,25 +58,26 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
       widget.store.all(),
       widget.store.unpaidDues(),
       widget.store.financialAccounts(),
+      widget.store.links(),
     ]);
+    _loadedEntries = values[0] as List<Entry>;
+    _loadedDues = values[1] as List<Due>;
+    _loadedAccounts = values[2] as List<Map<String, Object?>>;
+    _loadedLinks = values[3] as List<Link>;
     return const FinancialIntelligenceEngine().analyse(
-      entries: values[0] as List<Entry>,
-      dues: values[1] as List<Due>,
-      accounts: values[2] as List<Map<String, Object?>>,
+      entries: _loadedEntries,
+      dues: _loadedDues,
+      accounts: _loadedAccounts,
       asOf: DateTime.now(),
     );
   }
 
   Future<FinancialIntelligenceV2Snapshot> _loadAdvanced() async {
-    final values = await Future.wait([
-      widget.store.all(),
-      widget.store.links(),
-      widget.store.financialAccounts(),
-    ]);
+    await _data;
     return const FinancialIntelligenceV2Engine().analyse(
-      entries: values[0] as List<Entry>,
-      links: values[1] as List<Link>,
-      accounts: values[2] as List<Map<String, Object?>>,
+      entries: _loadedEntries,
+      links: _loadedLinks,
+      accounts: _loadedAccounts,
       asOf: DateTime.now(),
     );
   }
