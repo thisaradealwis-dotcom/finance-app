@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     # Lets the signing secrets be limited to main in the repository settings.
     environment: ${{ github.ref == 'refs/heads/main' && 'release' || '' }}
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -209,6 +209,16 @@ jobs:
           script: |
             python3 tool/smoke.py finance-app-core.apk $(ls older-*.apk 2>/dev/null)
             python3 tool/smoke.py finance-app-gemini.apk
+
+      - name: Upload both PR APKs for Product Owner device testing
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: finance-app-apks-${{ github.run_number }}
+          path: |
+            finance-app-core.apk
+            finance-app-gemini.apk
+          retention-days: 14
 
       - name: Publish the APK
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
