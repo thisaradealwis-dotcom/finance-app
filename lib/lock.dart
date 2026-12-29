@@ -27,10 +27,12 @@ Future<bool> askUnlock() async => await _channel.invokeMethod<bool>('unlock') ==
 /// Covers the app until the user proves it is them. The phone's own screen lock
 /// does the checking, so there is no new password that could be forgotten.
 class LockGate extends StatefulWidget {
-  const LockGate({super.key, required this.child, this.onUnlocked});
+  const LockGate({super.key, required this.child, this.onUnlocked, this.onLocked, this.clock = DateTime.now});
 
   final Widget child;
   final VoidCallback? onUnlocked;
+  final Future<void> Function()? onLocked;
+  final DateTime Function() clock;
 
   @override
   State<LockGate> createState() => _LockGateState();
@@ -62,7 +64,9 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
     if (!mounted) return;
     setState(() {
       _deviceSecure = state.secure;
-      _locked = state.on;
+      // SQLCipher key release requires a secure device credential even when
+      // the optional app-resume lock has been disabled.
+      _locked = state.on || !state.secure;
     });
     if (_locked == true) {
       await _unlock();
@@ -94,7 +98,7 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused && !_asking) {
-      _leftAt = DateTime.now();
+      _leftAt = widget.clock();
     } else if (state == AppLifecycleState.resumed) {
       _relockIfAway();
     }
@@ -104,13 +108,15 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
   Future<void> _relockIfAway() async {
     final left = _leftAt;
     _leftAt = null;
-    if (left == null || DateTime.now().difference(left).inSeconds < 60) return;
+    if (left == null || widget.clock().difference(left).inSeconds < 60) return;
     final lock = await lockState();
-    if (mounted) {
+    if (mounted && (lock.on || !lock.secure)) {
       setState(() {
         _deviceSecure = lock.secure;
-        if (lock.on) _locked = true;
+        _locked = true;
+        _didNotifyUnlocked = false;
       });
+      await widget.onLocked?.call();
     }
   }
 

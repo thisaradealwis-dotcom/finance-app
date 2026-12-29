@@ -10,8 +10,8 @@ bool backupIsOld(int lastMillis, DateTime now) =>
     lastMillis <= 0 ||
     now.millisecondsSinceEpoch - lastMillis > const Duration(days: 7).inMilliseconds;
 
-/// All records and bills as text, to move them to a new install or phone.
-/// Bill photos are not included; item-level bill details are included.
+/// Financial records, bills and durable SMS learning metadata as text.
+/// EncryptedBackupBundle adds the referenced bill photos before encryption.
 class Backup {
   Backup(
     this.entries,
@@ -19,6 +19,11 @@ class Backup {
     this.links = const [],
     this.accounts = const [],
     this.billItems = const [],
+    this.smsSources = const [],
+    this.smsSourceRules = const [],
+    this.smsTemplates = const [],
+    this.smsAudit = const [],
+    this.smsOffers = const [],
   ]);
 
   final List<Entry> entries;
@@ -31,6 +36,14 @@ class Backup {
   /// Verified line items. Their parent expense records remain in [entries].
   final List<BillItemRecord> billItems;
 
+  /// Durable SMS sender choices and user-approved learning metadata.
+  /// Raw/transient sms_pending message content is deliberately excluded.
+  final List<Map<String, Object?>> smsSources;
+  final List<Map<String, Object?>> smsSourceRules;
+  final List<Map<String, Object?>> smsTemplates;
+  final List<Map<String, Object?>> smsAudit;
+  final List<Map<String, Object?>> smsOffers;
+
   String encode() => jsonEncode({
         'app': 'finance_app',
         'format': 1,
@@ -39,6 +52,11 @@ class Backup {
         'links': [for (final l in links) l.toMap()],
         'accounts': accounts,
         'bill_items': [for (final item in billItems) item.toMap()],
+        'sms_sources': smsSources,
+        'sms_source_rules': smsSourceRules,
+        'sms_templates': smsTemplates,
+        'sms_audit': smsAudit,
+        'sms_offers': smsOffers,
       });
 
   /// Throws [FormatException] unless every row is usable and uniquely keyed.
@@ -56,6 +74,8 @@ class Backup {
 
       bool validFlag(Object? value) => value is int && (value == 0 || value == 1);
       bool validInt(Object? value) => value is int;
+      bool onlyKeys(Map<String, Object?> row, Set<String> allowed) =>
+          row.keys.every(allowed.contains);
 
       final entries = <Entry>[];
       final entryIds = <String>{};
@@ -190,7 +210,123 @@ class Backup {
         if (itemTotal != null && itemTotal != entry.amountCents) throw bad;
       }
 
-      return Backup(entries, dues, links, accounts, items);
+      List<Map<String, Object?>> readRows(String key) {
+        final raw = data[key] ?? const [];
+        if (raw is! List) throw bad;
+        return raw.map((row) {
+          if (row is! Map) throw bad;
+          return Map<String, Object?>.from(row);
+        }).toList();
+      }
+
+      final smsSources = readRows('sms_sources');
+      final sourceIds = <String>{};
+      for (final row in smsSources) {
+        final sender = row['sender_key'];
+        final name = row['display_name'];
+        final status = row['status'];
+        final updated = row['updated_at'];
+        if (!onlyKeys(row, const {'sender_key', 'display_name', 'status', 'updated_at'}) ||
+            sender is! String || sender.trim().isEmpty ||
+            name is! String || name.trim().isEmpty ||
+            status is! String ||
+            !const {'pending', 'approved', 'paused', 'blocked'}.contains(status) ||
+            updated is! int || updated < 0 ||
+            !sourceIds.add(sender)) {
+          throw bad;
+        }
+      }
+
+      const validSmsKinds = {'purchase', 'billPayment', 'incomingTransfer', 'outgoingTransfer', 'refundOrReversal', 'cardRepayment', 'billNotice', 'security', 'unknown'};
+      const validTemplateKinds = {'purchase', 'billPayment', 'incomingTransfer', 'outgoingTransfer', 'refundOrReversal', 'cardRepayment', 'billNotice'};
+      final smsSourceRules = readRows('sms_source_rules');
+      final ruleIds = <String>{};
+      for (final row in smsSourceRules) {
+        final sender = row['sender_key'];
+        final kind = row['message_kind'];
+        final action = row['action'];
+        final updated = row['updated_at'];
+        if (!onlyKeys(row, const {'sender_key', 'message_kind', 'action', 'updated_at'}) ||
+            sender is! String || sender.trim().isEmpty ||
+            kind is! String || !validSmsKinds.contains(kind) ||
+            action is! String ||
+            !const {'allow', 'review', 'ignore'}.contains(action) ||
+            (kind == 'security' && action != 'ignore') ||
+            updated is! int || updated < 0 ||
+            !ruleIds.add('$sender|$kind')) {
+          throw bad;
+        }
+      }
+
+      final smsTemplates = readRows('sms_templates');
+      final templateIds = <String>{};
+      for (final row in smsTemplates) {
+        final sender = row['sender_key'];
+        final fingerprint = row['fingerprint'];
+        final kind = row['message_kind'];
+        final approved = row['approved'];
+        final sample = row['sample_masked'];
+        final updated = row['updated_at'];
+        if (!onlyKeys(row, const {'sender_key', 'fingerprint', 'message_kind', 'approved', 'sample_masked', 'updated_at'}) ||
+            sender is! String || sender.trim().isEmpty ||
+            fingerprint is! String || fingerprint.trim().isEmpty ||
+            kind is! String || !validTemplateKinds.contains(kind) ||
+            !validFlag(approved) ||
+            sample is! String ||
+            updated is! int || updated < 0 ||
+            !templateIds.add('$sender|$fingerprint')) {
+          throw bad;
+        }
+      }
+
+      final smsAudit = readRows('sms_audit');
+      final auditIds = <String>{};
+      for (final row in smsAudit) {
+        final id = row['id'];
+        final sender = row['sender_key'];
+        final fingerprint = row['fingerprint'];
+        final kind = row['message_kind'];
+        final decision = row['decision'];
+        final reason = row['reason'];
+        final occurred = row['occurred_at'];
+        if (!onlyKeys(row, const {'id', 'sender_key', 'fingerprint', 'message_kind', 'decision', 'reason', 'occurred_at'}) ||
+            id is! String || id.trim().isEmpty ||
+            sender is! String || sender.trim().isEmpty ||
+            fingerprint is! String || fingerprint.trim().isEmpty ||
+            kind is! String || kind.trim().isEmpty ||
+            decision is! String || decision.trim().isEmpty ||
+            reason is! String ||
+            occurred is! int || occurred < 0 ||
+            !auditIds.add(id)) {
+          throw bad;
+        }
+      }
+
+      final smsOffers = readRows('sms_offers');
+      final offerIds = <String>{};
+      for (final row in smsOffers) {
+        final id = row['id'];
+        final sender = row['sender_key'];
+        final fingerprint = row['fingerprint'];
+        final received = row['received_at'];
+        final body = row['masked_body'];
+        final dismissed = row['dismissed'];
+        if (!onlyKeys(row, const {'id', 'sender_key', 'fingerprint', 'received_at', 'masked_body', 'dismissed'}) ||
+            id is! String || id.trim().isEmpty ||
+            sender is! String || sender.trim().isEmpty ||
+            fingerprint is! String || fingerprint.trim().isEmpty ||
+            received is! int || received < 0 ||
+            body is! String ||
+            !validFlag(dismissed) ||
+            !offerIds.add(id)) {
+          throw bad;
+        }
+      }
+
+      return Backup(
+        entries, dues, links, accounts, items,
+        smsSources, smsSourceRules, smsTemplates, smsAudit, smsOffers,
+      );
     } on TypeError {
       throw bad;
     } on FormatException {
