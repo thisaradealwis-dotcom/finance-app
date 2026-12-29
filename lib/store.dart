@@ -154,6 +154,7 @@ class Store {
         databasePath,
         billDir,
         databaseKey,
+        activeDatabase: db,
       );
       await DatabaseKeyProvider.markInitialized();
       return Store._(db, billDir, databaseKey: databaseKey);
