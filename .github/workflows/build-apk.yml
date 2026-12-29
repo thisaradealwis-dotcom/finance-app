@@ -167,8 +167,8 @@ jobs:
       # PR builds use a throwaway key so old public releases and the new
       # unsigned PR APK can be tested as an upgrade without exposing the
       # production signing key to pull-request code.
-      - name: Sign PR smoke-test APKs with a temporary key
-        if: github.event_name == 'pull_request'
+      - name: Sign PR and main-push smoke-test APKs with a temporary key
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         run: |
           KEYSTORE="$RUNNER_TEMP/pr-smoke.jks"
           keytool -genkeypair -noprompt -keystore "$KEYSTORE" -storepass qa-smoke -keypass qa-smoke -alias qa-smoke -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Finance QA"
