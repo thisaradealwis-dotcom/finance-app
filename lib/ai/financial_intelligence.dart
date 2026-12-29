@@ -66,8 +66,8 @@ class FinancialSnapshot {
     required this.currentMonthExpenseCents,
     required this.previousMonthIncomeCents,
     required this.previousMonthExpenseCents,
-    required this.projectedNextMonthIncomeCents,
-    required this.projectedNextMonthExpenseCents,
+    required this.threeMonthAverageIncomeCents,
+    required this.threeMonthAverageExpenseCents,
     required this.recurringExpenses,
     required this.debtPriorities,
     required this.invalidDateCount,
@@ -94,8 +94,8 @@ class FinancialSnapshot {
   final int previousMonthExpenseCents;
 
   /// Only populated when each of the three preceding complete months has data.
-  final int? projectedNextMonthIncomeCents;
-  final int? projectedNextMonthExpenseCents;
+  final int? threeMonthAverageIncomeCents;
+  final int? threeMonthAverageExpenseCents;
 
   /// Candidates only; users must confirm whether these are subscriptions/bills.
   final List<RecurringExpenseCandidate> recurringExpenses;
@@ -362,8 +362,8 @@ class FinancialIntelligenceEngine {
       currentMonthExpenseCents: current.expenses,
       previousMonthIncomeCents: previous.income,
       previousMonthExpenseCents: previous.expenses,
-      projectedNextMonthIncomeCents: projectedIncome,
-      projectedNextMonthExpenseCents: projectedExpenses,
+      threeMonthAverageIncomeCents: projectedIncome,
+      threeMonthAverageExpenseCents: projectedExpenses,
       recurringExpenses: List.unmodifiable(recurring),
       debtPriorities: List.unmodifiable(debtPriorities),
       invalidDateCount: invalidDates,
