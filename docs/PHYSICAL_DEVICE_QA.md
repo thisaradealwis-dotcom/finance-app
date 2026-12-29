@@ -28,4 +28,4 @@ Record the phone model, Android version, whether the credential prompt appeared,
 
 ## Not yet authorised by this checklist
 
-This QA APK is not a production release. It does not authorise merging, publishing, or migrating the production app's existing financial database. Those actions remain gated by the technical readiness criteria documented in PR #24. The Product Owner's approval for the merge and encryption migration has already been recorded.
+This QA APK is not a production release. It does not authorise merging, publishing, or migrating the production app's existing financial database. Those actions remain gated by the technical readiness criteria documented in PR #31. The Product Owner's approval for the merge and encryption migration has already been recorded.
