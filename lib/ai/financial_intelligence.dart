@@ -360,12 +360,10 @@ class FinancialIntelligenceEngine {
         intervals.add(dates[index].difference(dates[index - 1]).inDays);
       }
       final averageInterval = intervals.fold<int>(0, (sum, days) => sum + days) ~/ intervals.length;
-      final recurringPattern = intervals.every((days) {
-        final weekly = days >= 5 && days <= 9;
-        final fortnightly = days >= 12 && days <= 16;
-        final monthly = days >= 25 && days <= 35;
-        return weekly || fortnightly || monthly;
-      });
+      final weekly = intervals.every((days) => days >= 5 && days <= 9);
+      final fortnightly = intervals.every((days) => days >= 12 && days <= 16);
+      final monthly = intervals.every((days) => days >= 25 && days <= 35);
+      final recurringPattern = weekly || fortnightly || monthly;
       if (!recurringPattern) continue;
 
       candidates.add(RecurringExpenseCandidate(
@@ -381,10 +379,10 @@ class FinancialIntelligenceEngine {
 
   String _normaliseDescription(String value) => value
       .toLowerCase()
-      .replaceAll(RegExp(r'\b\d+\b'), ' ')
-      .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ')
+      .replaceAll(RegExp(r'\\b\\d+\\b'), ' ')
+      .replaceAll(RegExp(r'[.,:/\\-]+'), ' ')
       .trim()
-      .replaceAll(RegExp(r'\s+'), ' ');
+      .replaceAll(RegExp(r'\\s+'), ' ');
 
   int _asInt(Object? value) => value is num ? value.toInt() : 0;
 
