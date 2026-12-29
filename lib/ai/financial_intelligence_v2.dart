@@ -4,11 +4,12 @@ import '../entry.dart';
 import '../matching.dart';
 
 enum PaymentCadence { weekly, fortnightly, monthly, quarterly, yearly }
-enum RecurringPaymentKind { subscription, recurringBill, recurringPayment }
+enum RecurringPaymentKind { subscription, recurringBill, recurringPayment, recurringTransfer }
 
 class RecurringPaymentCandidate {
   const RecurringPaymentCandidate({
     required this.merchant,
+    this.sourceAccount = '',
     required this.category,
     required this.kind,
     required this.cadence,
@@ -21,6 +22,7 @@ class RecurringPaymentCandidate {
     required this.confidence,
   });
   final String merchant;
+  final String sourceAccount;
   final String category;
   final RecurringPaymentKind kind;
   final PaymentCadence cadence;
@@ -177,6 +179,8 @@ class FinancialIntelligenceV2Snapshot {
     required this.recurringPayments,
     required this.expectedRecurringPaymentsNext30DaysCents,
     required this.expectedRecurringPaymentsNext30DaysCount,
+    required this.expectedRecurringTransfersNext30DaysCents,
+    required this.expectedRecurringTransfersNext30DaysCount,
     required this.transfers,
     required this.debt,
     required this.spendingTrends,
@@ -187,6 +191,8 @@ class FinancialIntelligenceV2Snapshot {
   final List<RecurringPaymentCandidate> recurringPayments;
   final int expectedRecurringPaymentsNext30DaysCents;
   final int expectedRecurringPaymentsNext30DaysCount;
+  final int expectedRecurringTransfersNext30DaysCents;
+  final int expectedRecurringTransfersNext30DaysCount;
   final TransferIntelligence transfers;
   final DebtIntelligence debt;
   final List<SpendingCategoryTrend> spendingTrends;
@@ -219,11 +225,17 @@ class FinancialIntelligenceV2Engine {
       if (!date.isAfter(today)) valid.add(entry);
     }
 
-    final recurring = _recurring(valid);
+    final recurring = _recurring(valid, links, today);
     final expected = recurring.where((item) {
       final days = item.nextExpectedDate.difference(today).inDays;
       return days >= 0 && days <= 30;
     }).toList();
+    final expectedPayments = expected
+        .where((item) => item.kind != RecurringPaymentKind.recurringTransfer)
+        .toList();
+    final expectedTransfers = expected
+        .where((item) => item.kind == RecurringPaymentKind.recurringTransfer)
+        .toList();
     final transfers = _transfers(links, valid);
     final debt = _debts(accounts, valid, today);
     final spending = _spending(valid, today);
@@ -231,9 +243,12 @@ class FinancialIntelligenceV2Engine {
 
     return FinancialIntelligenceV2Snapshot(
       recurringPayments: List.unmodifiable(recurring),
-      expectedRecurringPaymentsNext30DaysCents: expected.fold<int>(
+      expectedRecurringPaymentsNext30DaysCents: expectedPayments.fold<int>(
         0, (sum, item) => sum + item.typicalAmountCents),
-      expectedRecurringPaymentsNext30DaysCount: expected.length,
+      expectedRecurringPaymentsNext30DaysCount: expectedPayments.length,
+      expectedRecurringTransfersNext30DaysCents: expectedTransfers.fold<int>(
+        0, (sum, item) => sum + item.typicalAmountCents),
+      expectedRecurringTransfersNext30DaysCount: expectedTransfers.length,
       transfers: transfers,
       debt: debt,
       spendingTrends: List.unmodifiable(spending.trends),
@@ -243,32 +258,60 @@ class FinancialIntelligenceV2Engine {
     );
   }
 
-  List<RecurringPaymentCandidate> _recurring(List<Entry> entries) {
-    final groups = <String, List<Entry>>{};
-    for (final entry in entries.where((e) => !e.isIncome)) {
-      final merchant = _normaliseMerchant(entry.note);
+  List<RecurringPaymentCandidate> _recurring(
+    List<Entry> entries,
+    List<Link> links,
+    DateTime today,
+  ) {
+    final records = <_RecurringRecord>[
+      for (final entry in entries.where((e) => !e.isIncome))
+        _RecurringRecord(
+          id: entry.id,
+          date: entry.date,
+          amountCents: entry.amountCents,
+          note: entry.note,
+          category: entry.category.trim().isEmpty ? 'Uncategorised' : entry.category.trim(),
+        ),
+      for (final link in links.where((l) =>
+          l.status == 'transfer' && !l.moneyIn && l.cents > 0 && isValidEntryDate(l.date)))
+        if (!_date(link.date).isAfter(today))
+          _RecurringRecord(
+            id: link.id,
+            date: link.date,
+            amountCents: link.cents,
+            note: link.description,
+            category: 'Account transfer',
+            sourceAccount: link.account,
+            isTransfer: true,
+          ),
+    ];
+    final groups = <String, List<_RecurringRecord>>{};
+    for (final record in records) {
+      final merchant = _normaliseMerchant(record.note);
       if (merchant.length < 3) continue;
-      final category = entry.category.trim().isEmpty ? 'Uncategorised' : entry.category.trim();
-      groups.putIfAbsent(category.toLowerCase() + '|' + merchant, () => <Entry>[]).add(entry);
+      final key = record.category.toLowerCase() + '|' +
+          record.sourceAccount.toLowerCase() + '|' + merchant;
+      groups.putIfAbsent(key, () => <_RecurringRecord>[]).add(record);
     }
 
     final result = <RecurringPaymentCandidate>[];
     for (final group in groups.values) {
       if (group.length < 3) continue;
       group.sort((a, b) => a.date.compareTo(b.date));
-      final dates = group.map((e) => _date(e.date)).toList();
+      final dates = group.map((item) => _date(item.date)).toList();
       final intervals = <int>[
         for (var i = 1; i < dates.length; i++) dates[i].difference(dates[i - 1]).inDays,
       ];
       final cadence = _detectCadence(intervals);
       if (cadence == null) continue;
-      final amounts = group.map((e) => e.amountCents).toList()..sort();
+      final amounts = group.map((item) => item.amountCents).toList()..sort();
       final median = _median(amounts);
       if (median <= 0) continue;
       final minimum = amounts.first;
       final maximum = amounts.last;
       final spread = (maximum - minimum) / median;
-      final category = group.first.category.trim().isEmpty ? 'Uncategorised' : group.first.category.trim();
+      final category = group.first.category;
+      final isTransfer = group.first.isTransfer;
       final variableBill = category == 'Utilities' || category == 'Phone and internet';
       final spreadLimit = variableBill ? 0.55 : 0.25;
       if (spread > spreadLimit) continue;
@@ -285,21 +328,23 @@ class FinancialIntelligenceV2Engine {
         r'\b(subscription|membership|streaming|premium|renewal|monthly plan)\b',
         caseSensitive: false,
       ).hasMatch(merchant);
-      final kind = isSubscription
-          ? RecurringPaymentKind.subscription
-          : (category == 'Rent' || category == 'Utilities' || category == 'Phone and internet')
-              ? RecurringPaymentKind.recurringBill
-              : RecurringPaymentKind.recurringPayment;
+      final kind = isTransfer
+          ? RecurringPaymentKind.recurringTransfer
+          : isSubscription
+              ? RecurringPaymentKind.subscription
+              : (category == 'Rent' || category == 'Utilities' || category == 'Phone and internet')
+                  ? RecurringPaymentKind.recurringBill
+                  : RecurringPaymentKind.recurringPayment;
       final cadenceScore = _cadenceConsistency(intervals, cadence);
       final amountScore = (1 - spread / (spreadLimit + 0.0001)).clamp(0.0, 1.0).toDouble();
       final historyScore = math.min(1.0, group.length / 6.0);
       final confidence = (0.55 * cadenceScore + 0.25 * amountScore + 0.20 * historyScore)
           .clamp(0.0, 0.99).toDouble();
       if (confidence < 0.70) continue;
-      final averageInterval = _median(intervals);
       final last = dates.last;
       result.add(RecurringPaymentCandidate(
         merchant: merchant,
+        sourceAccount: group.first.sourceAccount,
         category: category,
         kind: kind,
         cadence: cadence,
@@ -308,7 +353,7 @@ class FinancialIntelligenceV2Engine {
         minimumAmountCents: minimum,
         maximumAmountCents: maximum,
         lastPaymentDate: last,
-        nextExpectedDate: last.add(Duration(days: averageInterval)),
+        nextExpectedDate: last.add(Duration(days: _median(intervals))),
         confidence: confidence,
       ));
     }
