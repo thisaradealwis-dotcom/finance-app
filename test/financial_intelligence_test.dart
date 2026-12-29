@@ -258,4 +258,49 @@ void main() {
     expect(snapshot.outstandingDebtCents, 0);
     expect(snapshot.accountsMissingInterestRate, 0);
   });
+
+  test('confirmed interest rates rank debts highest-rate first', () {
+    final snapshot = engine.analyse(
+      entries: [],
+      dues: [],
+      accounts: [
+        {
+          'active': 1,
+          'account_type': 'loan',
+          'outstanding_cents': 500000,
+          'interest_rate_bps': 1800,
+          'monthly_payment_cents': 25000,
+        },
+        {
+          'active': 1,
+          'account_type': 'creditCard',
+          'outstanding_cents': 200000,
+          'interest_rate_bps': 3200,
+          'minimum_payment_cents': 10000,
+        },
+      ],
+      asOf: asOf,
+    );
+
+    expect(snapshot.debtPriorities, hasLength(2));
+    expect(snapshot.debtPriorities.first.accountType, 'creditCard');
+    expect(snapshot.debtPriorities.first.interestRateBps, 3200);
+    expect(snapshot.debtPriorities.last.accountType, 'loan');
+  });
+
+  test('debt priority ranking is withheld when any active debt rate is missing', () {
+    final snapshot = engine.analyse(
+      entries: [],
+      dues: [],
+      accounts: [
+        {'active': 1, 'account_type': 'loan', 'outstanding_cents': 500000, 'interest_rate_bps': 1800},
+        {'active': 1, 'account_type': 'lease', 'outstanding_cents': 200000, 'interest_rate_bps': null},
+      ],
+      asOf: asOf,
+    );
+
+    expect(snapshot.debtPriorities, isEmpty);
+    expect(snapshot.accountsMissingInterestRate, 1);
+  });
+
 }
