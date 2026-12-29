@@ -30,6 +30,7 @@ That approval covers implementation and testing only. It does not authorise merg
 - After the app's normal schema upgrade, revalidates every original table, original column definition, original row count and original column value. Newly introduced tables and columns are allowed; original data and relationships must remain unchanged.
 - Retains the original database and sidecars until the encrypted Store has reopened and passed the post-upgrade preservation check.
 - Uses restartable migration state, free-space preflight, retained originals, and safe recovery after candidate corruption or interrupted activation.
+- Cleanup treats sidecar-only WAL/SHM/journal files as retained plaintext state and deletes sidecars before the main file, so a process interruption cannot silently leave orphaned plaintext SQLite sidecars.
 
 ### Bill-photo encryption
 - Encrypts local bill photographs with AES-256-GCM.
