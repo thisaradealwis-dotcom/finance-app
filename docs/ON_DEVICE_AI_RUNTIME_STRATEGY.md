@@ -13,9 +13,9 @@ The financial intelligence engine is always available and remains the authoritat
 ### APK variants
 
 - `core`: retains the existing application ID and API 24 minimum. It includes deterministic analysis, offline Q&A and the optional LiteRT-LM runtime.
-- `gemini`: API 26 minimum and a distinct `.gemini` application ID so it can be installed alongside the core build. It includes the same built-in and LiteRT-LM paths plus the isolated Gemini Nano bridge.
+- `gemini`: API 26 minimum and the same application ID/signing identity as the core build. Only one variant can be installed at a time; installing the Gemini APK updates the core app in place and preserves its private database. It includes the same built-in and LiteRT-LM paths plus the isolated Gemini Nano bridge.
 - The Gemini library is compiled only in the Gemini flavor source set. The core activity uses a runtime-neutral interface and reflection, so the API 24 APK has no static ML Kit GenAI class reference.
-- The build workflow compiles and emulator-smoke-tests both APK variants. The core APK is tested for upgrade compatibility against previous production APKs; the Gemini APK has a separate package identity.
+- The build workflow compiles and emulator-smoke-tests both APK variants. The core APK is tested for upgrade compatibility against previous production APKs, and the Gemini APK is tested as an in-place upgrade over the core APK with a saved financial account to verify that local data survives.
 
 ## Runtime selection and limits
 
