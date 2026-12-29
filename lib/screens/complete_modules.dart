@@ -9,6 +9,7 @@ import 'feature_screens.dart';
 import 'sms_screen.dart';
 import '../lock.dart';
 import 'statement_screen.dart';
+import 'financial_advisor_screen.dart';
 
 const _ink = Color(0xFF172B4D);
 const _muted = Color(0xFF758398);
@@ -348,8 +349,8 @@ class MoreScreen extends StatelessWidget {
           onTap: () => _open(context, DuesScreen(store: store))),
         _MoreTile(icon: Icons.flag_rounded, title: 'Financial freedom', detail: 'Savings rate and long-term milestones',
           onTap: () => _open(context, FreedomScreen(store: store))),
-        _MoreTile(icon: Icons.lightbulb_outline_rounded, title: 'Spending observations', detail: 'Simple totals from your records. No AI yet.',
-          onTap: () => _open(context, AdvisorScreen(store: store))),
+        _MoreTile(icon: Icons.auto_awesome_rounded, title: 'AI Financial Advisor', detail: 'Private financial analysis and evidence-backed insights',
+          onTap: () => _open(context, FinancialAdvisorScreen(store: store))),
         _MoreTile(icon: Icons.local_offer_outlined, title: 'Offers & promotions', detail: 'Review saved promotional messages separately from transactions',
           onTap: () => _open(context, SmsScreen(store: store))),
         _MoreTile(icon: Icons.compare_arrows_rounded, title: 'Bank statements', detail: 'Import a PDF and match it with your records',
