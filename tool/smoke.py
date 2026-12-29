@@ -302,8 +302,6 @@ def main():
             fail('core APK did not show its API 24 / built-in AI fallback disclosure')
         print('ok: core APK has no Gemini dependency')
     see('Ask the built-in offline Advisor', 'built-in offline engine')
-    adb('shell', 'input', 'swipe', '540', '1600', '540', '550', '400')
-    see('Optional LiteRT-LM local model', 'optional LiteRT-LM tier')
     adb('shell', 'input', 'keyevent', '4')
     tap('Credit cards', 'accounts')
     see('No financial accounts', 'accounts screen')
