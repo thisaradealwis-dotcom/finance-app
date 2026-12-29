@@ -12,6 +12,11 @@ on:
         required: true
         type: boolean
         default: false
+      signed_apk:
+        description: "Sign an APK for your own phone and keep it on this run. No release is published."
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -26,7 +31,7 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-latest
-    environment: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_release == true && github.ref == 'refs/heads/main' && 'release' || '' }}
+    environment: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.publish_release == true || inputs.signed_apk == true) && 'release' || '' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -105,8 +110,21 @@ jobs:
 
       - run: flutter build apk --release --build-number=${{ github.run_number }}
 
+      # The app promises that nothing leaves the phone. A library must not
+      # add network access without anyone noticing.
+      - name: Check the APK cannot use the internet
+        run: |
+          AAPT="$(ls "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)"
+          for apk in $(find build/app/outputs/flutter-apk -name '*.apk'); do
+            "$AAPT" dump permissions "$apk"
+            if "$AAPT" dump permissions "$apk" | grep -q 'android.permission.INTERNET'; then
+              echo "$apk asks for internet access"
+              exit 1
+            fi
+          done
+
       - name: Sign the APK with the production key
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_release == true
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.publish_release == true || inputs.signed_apk == true)
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -136,7 +154,7 @@ jobs:
       # unsigned PR APK can be tested as an upgrade without exposing the
       # production signing key to pull-request code.
       - name: Sign PR and non-release main smoke-test APKs with a temporary key
-        if: github.event_name == 'pull_request' || (github.ref == 'refs/heads/main' && inputs.publish_release != true)
+        if: github.event_name == 'pull_request' || (github.ref == 'refs/heads/main' && inputs.publish_release != true && inputs.signed_apk != true)
         run: |
           KEYSTORE="$RUNNER_TEMP/pr-smoke.jks"
           keytool -genkeypair -noprompt -keystore "$KEYSTORE" \
@@ -166,8 +184,9 @@ jobs:
           profile: pixel_6
           script: python3 tool/smoke.py "$(ls finance-app.apk 2>/dev/null || echo build/app/outputs/flutter-apk/app-release.apk)" $(ls older-*.apk 2>/dev/null)
 
-      - name: Upload signed release APK for publishing
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_release == true
+      # Only after the emulator test has passed.
+      - name: Keep the signed APK
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.publish_release == true || inputs.signed_apk == true)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: finance-app-release-${{ github.run_number }}
