@@ -19,7 +19,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: BillIntelligenceScreen(
         ocrText: 'Tea 180.00\nSubtotal 180.00\nDiscount 10.00\nGrand Total 170.00',
-        onConfirm: (_) {},
+        onConfirm: (_) async => false,
       ),
     ));
 
@@ -37,7 +37,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: BillIntelligenceScreen(
         ocrText: 'Bread 300.00\nGrand Total 300.00',
-        onConfirm: (draft) => confirmed = draft,
+        onConfirm: (draft) async { confirmed = draft; return true; },
       ),
     ));
 
@@ -66,7 +66,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: BillIntelligenceScreen(
         ocrText: 'Rice 2 x 150.00 350.00\nGrand Total 350.00',
-        onConfirm: (_) {},
+        onConfirm: (_) async => false,
       ),
     ));
 
@@ -89,7 +89,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: BillIntelligenceScreen(
         ocrText: 'SHOP NAME\nSoap 100.00\nGrand Total 100.00',
-        onConfirm: (_) {},
+        onConfirm: (_) async => false,
       ),
     ));
 
@@ -125,7 +125,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: BillIntelligenceScreen(
         ocrText: 'Soap 100.00\nGrand Total 110.00',
-        onConfirm: (_) {},
+        onConfirm: (_) async => false,
       ),
     ));
 
