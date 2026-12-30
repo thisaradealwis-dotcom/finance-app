@@ -13,8 +13,9 @@ import 'senders_screen.dart';
 /// Reads receipt emails, pasted or from the file the Google script makes.
 /// Nothing is saved without a tap.
 class EmailScreen extends StatefulWidget {
-  const EmailScreen({super.key, required this.store});
+  const EmailScreen({super.key, required this.store, this.initialText = ''});
   final Store store;
+  final String initialText;
 
   @override
   State<EmailScreen> createState() => _EmailScreenState();
@@ -31,12 +32,27 @@ class _EmailScreenState extends State<EmailScreen> {
   var _repeated = <String>{};
   var _busy = false;
   var _status = '';
+  var _driveExportAcknowledged = false;
 
   @override
   void initState() {
     super.initState();
-    SenderChoices.load().then((c) {
-      if (mounted) setState(() => _choices = c);
+    if (widget.initialText.isNotEmpty && widget.initialText.length <= 100000) {
+      _text.text = widget.initialText;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _read();
+      });
+    }
+    SenderChoices.load(widget.store).then((c) async {
+      if (!mounted) return;
+      setState(() {
+        _choices = c;
+        _sort();
+      });
+      if (_file != null) {
+        await _check();
+        if (mounted) setState(() {});
+      }
     });
   }
 
@@ -52,7 +68,7 @@ class _EmailScreenState extends State<EmailScreen> {
 
   Future<void> _senders() => _run(() async {
         await Navigator.push(context,
-            MaterialPageRoute(builder: (_) => SendersScreen(choices: _choices, file: _file)));
+            MaterialPageRoute(builder: (_) => SendersScreen(choices: _choices, store: widget.store, file: _file)));
         _sort();
         await _check();
       });
@@ -71,6 +87,7 @@ class _EmailScreenState extends State<EmailScreen> {
   Future<void> _typeAmount(EmailMessage m) async {
     var typed = '';
     var moneyIn = false;
+    var senderConfirmed = m.verified;
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -84,6 +101,15 @@ class _EmailScreenState extends State<EmailScreen> {
                   decoration: const InputDecoration(labelText: 'Amount (LKR)'),
                   onChanged: (v) => typed = v,
                 ),
+                if (!m.verified) ...[
+                  const Text('Gmail could not verify this sender. Check the original email before recording it.'),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: senderConfirmed,
+                    onChanged: (value) => redraw(() => senderConfirmed = value == true),
+                    title: const Text('I checked the original email and trust this sender.'),
+                  ),
+                ],
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   value: moneyIn,
@@ -97,14 +123,28 @@ class _EmailScreenState extends State<EmailScreen> {
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Save')),
+            FilledButton(
+              onPressed: (!m.verified && !senderConfirmed) ? null : () => Navigator.pop(context, true),
+              child: const Text('Save'),
+            ),
           ],
         ),
       ),
     );
     final cents = parseCents(typed);
     final date = DateTime.tryParse(m.date);
+    final paymentKind = classifyEmailReceiptKind(m.text);
     if (ok != true) return;
+    if (paymentKind != ReceiptKind.spend) {
+      setState(() => _status = paymentKind == ReceiptKind.cardRepayment
+          ? 'This is a credit-card repayment. It must settle the card balance, not be recorded as a second expense.'
+          : paymentKind == ReceiptKind.loanRepayment
+              ? 'This is a loan or lease repayment. Review the loan balance and split principal and interest before recording.'
+              : paymentKind == ReceiptKind.transfer
+                  ? 'This is a transfer. Confirm whether it moved money between your own accounts before recording it.'
+                  : 'This is a bank payment. Confirm the account and payment purpose before recording it.');
+      return;
+    }
     if (cents == null || cents <= 0 || date == null || m.id.isEmpty) {
       setState(() => _status = 'Not saved. Enter a valid amount.');
       return;
@@ -121,6 +161,7 @@ class _EmailScreenState extends State<EmailScreen> {
         ).toEntry()
       ]);
       _status = added == 1 ? 'Added to your records.' : 'This email was already added.';
+      await _check();
     });
   }
 
@@ -163,6 +204,14 @@ class _EmailScreenState extends State<EmailScreen> {
   }
 
   Future<void> _read() => _run(() async {
+        if (!isSafeReceiptEmailText(_text.text)) {
+          _file = null;
+          _receipts = [];
+          _manual = [];
+          _status = 'This content may contain credentials or sensitive account details. It was not imported.';
+          _text.clear();
+          return;
+        }
         final receipt = readReceipt(_text.text);
         _file = null;
         _manual = [];
@@ -176,6 +225,10 @@ class _EmailScreenState extends State<EmailScreen> {
       });
 
   Future<void> _import() => _run(() async {
+        if (!_driveExportAcknowledged) {
+          _status = 'Confirm the Google Drive privacy warning before importing.';
+          return;
+        }
         final text = await openTextFile();
         if (text == null) return;
         final file = parseEmailFile(text);
@@ -186,7 +239,7 @@ class _EmailScreenState extends State<EmailScreen> {
         _sort();
         _text.clear();
         _status = file == null
-            ? 'This is not the email file. Choose finance-email.json.'
+            ? 'This file is invalid or contains unsupported content. Choose a finance-email export.'
             : 'File made on ${file.created}. Receipts: ${_receipts.length}, '
                 'offers: ${file.offers.length}.';
         await _check();
@@ -206,8 +259,14 @@ class _EmailScreenState extends State<EmailScreen> {
     final r = item.receipt;
     if (_added.contains(r.id)) return 'This receipt was already added.';
     if (!item.verified) return 'Gmail could not confirm who sent this. Check it before adding.';
+    if (r.kind == ReceiptKind.cardRepayment) {
+      return 'Credit-card repayment. Do not add it as a second expense; match it to the card liability.';
+    }
+    if (r.kind == ReceiptKind.loanRepayment) {
+      return 'Loan or lease repayment. Review the liability and split principal from interest before recording.';
+    }
     if (r.kind == ReceiptKind.bankPayment) {
-      return 'Paid to a bank. If it paid a credit card, do not add it: the card purchases are already spending.';
+      return 'Paid to a bank. Confirm the destination account and payment purpose before recording.';
     }
     if (r.kind == ReceiptKind.transfer) {
       return 'A transfer. Add it only if it was real spending, not money sent to your own account.';
@@ -235,15 +294,11 @@ class _EmailScreenState extends State<EmailScreen> {
               const SizedBox(height: 8),
               Text(warning, style: TextStyle(color: Theme.of(context).colorScheme.error)),
             ],
-            if (!_added.contains(receipt.id)) ...[
+            if (!_added.contains(receipt.id) && warning == null) ...[
               const SizedBox(height: 12),
               OutlinedButton(
                 onPressed: _busy ? null : () => _add(receipt),
-                child: Text(warning != null
-                    ? 'Add anyway'
-                    : receipt.moneyIn
-                        ? 'Add income'
-                        : 'Add expense'),
+                child: Text(receipt.moneyIn ? 'Add income' : 'Add expense'),
               ),
             ],
           ],
@@ -256,10 +311,17 @@ class _EmailScreenState extends State<EmailScreen> {
   Widget build(BuildContext context) {
     final file = _file;
     final rows = <Widget>[
-      const Text('Import the file your Google script made (Drive, folder Finance Email), '
-          'or paste one PickMe or iPay receipt.'),
+      const Text('Google Apps Script runs in your Google account and requests mailbox-wide Gmail read-only permission, but its queries are limited to configured senders and finance-related subjects. It writes an email export to Drive. Finance App does not provide end-to-end encryption for that export. Do not share it. Cloud Gemini is disabled; sender rules are configured locally.'),
+      CheckboxListTile(
+        contentPadding: EdgeInsets.zero,
+        value: _driveExportAcknowledged,
+        onChanged: _busy ? null : (value) => setState(() => _driveExportAcknowledged = value == true),
+        title: const Text('I understand the Google Drive export is not end-to-end encrypted.'),
+      ),
+      const SizedBox(height: 8),
+      const Text('Import the file from Drive (folder Finance Email), or share/paste one PickMe or iPay receipt.'),
       const SizedBox(height: 12),
-      FilledButton(onPressed: _busy ? null : _import, child: const Text('Import email file')),
+      FilledButton(onPressed: _busy || !_driveExportAcknowledged ? null : _import, child: const Text('Import email file')),
       const SizedBox(height: 12),
       TextField(
         controller: _text,
@@ -276,7 +338,7 @@ class _EmailScreenState extends State<EmailScreen> {
       const SizedBox(height: 8),
       TextButton(
           onPressed: _busy ? null : _senders,
-          child: Text(_waiting > 0 ? 'New senders: $_waiting. Review' : 'Email senders')),
+          child: Text(_waiting > 0 ? 'Senders awaiting approval: $_waiting. Review' : 'Email senders')),
       if (file != null && _receipts.any((r) => _warning(r) == null))
         FilledButton.tonal(
             onPressed: _busy ? null : _addSafe, child: const Text('Add all safe receipts')),
