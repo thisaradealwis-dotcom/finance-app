@@ -41,4 +41,15 @@ void main() {
     (other['messages'] as List).first['from'] = 'bad@evil.example';
     expect(parseEmailFile(jsonEncode(other))!.receipts, isEmpty);
   });
+  test('classifies card repayments and loan instalments separately', () {
+    expect(
+      classifyEmailReceiptKind('Credit card payment received'),
+      ReceiptKind.cardRepayment,
+    );
+    expect(
+      classifyEmailReceiptKind('Loan instalment paid'),
+      ReceiptKind.loanRepayment,
+    );
+  });
+
 }
