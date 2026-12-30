@@ -23,7 +23,7 @@ void main() {
     database = await databaseFactoryFfi.openDatabase(
       inMemoryDatabasePath,
       options: OpenDatabaseOptions(
-        version: 11,
+        version: 12,
         onCreate: (db, _) async {
           await db.execute('''
             CREATE TABLE entries (
@@ -131,6 +131,7 @@ void main() {
           ''');
           await Store.addLinks(db);
           await Store.addBillItems(db);
+          await Store.addLiabilityPayments(db);
         },
       ),
     );
@@ -834,6 +835,105 @@ void main() {
 
     expect(await store.smsSourceRule('LOANBANK', 'loanRepayment'), 'allow');
     expect((await database.query('sms_templates')).single['message_kind'], 'loanRepayment');
+  });
+
+  test('card repayment reduces liability once without double-counting an expense', () async {
+    await store.saveFinancialAccount({
+      'id': 'card-1',
+      'account_type': 'creditCard',
+      'name': 'Test card',
+      'provider': 'Test bank',
+      'original_amount_cents': 200000,
+      'outstanding_cents': 100000,
+      'credit_limit_cents': 300000,
+      'monthly_payment_cents': 10000,
+      'minimum_payment_cents': 5000,
+      'interest_rate_bps': 2800,
+      'statement_day': 5,
+      'due_day': 20,
+      'start_date': '2026-01-01',
+      'end_date': null,
+      'active': 1,
+      'updated_at': 10,
+    });
+
+    await store.recordLiabilityPayment(
+      id: 'sms-liability-card-1',
+      accountId: 'card-1',
+      sourceFingerprint: 'fp-card-1',
+      paymentKind: 'cardRepayment',
+      amountCents: 50000,
+      principalCents: 50000,
+      interestCents: 0,
+      occurredOn: '2026-12-29',
+    );
+
+    expect((await store.financialAccounts()).single['outstanding_cents'], 50000);
+    expect(await store.all(), isEmpty);
+    expect(await store.liabilityPayments(), hasLength(1));
+    await expectLater(
+      store.recordLiabilityPayment(
+        id: 'sms-liability-card-1',
+        accountId: 'card-1',
+        sourceFingerprint: 'fp-card-1',
+        paymentKind: 'cardRepayment',
+        amountCents: 50000,
+        principalCents: 50000,
+        interestCents: 0,
+        occurredOn: '2026-12-29',
+      ),
+      throwsStateError,
+    );
+    expect((await store.financialAccounts()).single['outstanding_cents'], 50000);
+
+    final backup = await store.backup();
+    expect(backup.liabilityPayments, hasLength(1));
+    final decoded = Backup.decode(backup.encode());
+    expect(decoded.liabilityPayments.single['source_fingerprint'], 'fp-card-1');
+    await database.delete('liability_payments');
+    await store.restore(decoded);
+    expect(await store.liabilityPayments(), hasLength(1));
+  });
+
+  test('loan repayment splits principal from interest and records only interest as expense', () async {
+    await store.saveFinancialAccount({
+      'id': 'loan-1',
+      'account_type': 'loan',
+      'name': 'Test loan',
+      'provider': 'Test bank',
+      'original_amount_cents': 500000,
+      'outstanding_cents': 400000,
+      'credit_limit_cents': null,
+      'monthly_payment_cents': 15000,
+      'minimum_payment_cents': null,
+      'interest_rate_bps': 1800,
+      'statement_day': null,
+      'due_day': null,
+      'start_date': '2026-01-01',
+      'end_date': null,
+      'active': 1,
+      'updated_at': 10,
+    });
+
+    await store.recordLiabilityPayment(
+      id: 'sms-liability-loan-1',
+      accountId: 'loan-1',
+      sourceFingerprint: 'fp-loan-1',
+      paymentKind: 'loanRepayment',
+      amountCents: 12000,
+      principalCents: 10000,
+      interestCents: 2000,
+      occurredOn: '2026-12-29',
+    );
+
+    expect((await store.financialAccounts()).single['outstanding_cents'], 390000);
+    final expenses = await store.all();
+    expect(expenses, hasLength(1));
+    expect(expenses.single.amountCents, 2000);
+    expect(expenses.single.category, 'Bank charges and interest');
+    expect(expenses.single.note, 'Loan interest: Test loan');
+    final backup = Backup.decode((await store.backup()).encode());
+    expect(backup.liabilityPayments.single['interest_cents'], 2000);
   });
 
 }
