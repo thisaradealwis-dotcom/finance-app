@@ -4,18 +4,18 @@ import 'package:finance_app/screens/complete_modules.dart';
 import 'package:finance_app/store.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sqflite_sqlcipher/sqflite.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:sqflite_sqlcipher/sqflite.dart' as sqlcipher;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart' as ffi;
 
 void main() {
-  late Database database;
+  late sqlcipher.Database database;
   late Directory billDirectory;
   late Store store;
 
-  setUpAll(sqfliteFfiInit);
+  setUpAll(ffi.sqfliteFfiInit);
 
   setUp(() async {
-    database = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
+    database = await ffi.databaseFactoryFfi.openDatabase(ffi.inMemoryDatabasePath);
     billDirectory = await Directory.systemTemp.createTemp('bill-nav-test-');
     store = Store.testing(database, billDirectory);
   });
