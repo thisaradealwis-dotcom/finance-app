@@ -71,6 +71,18 @@ void main() {
     }
   });
 
+  test('extracts one unambiguous card or loan repayment amount for liability matching', () {
+    final card = readLiabilityPayment(sms('BANK', 'Credit card payment of LKR 1,250.00 received'))!;
+    expect(card.kind, SmsKind.cardRepayment);
+    expect(card.amountCents, 125000);
+    final loan = readLiabilityPayment(sms('BANK', 'Monthly loan instalment of Rs. 12,500.00 debited'))!;
+    expect(loan.kind, SmsKind.loanRepayment);
+    expect(loan.amountCents, 1250000);
+    expect(readLiabilityPayment(sms('BANK',
+        'Loan repayment of LKR 12,500.00. Remaining balance LKR 450,000.00')), isNull);
+    expect(readLiabilityPayment(sms('BANK', 'Purchase LKR 1,250.00 at SHOP')), isNull);
+  });
+
   test('unknown and promotional messages are never auto-booked', () {
     final unknown = sms('BANK', 'Your account activity is LKR 750.00. Ref 0000');
     final promo = sms('BANK', 'Special offer: save 20% on purchases above LKR 1,000');
