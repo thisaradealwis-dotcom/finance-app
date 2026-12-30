@@ -146,8 +146,8 @@ class LiabilityPayment {
 /// Returns a liability payment only when the message has exactly one distinct
 /// currency amount. Messages containing both payment and balance amounts are
 /// left for manual review rather than guessing which amount was paid.
-LiabilityPayment? readLiabilityPayment(Sms sms) {
-  final kind = classifySms(sms);
+LiabilityPayment? readLiabilityPayment(Sms sms, {SmsKind? classifiedKind}) {
+  final kind = classifiedKind ?? classifySms(sms);
   if (kind != SmsKind.cardRepayment && kind != SmsKind.loanRepayment) return null;
   if (_otp.hasMatch(sms.body) ||
       sms.date.isAfter(DateTime.now().add(const Duration(days: 1)))) {
