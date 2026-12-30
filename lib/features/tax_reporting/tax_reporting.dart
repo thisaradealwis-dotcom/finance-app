@@ -4,7 +4,7 @@
 /// provide amounts that have been reviewed and classified by the user.
 /// All money is represented as integer LKR cents.
 ///
-/// Rule sources: IRD PN/IT/2025-01; Inland Revenue (Amendment) Act No. 2 of 2025, s.3(1)(d); IRD Guide to IIT Y/A 2025/2026, Schedule 8 and Other Special Tax Rates.
+/// Rule sources: IRD PN/IT/2025-01 (Y/A 2025/26 rates and personal relief); Inland Revenue (Amendment) Act No. 2 of 2025; Inland Revenue (Amendment) Act No. 11 of 2026; IRD CGT guidance (individual rate change effective 3 June 2026); IRD guidance for qualifying foreign income. The app supports only the explicitly tested rules below.
 class TaxIncomeAmounts {
   const TaxIncomeAmounts({
     this.employmentCents = 0,
