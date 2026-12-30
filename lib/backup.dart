@@ -24,6 +24,7 @@ class Backup {
     this.smsTemplates = const [],
     this.smsAudit = const [],
     this.smsOffers = const [],
+    this.liabilityPayments = const [],
   ]);
 
   final List<Entry> entries;
@@ -44,6 +45,9 @@ class Backup {
   final List<Map<String, Object?>> smsAudit;
   final List<Map<String, Object?>> smsOffers;
 
+  /// Append-only, duplicate-safe repayment history for cards, loans and leases.
+  final List<Map<String, Object?>> liabilityPayments;
+
   String encode() => jsonEncode({
         'app': 'finance_app',
         'format': 1,
@@ -57,6 +61,7 @@ class Backup {
         'sms_templates': smsTemplates,
         'sms_audit': smsAudit,
         'sms_offers': smsOffers,
+        'liability_payments': liabilityPayments,
       });
 
   /// Throws [FormatException] unless every row is usable and uniquely keyed.
@@ -323,9 +328,73 @@ class Backup {
         }
       }
 
+      final liabilityPayments = readRows('liability_payments');
+      final paymentIds = <String>{};
+      final paymentFingerprints = <String>{};
+      final accountsById = {
+        for (final account in accounts)
+          if (account['id'] is String) account['id'] as String: account,
+      };
+      for (final row in liabilityPayments) {
+        final id = row['id'];
+        final accountId = row['account_id'];
+        final fingerprint = row['source_fingerprint'];
+        final kind = row['payment_kind'];
+        final amount = row['amount_cents'];
+        final principal = row['principal_cents'];
+        final interest = row['interest_cents'];
+        final date = row['occurred_on'];
+        final interestEntryId = row['interest_entry_id'];
+        final created = row['created_at'];
+        if (!onlyKeys(row, const {
+              'id', 'account_id', 'source_fingerprint', 'payment_kind',
+              'amount_cents', 'principal_cents', 'interest_cents',
+              'occurred_on', 'interest_entry_id', 'created_at',
+            }) ||
+            id is! String || id.trim().isEmpty ||
+            accountId is! String || accountId.trim().isEmpty ||
+            fingerprint is! String || fingerprint.trim().isEmpty ||
+            !const {'cardRepayment', 'loanRepayment'}.contains(kind) ||
+            amount is! int || amount <= 0 ||
+            principal is! int || principal < 0 ||
+            interest is! int || interest < 0 ||
+            principal + interest != amount ||
+            date is! String || !isValidEntryDate(date) ||
+            (interestEntryId != null && interestEntryId is! String) ||
+            created is! int || created < 0 ||
+            !paymentIds.add(id) ||
+            !paymentFingerprints.add(fingerprint)) {
+          throw bad;
+        }
+        final account = accountsById[accountId];
+        if (account == null) throw bad;
+        final accountType = account['account_type'];
+        if ((kind == 'cardRepayment' &&
+                (accountType != 'creditCard' || principal != amount || interest != 0)) ||
+            (kind == 'loanRepayment' &&
+                accountType != 'loan' && accountType != 'lease')) {
+          throw bad;
+        }
+        if (interest > 0) {
+          final interestEntry = entries
+              .where((entry) => entry.id == interestEntryId)
+              .firstOrNull;
+          if (interestEntry == null ||
+              interestEntry.isIncome ||
+              interestEntry.amountCents != interest ||
+              interestEntry.category != 'Bank charges and interest' ||
+              interestEntry.date != date) {
+            throw bad;
+          }
+        } else if (interestEntryId != null) {
+          throw bad;
+        }
+      }
+
       return Backup(
         entries, dues, links, accounts, items,
         smsSources, smsSourceRules, smsTemplates, smsAudit, smsOffers,
+        liabilityPayments,
       );
     } on TypeError {
       throw bad;
