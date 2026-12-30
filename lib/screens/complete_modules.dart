@@ -369,7 +369,7 @@ class MoreScreen extends StatelessWidget {
     Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => BillCaptureScreen(
         keepPhoto: store.keepBill,
-        billPathForName: (name) => store.billFile(name).path,
+        readPhoto: store.readBillBytes,
         ocrEngine: TesseractBillOcrEngine(),
         onConfirm: (result) => _saveBill(context, result),
       ),
