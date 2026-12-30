@@ -2,6 +2,9 @@ package com.thisara.finance_app
 
 import android.app.KeyguardManager
 import android.content.Context
+import android.content.Intent
+import android.os.SystemClock
+import android.security.keystore.UserNotAuthenticatedException
 import android.database.sqlite.SQLiteDatabase as AndroidSQLiteDatabase
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -9,7 +12,9 @@ import com.thisara.finance_app.phase2.Phase2KeyManager
 import com.thisara.finance_app.phase2.Phase2SqlCipherPoc
 import net.zetetic.database.sqlcipher.SQLiteDatabase
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -91,6 +96,42 @@ class Phase2CryptoPocTest {
         assertTrue("Keystore key must require recent user authentication", manager.isAuthenticationBound(key))
     }
 
+
+    @Test
+    fun keystoreWrappingRequiresDeviceCredentialThenRoundTripsDek() {
+        val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+        org.junit.Assume.assumeTrue("Requires a configured secure device credential", keyguard.isDeviceSecure)
+        val manager = Phase2KeyManager(context)
+        manager.createOrLoadAuthenticationBoundKey()
+        val dek = ByteArray(32).also(SecureRandom()::nextBytes)
+
+        var rejectedBeforeAuthentication = false
+        try {
+            manager.wrapDek(dek)
+        } catch (_: UserNotAuthenticatedException) {
+            rejectedBeforeAuthentication = true
+        }
+        assertTrue("Keystore must reject wrapping before device authentication", rejectedBeforeAuthentication)
+
+        val credentialIntent = keyguard.createConfirmDeviceCredentialIntent(
+            "Finance App test",
+            "Authenticate to verify the protected database key.",
+        )
+        assertNotNull("A device-credential confirmation intent is required", credentialIntent)
+        context.startActivity(credentialIntent!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        SystemClock.sleep(800)
+        automation.executeShellCommand("input text 2468").close()
+        automation.executeShellCommand("input keyevent 66").close()
+        automation.waitForIdle(500, 5000)
+
+        val envelope = manager.wrapDek(dek)
+        val recovered = manager.unwrapDek(envelope)
+        assertArrayEquals("Authenticated unwrap must recover the original DEK", dek, recovered)
+        dek.fill(0)
+        recovered.fill(0)
+    }
 
     @Test
     fun missingPreviouslyProvisionedKeystoreKeyIsNotSilentlyRegenerated() {
