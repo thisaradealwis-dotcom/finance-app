@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:cryptography/cryptography.dart';
 import 'package:flutter/material.dart';
 
 import '../email.dart';
@@ -33,6 +36,7 @@ class _EmailScreenState extends State<EmailScreen> {
   var _busy = false;
   var _status = '';
   var _driveExportAcknowledged = false;
+  List<Map<String, Object?>> _liabilityAccounts = [];
 
   @override
   void initState() {
@@ -43,6 +47,9 @@ class _EmailScreenState extends State<EmailScreen> {
         if (mounted) _read();
       });
     }
+    widget.store.financialAccounts().then((accounts) {
+      if (mounted) setState(() => _liabilityAccounts = accounts);
+    });
     SenderChoices.load(widget.store).then((c) async {
       if (!mounted) return;
       setState(() {
@@ -255,6 +262,170 @@ class _EmailScreenState extends State<EmailScreen> {
         await _check();
       });
 
+  Future<void> _matchLiabilityReceipt(Receipt receipt) async {
+    final matchingAccounts = _liabilityAccounts.where((account) {
+      final type = account['account_type'];
+      return receipt.kind == ReceiptKind.cardRepayment
+          ? type == 'creditCard'
+          : type == 'loan' || type == 'lease';
+    }).toList();
+
+    if (matchingAccounts.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(receipt.kind == ReceiptKind.cardRepayment
+            ? 'Add the credit card account before matching this email payment.'
+            : 'Add the loan or lease account before matching this email payment.'),
+      ));
+      return;
+    }
+
+    String? selectedAccountId = matchingAccounts.first['id'] as String;
+    final principalController = TextEditingController();
+    final interestController = TextEditingController();
+    String? validationMessage;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, updateDialog) => AlertDialog(
+          title: const Text('Match email payment to liability'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Detected payment: LKR ${formatCents(receipt.amountCents)}'),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: selectedAccountId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Card, loan or lease'),
+                  items: [
+                    for (final account in matchingAccounts)
+                      DropdownMenuItem(
+                        value: account['id'] as String,
+                        child: Text(
+                          '${account['name']} · LKR ${formatCents(account['outstanding_cents'] as int)} outstanding',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: (value) => updateDialog(() {
+                    selectedAccountId = value;
+                    validationMessage = null;
+                  }),
+                ),
+                if (receipt.kind == ReceiptKind.loanRepayment) ...[
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Use the loan statement to split principal and interest. Do not guess.',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: principalController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'Principal paid (LKR)', border: OutlineInputBorder()),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: interestController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'Interest paid (LKR)', border: OutlineInputBorder()),
+                  ),
+                ] else
+                  const Padding(
+                    padding: EdgeInsets.only(top: 12),
+                    child: Text(
+                      'The full card payment reduces the card liability. It is not a second expense.',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  ),
+                if (validationMessage != null) ...[
+                  const SizedBox(height: 8),
+                  Text(validationMessage!, style: TextStyle(color: Theme.of(dialogContext).colorScheme.error)),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () {
+                if (selectedAccountId == null) {
+                  updateDialog(() => validationMessage = 'Select an account.');
+                  return;
+                }
+                if (receipt.kind == ReceiptKind.loanRepayment) {
+                  final principal = parseCents(principalController.text);
+                  final interest = parseCents(interestController.text);
+                  if (principal == null || interest == null ||
+                      principal < 0 || interest < 0 ||
+                      principal + interest != receipt.amountCents) {
+                    updateDialog(() => validationMessage =
+                        'Principal and interest must add up to the email payment exactly.');
+                    return;
+                  }
+                }
+                Navigator.pop(dialogContext, true);
+              },
+              child: const Text('Confirm and update'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (confirmed != true || selectedAccountId == null) {
+      principalController.dispose();
+      interestController.dispose();
+      return;
+    }
+    final principal = receipt.kind == ReceiptKind.cardRepayment
+        ? receipt.amountCents
+        : parseCents(principalController.text)!;
+    final interest = receipt.kind == ReceiptKind.cardRepayment
+        ? 0
+        : parseCents(interestController.text)!;
+    principalController.dispose();
+    interestController.dispose();
+
+    setState(() => _busy = true);
+    try {
+      final digest = await Sha256().hash(utf8.encode(
+        '${receipt.id}|${receipt.amountCents}|${formatDate(receipt.date)}|${receipt.kind.name}',
+      ));
+      final fingerprint = base64UrlEncode(digest.bytes).replaceAll('=', '');
+      await widget.store.recordLiabilityPayment(
+        id: 'email-liability-$fingerprint',
+        accountId: selectedAccountId!,
+        sourceFingerprint: 'email-$fingerprint',
+        paymentKind: receipt.kind == ReceiptKind.cardRepayment
+            ? 'cardRepayment'
+            : 'loanRepayment',
+        amountCents: receipt.amountCents,
+        principalCents: principal,
+        interestCents: interest,
+        occurredOn: formatDate(receipt.date),
+      );
+      if (!mounted) return;
+      setState(() {
+        _added.add(receipt.id);
+        _busy = false;
+        _status = receipt.kind == ReceiptKind.cardRepayment
+            ? 'Card repayment matched. The card balance was reduced without adding a second expense.'
+            : 'Loan repayment matched. Principal reduced the loan balance and interest was recorded as an expense.';
+      });
+      final accounts = await widget.store.financialAccounts();
+      if (mounted) setState(() => _liabilityAccounts = accounts);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Repayment was not saved: ${error.toString()}'),
+      ));
+    }
+  }
+
   String? _warning(FileReceipt item) {
     final r = item.receipt;
     if (_added.contains(r.id)) return 'This receipt was already added.';
@@ -293,6 +464,15 @@ class _EmailScreenState extends State<EmailScreen> {
             if (warning != null) ...[
               const SizedBox(height: 8),
               Text(warning, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            ],
+            if (!_added.contains(receipt.id) &&
+                item.verified &&
+                (receipt.kind == ReceiptKind.cardRepayment || receipt.kind == ReceiptKind.loanRepayment)) ...[
+              const SizedBox(height: 12),
+              OutlinedButton(
+                onPressed: _busy ? null : () => _matchLiabilityReceipt(receipt),
+                child: const Text('Match repayment to liability'),
+              ),
             ],
             if (!_added.contains(receipt.id) && warning == null) ...[
               const SizedBox(height: 12),
