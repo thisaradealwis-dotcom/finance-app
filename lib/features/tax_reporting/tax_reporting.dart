@@ -281,7 +281,9 @@ class SriLankanTaxCalculator {
 
   /// IRD special rate for qualifying foreign service and foreign-source income:
   /// first LKR 1,000,000 at 6%, balance at 15% (maximum rate).
-  /// The two qualifying categories share this taxable-income band.
+  /// Implementation note: the current estimate combines qualifying foreign-service
+  /// and foreign-source income into one special-rate pool. Mixed-source allocation
+  /// must be verified against current IRD return instructions before filing.
   static int calculateForeignIncomeTaxCents(int taxableIncomeCents) {
     if (taxableIncomeCents < 0) {
       throw ArgumentError.value(taxableIncomeCents, 'taxableIncomeCents');
