@@ -331,10 +331,11 @@ class Backup {
       final liabilityPayments = readRows('liability_payments');
       final paymentIds = <String>{};
       final paymentFingerprints = <String>{};
-      final accountsById = {
-        for (final account in accounts)
-          if (account['id'] is String) account['id'] as String: account,
-      };
+      final accountsById = <String, Map<String, Object?>>{};
+      for (final account in accounts) {
+        final accountId = account['id'];
+        if (accountId is String) accountsById[accountId] = account;
+      }
       for (final row in liabilityPayments) {
         final id = row['id'];
         final accountId = row['account_id'];
