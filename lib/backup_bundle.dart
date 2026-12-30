@@ -97,6 +97,8 @@ class EncryptedBackupBundle {
       encryptedEnvelope: encryptedBundle,
       recoveryPassphrase: recoveryPassphrase,
     );
+    final files = <String, List<int>>{};
+    var handedOff = false;
     try {
       if (clear.length > _maxBundleBytes) {
         throw const FormatException('Backup exceeds the supported size range.');
@@ -115,7 +117,6 @@ class EncryptedBackupBundle {
           .map((entry) => entry.billFile)
           .where((name) => name.isNotEmpty)
           .toSet();
-      final files = <String, List<int>>{};
       var totalAttachmentBytes = 0;
 
       for (final row in decoded['attachments'] as List) {
@@ -163,7 +164,9 @@ class EncryptedBackupBundle {
           'Backup is missing one or more bill attachments.',
         );
       }
-      return DecodedEncryptedBackupBundle._(backup, files);
+      final result = DecodedEncryptedBackupBundle._(backup, files);
+      handedOff = true;
+      return result;
     } on FormatException {
       rethrow;
     } catch (_) {
@@ -171,6 +174,13 @@ class EncryptedBackupBundle {
         'Backup bundle is invalid or cannot be authenticated.',
       );
     } finally {
+      // If validation fails, do not leave decoded attachment plaintext in
+      // memory while the error is surfaced to the caller.
+      if (!handedOff) {
+        for (final bytes in files.values) {
+          bytes.fillRange(0, bytes.length, 0);
+        }
+      }
       // Clear decrypted payload bytes after validation and object creation.
       clear.fillRange(0, clear.length, 0);
     }
