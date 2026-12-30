@@ -48,7 +48,7 @@ void main() {
   testWidgets('quantity and unit-price mismatch is shown and blocks confirmation', (tester) async {
     await tester.pumpWidget(MaterialApp(
       home: BillIntelligenceScreen(
-        ocrText: 'Rice 2 x 150.00 350.00\\nGrand Total 350.00',
+        ocrText: 'Rice 2 x 150.00 350.00\nGrand Total 350.00',
         onConfirm: (_) {},
       ),
     ));
