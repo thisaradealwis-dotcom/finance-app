@@ -198,9 +198,13 @@ Receipt? _iPay(String body, String transaction) {
     amountCents: cents,
     date: date,
     shop: 'iPay: $to',
-    category: kind == ReceiptKind.bankPayment
-        ? 'Loan or lease payment'
-        : phone.hasMatch(to)
+    category: kind == ReceiptKind.cardRepayment
+        ? 'Card repayment'
+        : kind == ReceiptKind.loanRepayment
+            ? 'Loan or lease payment'
+            : kind == ReceiptKind.bankPayment
+                ? 'Bank payment'
+                : phone.hasMatch(to)
             ? 'Phone and internet'
             : utility.hasMatch(to)
                 ? 'Utilities'
