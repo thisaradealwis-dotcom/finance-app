@@ -28,6 +28,12 @@ class BillItemDraft {
   final bool unitPriceValid;
   final bool verified;
 
+  /// A printed line total must agree with the extracted quantity and unit price.
+  /// Items without a unit price (including manual entries and adjustments)
+  /// remain subject to the separate item-total and bill-total checks.
+  bool get lineTotalConsistent =>
+      unitPriceCents == null || quantity * unitPriceCents! == amountCents;
+
   BillItemDraft copyWith({
     String? description,
     int? amountCents,
@@ -83,6 +89,7 @@ class BillOcrDraft {
             item.amountValid &&
             item.quantityValid &&
             item.unitPriceValid &&
+            item.lineTotalConsistent &&
             item.quantity > 0 &&
             (item.isAdjustment
                 ? item.amountCents != 0
