@@ -36,7 +36,7 @@ class _BillsToMatchScreenState extends State<BillsToMatchScreen> {
         if (decoded is! Map || decoded['ids'] is! List) {
           throw const FormatException('Saved bill-match settings are invalid.');
         }
-        _skipped = {(decoded['ids'] as List).whereType<String>().toList()};
+        _skipped = {...(decoded['ids'] as List).whereType<String>()};
       }
       final records = await widget.store.all();
       if (!mounted) return;
