@@ -66,6 +66,7 @@ void main() {
     final engine = FakeBillOcrEngine();
     final pickedSources = <ImageSource>[];
     final savedSources = <String>[];
+    String? preparationErrorType;
 
     await tester.pumpWidget(MaterialApp(
       home: BillCaptureScreen(
@@ -77,6 +78,7 @@ void main() {
         temporaryDirectoryProvider: () async => temporaryDirectory,
         photoPreviewBuilder: (_) => const SizedBox(width: 100, height: 100),
         ocrEngine: engine,
+        onPreparationErrorType: (value) => preparationErrorType = value,
         pickImage: (source) async {
           pickedSources.add(source);
           return XFile(sourcePhoto.path);
@@ -92,6 +94,7 @@ void main() {
     expect(pickedSources, [ImageSource.gallery]);
     expect(savedSources, [sourcePhoto.path]);
     expect(engine.imagePath, isNot(savedPhoto.path));
+    expect(preparationErrorType, isNull, reason: 'Bill preparation must reach OCR');
     expect(engine.language, BillOcrLanguage.englishAndSinhala);
     final savedPhotoExists = await tester.runAsync(() => File(engine.imagePath!).exists());
     expect(savedPhotoExists, isFalse);
@@ -110,6 +113,7 @@ void main() {
 
   testWidgets('deletes decrypted temporary photo when OCR fails', (tester) async {
     final engine = FakeBillOcrEngine()..shouldFail = true;
+    String? preparationErrorType;
 
     await tester.pumpWidget(MaterialApp(
       home: BillCaptureScreen(
@@ -117,6 +121,7 @@ void main() {
         readPhoto: (_) async => photoBytes,
         temporaryDirectoryProvider: () async => temporaryDirectory,
         ocrEngine: engine,
+        onPreparationErrorType: (value) => preparationErrorType = value,
         pickImage: (_) async => XFile(sourcePhoto.path),
         onConfirm: (_) {},
       ),
@@ -126,6 +131,7 @@ void main() {
     await tester.pump();
     await waitForOcr(tester, engine);
 
+    expect(preparationErrorType, isNull, reason: 'Bill preparation must reach the failing OCR engine');
     expect(find.textContaining('The photo was saved privately, but OCR failed'), findsOneWidget);
     expect(engine.imagePath, isNotNull);
     final temporaryExists = await tester.runAsync(
@@ -136,6 +142,7 @@ void main() {
 
   testWidgets('uses selected Sinhala OCR language', (tester) async {
     final engine = FakeBillOcrEngine();
+    String? preparationErrorType;
     ImageSource? selectedSource;
 
     await tester.pumpWidget(MaterialApp(
@@ -144,6 +151,7 @@ void main() {
         readPhoto: (_) async => photoBytes,
         temporaryDirectoryProvider: () async => temporaryDirectory,
         ocrEngine: engine,
+        onPreparationErrorType: (value) => preparationErrorType = value,
         pickImage: (source) async {
           selectedSource = source;
           return XFile(sourcePhoto.path);
@@ -161,6 +169,7 @@ void main() {
     await waitForOcr(tester, engine);
 
     expect(selectedSource, ImageSource.camera);
+    expect(preparationErrorType, isNull, reason: 'Bill preparation must reach OCR');
     expect(engine.language, BillOcrLanguage.sinhala);
   });
 }
