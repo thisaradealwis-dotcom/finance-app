@@ -100,7 +100,10 @@ class BillOcrDraft {
       billTotalCents != null && itemsTotalCents == billTotalCents;
 
   bool get canConfirm =>
-      allItemsVerified && unresolvedLines.isEmpty && totalMatches;
+      allItemsVerified &&
+      itemsTotalCents > 0 &&
+      unresolvedLines.isEmpty &&
+      totalMatches;
 
   BillOcrDraft copyWith({
     List<BillItemDraft>? items,
