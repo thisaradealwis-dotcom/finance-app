@@ -64,7 +64,9 @@ jobs:
           api-level: 34
           arch: x86_64
           profile: pixel_6
-          script: cd android && ./gradlew connectedDebugAndroidTest --stacktrace
+          # Generate a disposable synthetic PIN so Keystore authentication tests
+          # run on the emulator instead of being skipped on an unsecured AVD.
+          script: TEST_PIN="$(printf '%04d' "$((GITHUB_RUN_NUMBER % 10000))")" && adb -s emulator-5554 shell locksettings set-pin "$TEST_PIN" && cd android && ./gradlew connectedDebugAndroidTest --stacktrace
 
       - name: Upload Android instrumentation test reports
         if: always()
@@ -72,6 +74,6 @@ jobs:
         with:
           name: phase2-poc-android-test-reports
           path: |
-            android/app/build/outputs/androidTest-results/connected/**
-            android/app/build/reports/androidTests/connected/**
+            build/app/outputs/androidTest-results/connected/**
+            build/app/reports/androidTests/connected/**
           if-no-files-found: warn
