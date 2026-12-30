@@ -25,6 +25,45 @@ void main() {
   );
   final due = Due(id: 'd', title: 'Lease', amountCents: 5000, date: DateTime(2026, 2, 5), updatedAt: 3);
 
+  test('backup entry remapping retains all durable metadata', () {
+    final backup = Backup(
+      [entry],
+      [due],
+      const [],
+      const [],
+      const [],
+      const [{'sender_key': 'BANK', 'display_name': 'Sample Bank', 'status': 'approved', 'updated_at': 1}],
+      const [{'sender_key': 'BANK', 'message_kind': 'purchase', 'action': 'allow', 'updated_at': 2}],
+      const [{'sender_key': 'BANK', 'fingerprint': 'fp', 'message_kind': 'purchase', 'approved': 1, 'sample_masked': 'sample', 'updated_at': 3}],
+      const [{'id': 'audit', 'sender_key': 'BANK', 'fingerprint': 'fp', 'message_kind': 'purchase', 'decision': 'approved', 'reason': 'test', 'occurred_at': 4}],
+      const [{'id': 'offer', 'sender_key': 'BANK', 'fingerprint': 'fp2', 'received_at': 5, 'masked_body': 'offer', 'dismissed': 1}],
+      const [{'id': 'repayment', 'account_id': 'loan-1', 'source_fingerprint': 'repay-fp'}],
+    );
+    final replacement = Entry(
+      id: 'remapped-entry',
+      isIncome: false,
+      amountCents: 2000,
+      category: 'Food',
+      date: '2026-02-01',
+      note: 'remapped',
+      updatedAt: 8,
+    );
+
+    final mapped = backup.withEntries([replacement]);
+
+    expect(mapped.entries.single.id, 'remapped-entry');
+    expect(mapped.dues, same(backup.dues));
+    expect(mapped.links, same(backup.links));
+    expect(mapped.accounts, same(backup.accounts));
+    expect(mapped.billItems, same(backup.billItems));
+    expect(mapped.smsSources, same(backup.smsSources));
+    expect(mapped.smsSourceRules, same(backup.smsSourceRules));
+    expect(mapped.smsTemplates, same(backup.smsTemplates));
+    expect(mapped.smsAudit, same(backup.smsAudit));
+    expect(mapped.smsOffers, same(backup.smsOffers));
+    expect(mapped.liabilityPayments, same(backup.liabilityPayments));
+  });
+
   test('a backup reads back exactly', () {
     final copy = Backup.decode(Backup([entry], [due]).encode());
     expect(copy.entries.single.toMap(), entry.toMap());
