@@ -32,6 +32,7 @@ class _StatementScreenState extends State<StatementScreen> {
   List<Entry> _records = [];
   String _status = 'Choose a PDF statement from your bank.';
   String _unreadText = '';
+  int _savedPasswords = 0;
   bool _busy = false;
 
   @override
@@ -43,8 +44,15 @@ class _StatementScreenState extends State<StatementScreen> {
   Future<void> _load() async {
     final links = await widget.store.links();
     final records = await widget.store.all();
+    var saved = 0;
+    try {
+      saved = await _channel.invokeMethod<int>('savedPasswords') ?? 0;
+    } on MissingPluginException {
+      // No phone underneath, as in a widget test.
+    }
     if (mounted) {
       setState(() {
+        _savedPasswords = saved;
         _links = links;
         _records = records;
       });
@@ -67,24 +75,42 @@ class _StatementScreenState extends State<StatementScreen> {
     }
   }
 
-  Future<String?> _askPassword(bool wrong) {
+  /// The password, and whether to keep it on this phone. Null if cancelled.
+  Future<(String, bool)?> _askPassword(bool wrong) {
     var typed = '';
-    return showDialog<String>(
+    var remember = false;
+    return showDialog<(String, bool)>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(wrong ? 'Wrong password. Try again' : 'Statement password'),
-        content: TextField(
-          autofocus: true,
-          obscureText: true,
-          onChanged: (value) => typed = value,
-          onSubmitted: (value) => Navigator.pop(context, value),
-          decoration: const InputDecoration(helperText: 'Used once. Not saved.'),
+      builder: (context) => StatefulBuilder(
+        builder: (context, redraw) => AlertDialog(
+          title: Text(wrong ? 'Wrong password. Try again' : 'Statement password'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  autofocus: true,
+                  obscureText: true,
+                  onChanged: (value) => typed = value,
+                  onSubmitted: (value) => Navigator.pop(context, (value, remember)),
+                ),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: remember,
+                  onChanged: (value) => redraw(() => remember = value ?? false),
+                  title: const Text('Remember on this phone'),
+                  subtitle: const Text('Encrypted. Not put in backups.'),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+            FilledButton(
+                onPressed: () => Navigator.pop(context, (typed, remember)),
+                child: const Text('Open')),
+          ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-          FilledButton(
-              onPressed: () => Navigator.pop(context, typed), child: const Text('Open')),
-        ],
       ),
     );
   }
@@ -92,15 +118,17 @@ class _StatementScreenState extends State<StatementScreen> {
   /// The text of the chosen file, or null if the user gave up.
   Future<String?> _readText() async {
     var password = '';
+    var remember = false;
     var tries = 0;
     while (true) {
       try {
-        return await _channel.invokeMethod<String>('text', {'password': password});
+        return await _channel
+            .invokeMethod<String>('text', {'password': password, 'remember': remember});
       } on PlatformException catch (e) {
         if (e.code != 'password' || !mounted) rethrow;
         final typed = await _askPassword(tries++ > 0);
         if (typed == null) return null;
-        password = typed;
+        (password, remember) = typed;
       }
     }
   }
@@ -364,6 +392,16 @@ class _StatementScreenState extends State<StatementScreen> {
         onPressed: _busy ? null : _import,
         child: Text(_busy ? 'Please wait…' : 'Choose statement PDF'),
       ),
+      if (_savedPasswords > 0)
+        TextButton(
+          onPressed: _busy
+              ? null
+              : () => _run(() async {
+                    await _channel.invokeMethod('forgetPasswords');
+                    if (mounted) setState(() => _status = 'Saved passwords removed.');
+                  }),
+          child: Text('Forget saved passwords ($_savedPasswords)'),
+        ),
       if (_unreadText.isNotEmpty)
         OutlinedButton(onPressed: _copyText, child: const Text('Copy text for checking')),
       if (asking.isNotEmpty) _heading('Needs your answer (${asking.length})'),
