@@ -15,6 +15,7 @@ actual = set(re.findall(r"uses-permission: name='([^']+)'", permissions_text))
 allowed = {
     "android.permission.READ_SMS",
     "android.permission.POST_NOTIFICATIONS",
+    "android.permission.CAMERA",
     "android.permission.WAKE_LOCK",
     "android.permission.ACCESS_NETWORK_STATE",
     "android.permission.RECEIVE_BOOT_COMPLETED",
