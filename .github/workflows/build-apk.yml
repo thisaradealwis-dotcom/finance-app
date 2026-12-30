@@ -240,14 +240,19 @@ jobs:
             sleep 3
             adb -s emulator-5554 shell pidof com.thisara.finance_app >/dev/null || { echo "::group::Native app startup failure"; adb -s emulator-5554 logcat -d -v threadtime | tail -n 1200 || true; adb -s emulator-5554 shell dumpsys activity activities | tail -n 120 || true; echo "::endgroup::"; exit 1; }
             adb -s emulator-5554 shell am force-stop com.thisara.finance_app
+            # The release preflight uses build number 1393+, while Flutter's
+            # integration-test debug APK uses the pubspec build number. Remove
+            # the release package so Android does not reject the debug APK as a
+            # version downgrade during test installation.
+            adb -s emulator-5554 uninstall com.thisara.finance_app
             # Capture Android-side startup evidence if Flutter's integration-test
-            # VM service does not come up. This distinguishes a Dart/engine startup
-            # failure from an ADB/log-reader timeout without weakening the test.
+            # VM service does not come up. Use --foreground so timeout signals
+            # only flutter test and the parent shell can still collect diagnostics.
             adb -s emulator-5554 logcat -c
             adb -s emulator-5554 logcat -v threadtime > "$RUNNER_TEMP/finance-emulator-logcat.txt" &
             LOGCAT_PID=$!
             set +e
-            timeout 300s flutter test --no-pub --verbose integration_test/legacy_database_migration_test.dart -d emulator-5554
+            timeout --foreground 300s flutter test --no-pub --verbose integration_test/legacy_database_migration_test.dart -d emulator-5554
             TEST_STATUS=$?
             set -e
             if [ "$TEST_STATUS" -ne 0 ]; then
