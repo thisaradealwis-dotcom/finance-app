@@ -57,7 +57,7 @@ class BillCaptureScreen extends StatefulWidget {
   final Future<Uint8List> Function(String fileName) readPhotoBytes;
   final Future<void> Function(String fileName) deletePhoto;
   final BillOcrEngine ocrEngine;
-  final ValueChanged<BillIntelligenceResult> onConfirm;
+  final Future<bool> Function(BillIntelligenceResult) onConfirm;
   final BillImagePicker? pickImage;
   final Widget Function(Uint8List bytes)? photoPreviewBuilder;
 
@@ -217,13 +217,14 @@ class _BillCaptureScreenState extends State<BillCaptureScreen> {
           ocrText: text,
           photoBytes: bytes,
           photoPreviewBuilder: widget.photoPreviewBuilder,
-          onConfirm: (draft) {
+          onConfirm: (draft) async {
             Navigator.of(reviewContext).pop();
-            _attachmentRetained = true;
-            widget.onConfirm(BillIntelligenceResult(
+            final saved = await widget.onConfirm(BillIntelligenceResult(
               draft: draft,
               billFileName: fileName,
             ));
+            if (saved) _attachmentRetained = true;
+            return saved;
           },
         ),
       ),
