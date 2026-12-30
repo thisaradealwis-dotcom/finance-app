@@ -60,11 +60,13 @@ void main() {
     final outgoing = sms('BANK', 'You transferred LKR 2,000.00 to account 0000');
     final refund = sms('BANK', 'Refund of LKR 500.00 has been processed');
     final repayment = sms('BANK', 'Credit card payment of LKR 1,000.00 received');
+    final loan = sms('BANK', 'Monthly loan instalment of LKR 12,500.00 has been debited');
     expect(classifySms(incoming), SmsKind.incomingTransfer);
     expect(classifySms(outgoing), SmsKind.outgoingTransfer);
     expect(classifySms(refund), SmsKind.refundOrReversal);
     expect(classifySms(repayment), SmsKind.cardRepayment);
-    for (final item in [incoming, outgoing, refund, repayment]) {
+    expect(classifySms(loan), SmsKind.loanRepayment);
+    for (final item in [incoming, outgoing, refund, repayment, loan]) {
       expect(readPayment(item), isNull);
     }
   });
