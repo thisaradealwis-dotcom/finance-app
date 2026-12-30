@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -15,10 +17,10 @@ enum BillOcrLanguage {
 }
 
 /// OCR is injected so the capture/review flow can be tested without invoking
-/// native code. The production implementation must process the image locally.
+/// native code. Implementations receive decrypted bytes in memory only.
 abstract interface class BillOcrEngine {
   Future<String> recognize({
-    required String imagePath,
+    required Uint8List imageBytes,
     required BillOcrLanguage language,
   });
 }
@@ -35,13 +37,13 @@ class BillIntelligenceResult {
 
 typedef BillImagePicker = Future<XFile?> Function(ImageSource source);
 
-/// Photo capture and selection. Images are copied into Store's private bills
-/// directory before OCR; the temporary picker path is never persisted.
+/// Photos are encrypted by Store before OCR. The OCR adapter receives only
+/// decrypted bytes in memory; it must not persist a plaintext attachment.
 class BillCaptureScreen extends StatefulWidget {
   const BillCaptureScreen({
     super.key,
     required this.keepPhoto,
-    required this.billPathForName,
+    required this.readPhotoBytes,
     required this.ocrEngine,
     required this.onConfirm,
     this.pickImage,
@@ -49,11 +51,11 @@ class BillCaptureScreen extends StatefulWidget {
   });
 
   final Future<String> Function(String sourcePath) keepPhoto;
-  final String Function(String fileName) billPathForName;
+  final Future<Uint8List> Function(String fileName) readPhotoBytes;
   final BillOcrEngine ocrEngine;
   final ValueChanged<BillIntelligenceResult> onConfirm;
   final BillImagePicker? pickImage;
-  final Widget Function(String path)? photoPreviewBuilder;
+  final Widget Function(Uint8List bytes)? photoPreviewBuilder;
 
   @override
   State<BillCaptureScreen> createState() => _BillCaptureScreenState();
@@ -63,6 +65,7 @@ class _BillCaptureScreenState extends State<BillCaptureScreen> {
   BillOcrLanguage _language = BillOcrLanguage.englishAndSinhala;
   bool _busy = false;
   String? _billFileName;
+  Uint8List? _photoBytes;
   String? _error;
   String? _recognizedText;
 
@@ -89,15 +92,19 @@ class _BillCaptureScreenState extends State<BillCaptureScreen> {
         return;
       }
 
-      // Keep a private app-owned copy before running OCR. This also ensures
-      // the attachment survives the temporary picker cache being cleared.
+      // Persist the attachment through Store's encrypted write path first.
+      // The temporary picker path is never retained by the application.
       final fileName = await widget.keepPhoto(image.path);
+      final bytes = await widget.readPhotoBytes(fileName);
       if (!mounted) return;
-      setState(() => _billFileName = fileName);
+      setState(() {
+        _billFileName = fileName;
+        _photoBytes = bytes;
+      });
 
       try {
         final text = await widget.ocrEngine.recognize(
-          imagePath: widget.billPathForName(fileName),
+          imageBytes: bytes,
           language: _language,
         );
         if (!mounted) return;
@@ -112,14 +119,14 @@ class _BillCaptureScreenState extends State<BillCaptureScreen> {
         if (!mounted) return;
         setState(() {
           _busy = false;
-          _error = 'The photo was saved privately, but OCR failed. You can retry or enter text manually.';
+          _error = 'The encrypted photo was saved, but OCR failed. You can retry or enter text manually.';
         });
       }
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = 'Could not save the bill photo privately. Check available storage and try again.';
+        _error = 'Could not save or read the bill photo securely. Check available storage and try again.';
       });
     }
   }
@@ -132,8 +139,11 @@ class _BillCaptureScreenState extends State<BillCaptureScreen> {
       _error = null;
     });
     try {
+      final bytes = _photoBytes ?? await widget.readPhotoBytes(fileName);
+      if (!mounted) return;
+      _photoBytes = bytes;
       final text = await widget.ocrEngine.recognize(
-        imagePath: widget.billPathForName(fileName),
+        imageBytes: bytes,
         language: _language,
       );
       if (!mounted) return;
@@ -187,12 +197,13 @@ class _BillCaptureScreenState extends State<BillCaptureScreen> {
 
   Future<void> _openReview(String text) async {
     final fileName = _billFileName;
-    if (fileName == null) return;
+    final bytes = _photoBytes;
+    if (fileName == null || bytes == null) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (reviewContext) => BillIntelligenceScreen(
           ocrText: text,
-          photoPath: widget.billPathForName(fileName),
+          photoBytes: bytes,
           photoPreviewBuilder: widget.photoPreviewBuilder,
           onConfirm: (draft) {
             Navigator.of(reviewContext).pop();
@@ -215,8 +226,7 @@ class _BillCaptureScreenState extends State<BillCaptureScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           const Text(
-            'Take a photo or choose a bill image. The image is copied into '
-            'this app’s private storage and text recognition runs on this device.',
+            'Take a photo or choose a bill image. The original is stored encrypted; text recognition runs on this device.',
           ),
           const SizedBox(height: 18),
           DropdownButtonFormField<BillOcrLanguage>(
@@ -265,8 +275,8 @@ class _BillCaptureScreenState extends State<BillCaptureScreen> {
             const SizedBox(height: 16),
             Card(
               child: ListTile(
-                leading: const Icon(Icons.image_outlined),
-                title: const Text('Bill photo saved privately'),
+                leading: const Icon(Icons.lock_outline),
+                title: const Text('Encrypted bill photo saved'),
                 subtitle: Text(_billFileName!),
                 trailing: IconButton(
                   tooltip: 'Read photo again',
@@ -297,9 +307,7 @@ class _BillCaptureScreenState extends State<BillCaptureScreen> {
           ],
           const SizedBox(height: 18),
           const Text(
-            'OCR is not guaranteed to read faded, folded, blurred or thermal '
-            'receipts correctly. Check the original photo and verify every '
-            'item and the final total before saving an expense.',
+            'OCR is not guaranteed to read faded, folded, blurred or thermal receipts correctly. Check the original photo and verify every item and the final total before saving an expense.',
             style: TextStyle(fontSize: 12, height: 1.45),
           ),
         ],
