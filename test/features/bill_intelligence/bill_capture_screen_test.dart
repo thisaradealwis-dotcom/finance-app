@@ -126,7 +126,7 @@ void main() {
     await tester.pump();
     await waitForOcr(tester, engine);
 
-    expect(find.textContaining('OCR failed'), findsOneWidget);
+    expect(find.textContaining('The photo was saved privately, but OCR failed'), findsOneWidget);
     expect(engine.imagePath, isNotNull);
     final temporaryExists = await tester.runAsync(
       () => File(engine.imagePath!).exists(),
