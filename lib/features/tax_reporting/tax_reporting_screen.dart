@@ -527,9 +527,11 @@ class _TaxReportingScreenState extends State<TaxReportingScreen> {
           const Text(
             'This is an estimate, not a tax return or filing instruction. '
             'It does not automatically classify ledger entries, validate '
-            'reliefs, determine tax residency, assess exemptions, or calculate '
-            'all special tax treatments. Check the current Inland Revenue '
-            'Department guidance or a qualified tax professional before filing.',
+            'reliefs, determine tax residency, assess exemptions, apply qualifying-payment '
+            'carry-forward or life-insurance exclusions, or calculate every special '
+            'tax treatment under the 2026 amendments. Enter only user-confirmed '
+            'assessable income and reliefs. Check current Inland Revenue Department '
+            'guidance or a qualified tax professional before filing.',
             style: TextStyle(fontSize: 12),
           ),
         ],
