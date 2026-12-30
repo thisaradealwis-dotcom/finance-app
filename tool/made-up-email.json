@@ -40,12 +40,5 @@
    "text": "Thank you.\nTotal paid LKR 750.00"
   }
  ],
- "rules": {
-  "bills@shop.example": {
-   "amountLabel": "Total paid",
-   "dateLabel": "",
-   "moneyIn": false,
-   "shop": "Made-up shop"
-  }
- }
+ "rules": {}
 }
