@@ -45,6 +45,7 @@ void main() {
     final engine = FakeBillOcrEngine();
     final pickedSources = <ImageSource>[];
     final savedSources = <String>[];
+    final deletedPhotos = <String>[];
 
     await tester.pumpWidget(MaterialApp(
       home: BillCaptureScreen(
@@ -53,7 +54,7 @@ void main() {
           return 'private-receipt.jpg';
         },
         readPhotoBytes: (_) async => pixel,
-        deletePhoto: (_) async {},
+        deletePhoto: (fileName) async { deletedPhotos.add(fileName); },
         photoPreviewBuilder: (_) => const SizedBox(width: 100, height: 100),
         ocrEngine: engine,
         pickImage: (source) async {
@@ -81,6 +82,8 @@ void main() {
     expect(find.text('Review bill items'), findsOneWidget);
     expect(find.text('Original bill photo — pinch to zoom'), findsOneWidget);
     expect(find.byType(InteractiveViewer), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(deletedPhotos, ['private-receipt.jpg']);
   });
 
   testWidgets('uses selected Sinhala OCR language', (tester) async {
