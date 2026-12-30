@@ -65,6 +65,33 @@ Grand Total 350.00
       expect(draft.canConfirm, isTrue);
     });
 
+    test('blocks a zero-value bill total that the expense ledger cannot store', () {
+      final draft = BillOcrDraft(
+        rawText: 'Item and full discount',
+        items: [
+          const BillItemDraft(
+            id: 'item-1',
+            description: 'Item',
+            amountCents: 10000,
+            verified: true,
+          ),
+          const BillItemDraft(
+            id: 'discount-1',
+            description: 'Full discount',
+            amountCents: -10000,
+            isAdjustment: true,
+            verified: true,
+          ),
+        ],
+        unresolvedLines: const [],
+        billTotalCents: 0,
+      );
+
+      expect(draft.totalMatches, isTrue);
+      expect(draft.allItemsVerified, isTrue);
+      expect(draft.canConfirm, isFalse);
+    });
+
     test('keeps tax and discount as adjustments, not purchased products', () {
       final draft = BillTextParser().parse('''
 Tea 180.00
