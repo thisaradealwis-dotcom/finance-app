@@ -7,6 +7,7 @@ import '../encrypted_backup_restorer.dart';
 import '../backup_bundle.dart';
 import '../store.dart';
 import '../workspaces/family_transfer_qr.dart';
+import '../workspaces/workspace_invite_payload.dart';
 
 /// Offline encrypted backup exchange. QR matches a file; it is not identity
 /// authentication and does not provide live multi-device synchronisation.
