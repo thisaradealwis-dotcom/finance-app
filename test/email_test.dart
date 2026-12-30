@@ -46,6 +46,10 @@ void main() {
     expect(readReceipt(iPay())!.kind, ReceiptKind.transfer);
     expect(readReceipt(iPay(type: 'Utility Bill Payment', to: 'Sample Bank'))!.kind,
         ReceiptKind.bankPayment);
+    expect(readReceipt(iPay(type: 'Utility Bill Payment', to: 'ComBank Credit Card Payment'))!.kind,
+        ReceiptKind.cardRepayment);
+    expect(readReceipt(iPay(type: 'Utility Bill Payment', to: 'Sample Bank Loan Instalment'))!.kind,
+        ReceiptKind.loanRepayment);
     final bill = readReceipt(iPay(type: 'Utility Bill Payment', to: 'Fixedline / Fixed Broadband'))!;
     expect(bill.kind, ReceiptKind.spend);
     expect(bill.category, 'Phone and internet');
