@@ -1,3 +1,4 @@
+// Temporary validation branch: keep this test source aligned with PR #10.
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
