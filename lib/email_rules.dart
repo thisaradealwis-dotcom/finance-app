@@ -1,12 +1,9 @@
 import 'dart:convert';
-import 'dart:io';
-
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
 import 'email.dart';
 import 'email_file.dart';
 import 'entry.dart';
+import 'store.dart';
 
 /// Which senders the user trusts, and how to read their emails. A rule is only
 /// the words that stand before a value, never program code.
@@ -59,24 +56,19 @@ class SenderChoices {
         'rules': {for (final e in rules.entries) e.key: e.value.toJson()}
       });
 
-  static Future<File> _file() async => File(p.join((await getApplicationSupportDirectory()).path, 'email_senders.json'));
-
-  static Future<SenderChoices> load() async {
+  static Future<SenderChoices> load(Store store) async {
     try {
-      final file = await _file();
-      return await file.exists() ? SenderChoices.decode(await file.readAsString()) : SenderChoices();
+      final text = await store.readEncryptedPrivateSetting('email-sender-choices');
+      return text == null ? SenderChoices() : SenderChoices.decode(text);
     } catch (_) {
-      // No phone underneath, or a damaged file: start again rather than fail.
+      // A missing or unreadable preference must not prevent receipt review.
+      // Corrupt ciphertext is never treated as trusted sender approval.
       return SenderChoices();
     }
   }
 
-  Future<void> save() async {
-    final file = await _file();
-    final temporary = File('${file.path}.new');
-    await temporary.writeAsString(encode(), flush: true);
-    await temporary.rename(file.path);
-  }
+  Future<void> save(Store store) =>
+      store.writeEncryptedPrivateSetting('email-sender-choices', encode());
 }
 
 const _monthNames = [
@@ -107,7 +99,7 @@ DateTime? _dateAt(String text) {
 /// certain. It never guesses.
 Receipt? applyRule(SenderRule rule, EmailMessage message) {
   final label = rule.amountLabel.trim();
-  if (label.isEmpty || message.id.isEmpty) return null;
+  if (label.isEmpty || message.id.isEmpty || !message.verified) return null;
   final body = message.text.replaceAll(RegExp(r'[|*]'), ' ').replaceAll(RegExp(r'\s+'), ' ');
   final amounts = <int>{};
   for (final m in RegExp(
@@ -128,12 +120,25 @@ Receipt? applyRule(SenderRule rule, EmailMessage message) {
     if (at >= 0) date = _dateAt(body.substring(at + dateLabel.length).trimLeft());
   }
   if (date == null) return null;
+  final kind = rule.moneyIn
+      ? ReceiptKind.spend
+      : classifyEmailReceiptKind(message.text);
+  final category = rule.moneyIn
+      ? 'Other income'
+      : kind == ReceiptKind.cardRepayment
+          ? 'Card repayment'
+          : kind == ReceiptKind.loanRepayment
+              ? 'Loan or lease payment'
+              : kind == ReceiptKind.bankPayment
+                  ? 'Bank payment'
+                  : 'Other';
   return Receipt(
     id: 'email-msg-${message.id}',
     amountCents: amounts.single,
     date: date,
     shop: rule.shop.trim().isEmpty ? message.from : rule.shop.trim(),
-    category: rule.moneyIn ? 'Other income' : 'Other',
+    category: category,
+    kind: kind,
     moneyIn: rule.moneyIn,
   );
 }
@@ -151,10 +156,8 @@ class SortedEmail {
 
 SortedEmail sortEmail(EmailFile file, SenderChoices choices) {
   final sorted = SortedEmail();
-  final builtIn = <String>{};
   for (final item in file.receipts) {
     final id = item.receipt.id;
-    builtIn.add(id);
     final sender = id.startsWith('email-pickme-') ? pickMeSender : iPaySender;
     if (choices.status[sender] != rejected) sorted.receipts.add(item);
   }
@@ -162,13 +165,15 @@ SortedEmail sortEmail(EmailFile file, SenderChoices choices) {
     final status = choices.status[m.from];
     if (status == rejected) continue;
     if (m.kind == 'receipt' && readReceipt(m.text, sender: m.from) != null) continue;
+    if (status != approved) {
+      sorted.waiting[m.from] = (sorted.waiting[m.from] ?? 0) + 1;
+      continue;
+    }
     final rule = choices.rules[m.from];
     final receipt = rule == null ? null : applyRule(rule, m);
     if (receipt != null) {
       sorted.receipts.add(FileReceipt(receipt, verified: m.verified));
-    } else if (m.kind == 'new' && status != approved) {
-      sorted.waiting[m.from] = (sorted.waiting[m.from] ?? 0) + 1;
-    } else if (status == approved) {
+    } else {
       sorted.manual.add(m);
     }
   }
