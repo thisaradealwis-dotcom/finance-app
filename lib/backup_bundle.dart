@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
 
@@ -62,20 +63,25 @@ class EncryptedBackupBundle {
       });
     }
 
-    final payload = utf8.encode(jsonEncode({
+    final payload = Uint8List.fromList(utf8.encode(jsonEncode({
       'magic': _magic,
       'format': formatVersion,
       'records': backup.encode(),
       'attachments': attachments,
-    }));
-    if (payload.length > _maxBundleBytes) {
-      throw const FormatException('Backup exceeds the supported size range.');
+    })));
+    try {
+      if (payload.length > _maxBundleBytes) {
+        throw const FormatException('Backup exceeds the supported size range.');
+      }
+      return await BackupEncryption.encrypt(
+        plaintext: payload,
+        recoveryPassphrase: recoveryPassphrase,
+      );
+    } finally {
+      // Clear the temporary plaintext JSON buffer as soon as encryption ends.
+      payload.fillRange(0, payload.length, 0);
+      attachments.clear();
     }
-
-    return BackupEncryption.encrypt(
-      plaintext: payload,
-      recoveryPassphrase: recoveryPassphrase,
-    );
   }
 
   /// Authenticates and validates records, attachment names, sizes and hashes.
@@ -87,11 +93,10 @@ class EncryptedBackupBundle {
       encryptedEnvelope: encryptedBundle,
       recoveryPassphrase: recoveryPassphrase,
     );
-    if (clear.length > _maxBundleBytes) {
-      throw const FormatException('Backup exceeds the supported size range.');
-    }
-
     try {
+      if (clear.length > _maxBundleBytes) {
+        throw const FormatException('Backup exceeds the supported size range.');
+      }
       final decoded = jsonDecode(utf8.decode(clear));
       if (decoded is! Map<String, dynamic> ||
           decoded['magic'] != _magic ||
@@ -161,6 +166,9 @@ class EncryptedBackupBundle {
       throw const FormatException(
         'Backup bundle is invalid or cannot be authenticated.',
       );
+    } finally {
+      // Clear decrypted payload bytes after validation and object creation.
+      clear.fillRange(0, clear.length, 0);
     }
   }
 
