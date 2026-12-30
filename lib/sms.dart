@@ -141,6 +141,10 @@ class LiabilityPayment {
   final Sms sms;
   final SmsKind kind;
   final int amountCents;
+
+  /// Stable, content-derived key for duplicate-safe liability matching.
+  String get fingerprint =>
+      '${sms.date.millisecondsSinceEpoch}-${_hash('${sms.sender}|${sms.body}')}';
 }
 
 /// Returns a liability payment only when the message has exactly one distinct
