@@ -24,6 +24,7 @@ class _SmsScreenState extends State<SmsScreen> {
   List<Map<String, Object?>> _promotions = [];
   List<Payment> _payments = [];
   List<LiabilityPayment> _liabilityPayments = [];
+  List<Map<String, Object?>> _liabilityAccounts = [];
   List<Entry> _existing = [];
   List<Link> _links = [];
   String _status = 'Choose a period, then tap Read SMS.';
@@ -107,6 +108,7 @@ class _SmsScreenState extends State<SmsScreen> {
       final known = await widget.store.allIds();
       final existing = await widget.store.all();
       final links = await widget.store.links();
+      final liabilityAccounts = await widget.store.financialAccounts();
       final pendingRows = await widget.store.pendingSmsMessages();
       final messages = <Map>[];
       final pendingIndexes = <String, int>{};
@@ -216,10 +218,18 @@ class _SmsScreenState extends State<SmsScreen> {
         }
         final liabilityPayment = readLiabilityPayment(sms, classifiedKind: kind);
         if (liabilityPayment != null) {
+          if (await widget.store.hasLiabilityPayment(liabilityPayment.fingerprint)) {
+            if (sms.sourceId != null) completedPendingIds.add(sms.sourceId!);
+            decisions.add(SmsDecision(sender: sms.sender, fingerprint: fingerprint,
+              kind: kind.name, decision: 'duplicate_liability_payment',
+              reason: 'This repayment was already matched to a liability',
+              occurredAt: sms.date.millisecondsSinceEpoch));
+            continue;
+          }
           liabilityPayments.add(liabilityPayment);
           decisions.add(SmsDecision(sender: sms.sender, fingerprint: fingerprint,
             kind: kind.name, decision: 'awaiting_liability_match',
-            reason: 'Detected repayment; must be matched to a liability, not booked as an expense',
+            reason: 'Detected repayment; user must match the correct liability',
             occurredAt: sms.date.millisecondsSinceEpoch));
           continue;
         }
@@ -258,6 +268,7 @@ class _SmsScreenState extends State<SmsScreen> {
       setState(() {
         _payments = payments;
         _liabilityPayments = liabilityPayments;
+        _liabilityAccounts = liabilityAccounts;
         _unread = unread;
         _promotions = savedOffers;
         _existing = existing;
@@ -508,6 +519,180 @@ class _SmsScreenState extends State<SmsScreen> {
       looksRepeated(p.amountCents, p.sms.date, p.shop, _existing) ||
       fromStatement(_links, p.amountCents, p.sms.date);
 
+  Future<void> _matchLiabilityPayment(LiabilityPayment payment) async {
+    final matchingAccounts = _liabilityAccounts.where((account) {
+      final type = account['account_type'];
+      return payment.kind == SmsKind.cardRepayment
+          ? type == 'creditCard'
+          : type == 'loan' || type == 'lease';
+    }).toList();
+
+    if (matchingAccounts.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(payment.kind == SmsKind.cardRepayment
+            ? 'Add the credit card account before matching this repayment.'
+            : 'Add the loan or lease account before matching this repayment.'),
+      ));
+      return;
+    }
+
+    String? selectedAccountId = matchingAccounts.first['id'] as String;
+    final principalController = TextEditingController();
+    final interestController = TextEditingController();
+    String? validationMessage;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, updateDialog) => AlertDialog(
+          title: const Text('Match repayment to liability'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Detected payment: LKR ${formatCents(payment.amountCents)}'),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: selectedAccountId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Card, loan or lease'),
+                  items: [
+                    for (final account in matchingAccounts)
+                      DropdownMenuItem(
+                        value: account['id'] as String,
+                        child: Text(
+                          '${account['name']} · LKR ${formatCents(account['outstanding_cents'] as int)} outstanding',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: (value) => updateDialog(() {
+                    selectedAccountId = value;
+                    validationMessage = null;
+                  }),
+                ),
+                if (payment.kind == SmsKind.loanRepayment) ...[
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Use your loan statement to split the payment. Principal reduces the loan balance; interest is recorded as an expense. Do not guess.',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: principalController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(
+                      labelText: 'Principal paid (LKR)',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: interestController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(
+                      labelText: 'Interest paid (LKR)',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ] else
+                  const Padding(
+                    padding: EdgeInsets.only(top: 12),
+                    child: Text(
+                      'The full payment reduces the credit-card liability. It is not recorded as a second expense.',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  ),
+                if (validationMessage != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    validationMessage!,
+                    style: TextStyle(color: Theme.of(dialogContext).colorScheme.error),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (selectedAccountId == null) {
+                  updateDialog(() => validationMessage = 'Select an account.');
+                  return;
+                }
+                if (payment.kind == SmsKind.loanRepayment) {
+                  final principal = parseCents(principalController.text);
+                  final interest = parseCents(interestController.text);
+                  if (principal == null || interest == null ||
+                      principal < 0 || interest < 0 ||
+                      principal + interest != payment.amountCents) {
+                    updateDialog(() => validationMessage =
+                        'Principal and interest must add up to the detected payment exactly.');
+                    return;
+                  }
+                }
+                Navigator.pop(dialogContext, true);
+              },
+              child: const Text('Confirm and update'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (confirmed != true || selectedAccountId == null) {
+      principalController.dispose();
+      interestController.dispose();
+      return;
+    }
+
+    final principal = payment.kind == SmsKind.cardRepayment
+        ? payment.amountCents
+        : parseCents(principalController.text)!;
+    final interest = payment.kind == SmsKind.cardRepayment
+        ? 0
+        : parseCents(interestController.text)!;
+    principalController.dispose();
+    interestController.dispose();
+
+    setState(() => _busy = true);
+    try {
+      await widget.store.recordLiabilityPayment(
+        id: payment.id,
+        accountId: selectedAccountId!,
+        sourceFingerprint: payment.fingerprint,
+        paymentKind: payment.kind.name,
+        amountCents: payment.amountCents,
+        principalCents: principal,
+        interestCents: interest,
+        occurredOn: formatDate(payment.sms.date),
+      );
+      if (payment.sms.sourceId != null) {
+        await widget.store.completePendingSms([payment.sms.sourceId!]);
+      }
+      if (!mounted) return;
+      setState(() {
+        _liabilityPayments.removeWhere((item) => item.fingerprint == payment.fingerprint);
+        _busy = false;
+        _status = payment.kind == SmsKind.cardRepayment
+            ? 'Credit-card repayment matched. The card balance was reduced without adding a second expense.'
+            : 'Loan repayment matched. Principal reduced the loan balance and interest was recorded as an expense.';
+      });
+      final accounts = await widget.store.financialAccounts();
+      if (mounted) setState(() => _liabilityAccounts = accounts);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Repayment was not saved: ${error.toString()}'),
+      ));
+    }
+  }
+
   Future<void> _add(List<Payment> chosen) async {
     if (_busy) return;
     final unique = <String, Payment>{for (final payment in chosen) payment.id: payment};
@@ -631,13 +816,17 @@ class _SmsScreenState extends State<SmsScreen> {
           ),
           if (_liabilityPayments.isNotEmpty) ...[
             _heading('Loan and card repayments detected (${_liabilityPayments.length})'),
-            const Text('These are detected payments, not new expenses. Match each one to the correct card, loan or lease before updating its balance. No liability balance is changed automatically.', style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
+            const Text('Match each detected repayment to the correct account. Card payments reduce the card balance; loan payments require a confirmed principal/interest split.', style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
             for (final p in _liabilityPayments)
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.account_balance_wallet_outlined),
                 title: Text('LKR ${formatCents(p.amountCents)}'),
                 subtitle: Text('${smsKindLabel(p.kind)} · ${formatDate(p.sms.date)} · ${p.sms.sender}'),
+                trailing: FilledButton.tonal(
+                  onPressed: _busy ? null : () => _matchLiabilityPayment(p),
+                  child: const Text('Match'),
+                ),
               ),
           ],
           if (_payments.isNotEmpty) _heading('Payments found'),
