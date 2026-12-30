@@ -43,24 +43,28 @@ class EncryptedBackupBundle {
           'A bill attachment is missing; backup was not created.',
         );
       });
-      if (bytes.isEmpty || bytes.length > _maxAttachmentBytes) {
-        throw const FormatException(
-          'A bill attachment is outside the supported size range.',
-        );
+      try {
+        if (bytes.isEmpty || bytes.length > _maxAttachmentBytes) {
+          throw const FormatException(
+            'A bill attachment is outside the supported size range.',
+          );
+        }
+        totalAttachmentBytes += bytes.length;
+        if (totalAttachmentBytes > _maxBundleBytes) {
+          throw const FormatException(
+            'Backup attachments exceed the supported total size.',
+          );
+        }
+        final digest = await _sha256.hash(bytes);
+        attachments.add({
+          'name': name,
+          'size': bytes.length,
+          'sha256': base64Encode(digest.bytes),
+          'content': base64Encode(bytes),
+        });
+      } finally {
+        if (bytes is Uint8List) bytes.fillRange(0, bytes.length, 0);
       }
-      totalAttachmentBytes += bytes.length;
-      if (totalAttachmentBytes > _maxBundleBytes) {
-        throw const FormatException(
-          'Backup attachments exceed the supported total size.',
-        );
-      }
-      final digest = await _sha256.hash(bytes);
-      attachments.add({
-        'name': name,
-        'size': bytes.length,
-        'sha256': base64Encode(digest.bytes),
-        'content': base64Encode(bytes),
-      });
     }
 
     final payload = Uint8List.fromList(utf8.encode(jsonEncode({
