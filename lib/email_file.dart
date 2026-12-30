@@ -20,8 +20,40 @@ class FileReceipt {
   final bool verified;
 }
 
+/// An email that is not an offer, kept for the reading rules.
+class EmailMessage {
+  EmailMessage(
+      {required this.id,
+      required this.kind,
+      required this.from,
+      required this.subject,
+      required this.date,
+      required this.text,
+      required this.verified});
+  final String id;
+
+  /// 'receipt', 'bank' or 'new' (a sender the script was not told about).
+  final String kind;
+  final String from;
+  final String subject;
+  final String date;
+  final String text;
+  final bool verified;
+}
+
 class EmailFile {
-  EmailFile({required this.created, required this.receipts, required this.offers, required this.unread});
+  EmailFile(
+      {required this.created,
+      required this.receipts,
+      required this.offers,
+      required this.unread,
+      this.messages = const [],
+      this.suggested = const {}});
+
+  final List<EmailMessage> messages;
+
+  /// Reading rules the script's AI proposes, by sender. Not used until accepted.
+  final Map<String, Map<String, Object?>> suggested;
 
   /// When the script made the file, so an old one is noticed.
   final String created;
@@ -46,6 +78,7 @@ EmailFile? parseEmailFile(String text) {
   final receipts = <String, FileReceipt>{};
   final offers = <Offer>[];
   final unread = <String, int>{};
+  final kept = <EmailMessage>[];
   for (final m in messages) {
     if (m is! Map) continue;
     final kind = m['kind'], from = m['from'], body = m['text'];
@@ -54,7 +87,16 @@ EmailFile? parseEmailFile(String text) {
       offers.add(Offer(from, '${m['subject'] ?? ''}', '${m['date'] ?? ''}'));
       continue;
     }
+    kept.add(EmailMessage(
+        id: '${m['id'] ?? ''}',
+        kind: kind,
+        from: from,
+        subject: '${m['subject'] ?? ''}',
+        date: '${m['date'] ?? ''}',
+        text: body,
+        verified: m['verified'] == true));
     final receipt = kind == 'receipt' ? readReceipt(body, sender: from) : null;
+    if (receipt == null && kind == 'new') continue;
     if (receipt == null) {
       unread[from] = (unread[from] ?? 0) + 1;
     } else {
@@ -63,5 +105,17 @@ EmailFile? parseEmailFile(String text) {
   }
   final sorted = receipts.values.toList()..sort((a, b) => b.receipt.date.compareTo(a.receipt.date));
   offers.sort((a, b) => b.date.compareTo(a.date));
-  return EmailFile(created: '${data['created'] ?? ''}', receipts: sorted, offers: offers, unread: unread);
+  final rules = data['rules'];
+  kept.sort((a, b) => b.date.compareTo(a.date));
+  return EmailFile(
+      created: '${data['created'] ?? ''}',
+      receipts: sorted,
+      offers: offers,
+      unread: unread,
+      messages: kept,
+      suggested: {
+        if (rules is Map)
+          for (final e in rules.entries)
+            if (e.value is Map) '${e.key}': (e.value as Map).cast<String, Object?>()
+      });
 }

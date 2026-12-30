@@ -29,6 +29,23 @@
    "date": "2026-03-02",
    "verified": true,
    "text": "Offer"
+  },
+  {
+   "id": "d",
+   "kind": "new",
+   "from": "bills@shop.example",
+   "subject": "Your receipt",
+   "date": "2026-03-04",
+   "verified": true,
+   "text": "Thank you.\nTotal paid LKR 750.00"
   }
- ]
+ ],
+ "rules": {
+  "bills@shop.example": {
+   "amountLabel": "Total paid",
+   "dateLabel": "",
+   "moneyIn": false,
+   "shop": "Made-up shop"
+  }
+ }
 }

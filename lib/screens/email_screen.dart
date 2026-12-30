@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../email.dart';
 import '../email_file.dart';
+import '../email_rules.dart';
 import '../entry.dart';
 import '../files.dart';
 import '../matching.dart';
 import '../sms.dart';
 import '../store.dart';
+import 'senders_screen.dart';
 
 /// Reads receipt emails, pasted or from the file the Google script makes.
 /// Nothing is saved without a tap.
@@ -22,10 +24,105 @@ class _EmailScreenState extends State<EmailScreen> {
   final _text = TextEditingController();
   List<FileReceipt> _receipts = [];
   EmailFile? _file;
+  var _choices = SenderChoices();
+  var _manual = <EmailMessage>[];
+  var _waiting = 0;
   var _added = <String>{};
   var _repeated = <String>{};
   var _busy = false;
   var _status = '';
+
+  @override
+  void initState() {
+    super.initState();
+    SenderChoices.load().then((c) {
+      if (mounted) setState(() => _choices = c);
+    });
+  }
+
+  /// Applies the sender choices to the imported file.
+  void _sort() {
+    final file = _file;
+    if (file == null) return;
+    final sorted = sortEmail(file, _choices);
+    _receipts = sorted.receipts;
+    _manual = sorted.manual;
+    _waiting = sorted.waiting.length;
+  }
+
+  Future<void> _senders() => _run(() async {
+        await Navigator.push(context,
+            MaterialPageRoute(builder: (_) => SendersScreen(choices: _choices, file: _file)));
+        _sort();
+        await _check();
+      });
+
+  Future<void> _addSafe() => _run(() async {
+        final safe = [
+          for (final r in _receipts)
+            if (_warning(r) == null) r.receipt.toEntry()
+        ];
+        final added = await widget.store.saveNewEntries(safe);
+        _status = 'Added $added records.';
+        await _check();
+      });
+
+  /// An approved sender no rule reads: the user types the amount.
+  Future<void> _typeAmount(EmailMessage m) async {
+    var typed = '';
+    var moneyIn = false;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, redraw) => AlertDialog(
+          title: Text(m.from),
+          content: SingleChildScrollView(
+            child: Column(
+              children: [
+                TextField(
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(labelText: 'Amount (LKR)'),
+                  onChanged: (v) => typed = v,
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: moneyIn,
+                  onChanged: (v) => redraw(() => moneyIn = v),
+                  title: const Text('Money received'),
+                ),
+                Text(m.text.length > 1200 ? m.text.substring(0, 1200) : m.text,
+                    style: const TextStyle(fontSize: 12)),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Save')),
+          ],
+        ),
+      ),
+    );
+    final cents = parseCents(typed);
+    final date = DateTime.tryParse(m.date);
+    if (ok != true) return;
+    if (cents == null || cents <= 0 || date == null || m.id.isEmpty) {
+      setState(() => _status = 'Not saved. Enter a valid amount.');
+      return;
+    }
+    await _run(() async {
+      final added = await widget.store.saveNewEntries([
+        Receipt(
+          id: 'email-msg-${m.id}',
+          amountCents: cents,
+          date: date,
+          shop: m.from,
+          category: moneyIn ? 'Other income' : 'Other',
+          moneyIn: moneyIn,
+        ).toEntry()
+      ]);
+      _status = added == 1 ? 'Added to your records.' : 'This email was already added.';
+    });
+  }
 
   @override
   void dispose() {
@@ -38,7 +135,12 @@ class _EmailScreenState extends State<EmailScreen> {
     final ids = await widget.store.allIds();
     final records = await widget.store.all();
     final links = await widget.store.links();
-    _added = {for (final r in _receipts) if (ids.contains(r.receipt.id)) r.receipt.id};
+    _added = {
+      for (final r in _receipts)
+        if (ids.contains(r.receipt.id)) r.receipt.id,
+      for (final m in _manual)
+        if (ids.contains('email-msg-${m.id}')) 'email-msg-${m.id}'
+    };
     _repeated = {
       for (final r in _receipts)
         if (looksRepeated(r.receipt.amountCents, r.receipt.date, r.receipt.shop, records) ||
@@ -63,6 +165,8 @@ class _EmailScreenState extends State<EmailScreen> {
   Future<void> _read() => _run(() async {
         final receipt = readReceipt(_text.text);
         _file = null;
+        _manual = [];
+        _waiting = 0;
         _receipts = receipt == null ? [] : [FileReceipt(receipt, verified: true)];
         _status = receipt == null
             ? 'Cannot read this. Only PickMe and iPay receipts are read so far. '
@@ -76,11 +180,14 @@ class _EmailScreenState extends State<EmailScreen> {
         if (text == null) return;
         final file = parseEmailFile(text);
         _file = file;
-        _receipts = file?.receipts ?? [];
+        _receipts = [];
+        _manual = [];
+        _waiting = 0;
+        _sort();
         _text.clear();
         _status = file == null
             ? 'This is not the email file. Choose finance-email.json.'
-            : 'File made on ${file.created}. Receipts: ${file.receipts.length}, '
+            : 'File made on ${file.created}. Receipts: ${_receipts.length}, '
                 'offers: ${file.offers.length}.';
         await _check();
       });
@@ -122,7 +229,8 @@ class _EmailScreenState extends State<EmailScreen> {
             Text(receipt.shop, style: const TextStyle(fontWeight: FontWeight.w800)),
             const SizedBox(height: 4),
             Text('LKR ${formatCents(receipt.amountCents)}  •  ${formatDate(receipt.date)}'),
-            Text('${receipt.category}${receipt.cash ? '  •  Paid by cash' : ''}'),
+            Text('${receipt.moneyIn ? 'Money received  •  ' : ''}${receipt.category}'
+                '${receipt.cash ? '  •  Paid by cash' : ''}'),
             if (warning != null) ...[
               const SizedBox(height: 8),
               Text(warning, style: TextStyle(color: Theme.of(context).colorScheme.error)),
@@ -131,7 +239,11 @@ class _EmailScreenState extends State<EmailScreen> {
               const SizedBox(height: 12),
               OutlinedButton(
                 onPressed: _busy ? null : () => _add(receipt),
-                child: Text(warning == null ? 'Add expense' : 'Add anyway'),
+                child: Text(warning != null
+                    ? 'Add anyway'
+                    : receipt.moneyIn
+                        ? 'Add income'
+                        : 'Add expense'),
               ),
             ],
           ],
@@ -161,7 +273,22 @@ class _EmailScreenState extends State<EmailScreen> {
       const SizedBox(height: 8),
       OutlinedButton(onPressed: _busy ? null : _read, child: const Text('Read receipt')),
       if (_status.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_status)),
+      const SizedBox(height: 8),
+      TextButton(
+          onPressed: _busy ? null : _senders,
+          child: Text(_waiting > 0 ? 'New senders: $_waiting. Review' : 'Email senders')),
+      if (file != null && _receipts.any((r) => _warning(r) == null))
+        FilledButton.tonal(
+            onPressed: _busy ? null : _addSafe, child: const Text('Add all safe receipts')),
       for (final r in _receipts) _card(r),
+      for (final m in _manual)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(m.subject),
+          subtitle: Text('${m.date}  ·  ${m.from}'),
+          trailing: _added.contains('email-msg-${m.id}') ? const Icon(Icons.check) : null,
+          onTap: _busy || _added.contains('email-msg-${m.id}') ? null : () => _typeAmount(m),
+        ),
       if (file != null && file.unread.isNotEmpty) ...[
         const SizedBox(height: 16),
         const Text('Not read yet (check these in your email):'),
