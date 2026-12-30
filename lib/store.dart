@@ -1006,8 +1006,8 @@ class Store {
         throw ArgumentError('Backup contains invalid SMS source metadata');
       }
     }
-    const validSmsKinds = {'purchase', 'billPayment', 'incomingTransfer', 'outgoingTransfer', 'refundOrReversal', 'cardRepayment', 'billNotice', 'security', 'unknown'};
-    const validTemplateKinds = {'purchase', 'billPayment', 'incomingTransfer', 'outgoingTransfer', 'refundOrReversal', 'cardRepayment', 'billNotice'};
+    const validSmsKinds = {'purchase', 'billPayment', 'incomingTransfer', 'outgoingTransfer', 'refundOrReversal', 'cardRepayment', 'loanRepayment', 'billNotice', 'security', 'unknown'};
+    const validTemplateKinds = {'purchase', 'billPayment', 'incomingTransfer', 'outgoingTransfer', 'refundOrReversal', 'cardRepayment', 'loanRepayment', 'billNotice'};
     final ruleIds = <String>{};
     for (final row in backup.smsSourceRules) {
       final sender = row['sender_key'];
