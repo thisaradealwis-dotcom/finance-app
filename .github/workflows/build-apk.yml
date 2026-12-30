@@ -216,6 +216,28 @@ jobs:
             timeout 120s adb -s emulator-5554 wait-for-device
             timeout 120s adb -s emulator-5554 shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done'
             adb devices -l
+            # First verify that Android can start the real Flutter activity outside
+            # the test harness. This separates native app-start failures from test
+            # harness/VM-service discovery failures.
+            adb -s emulator-5554 logcat -c
+            adb -s emulator-5554 shell am force-stop com.thisara.finance_app
+            adb -s emulator-5554 shell am start -W -n com.thisara.finance_app/.MainActivity
+            APP_STARTED=false
+            for attempt in $(seq 1 30); do
+              if adb -s emulator-5554 shell pidof com.thisara.finance_app | grep -q '[0-9]'; then
+                APP_STARTED=true
+                break
+              fi
+              sleep 1
+            done
+            if [ "$APP_STARTED" != "true" ]; then
+              echo "::group::Native app startup failure"
+              adb -s emulator-5554 logcat -d -v threadtime | tail -n 1200 || true
+              adb -s emulator-5554 shell dumpsys activity activities | tail -n 120 || true
+              echo "::endgroup::"
+              exit 1
+            fi
+            adb -s emulator-5554 shell am force-stop com.thisara.finance_app
             # Capture Android-side startup evidence if Flutter's integration-test
             # VM service does not come up. This distinguishes a Dart/engine startup
             # failure from an ADB/log-reader timeout without weakening the test.
