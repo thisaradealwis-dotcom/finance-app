@@ -131,7 +131,16 @@ class EncryptedBackupRestorer {
     final extension = p.extension(originalName);
     final stem = p.basenameWithoutExtension(originalName);
     for (var attempt = 0; attempt < 10; attempt++) {
-      final candidate = '$stem-restored-${newId()}$extension';
+      final suffix = '-restored-${newId()}';
+      // Keep the generated name within Store's 128-character filename limit.
+      final safeExtension =
+          extension.length < 128 - suffix.length ? extension : '';
+      final maxStemLength = 128 - suffix.length - safeExtension.length;
+      final sourceStem = stem.isEmpty ? 'bill' : stem;
+      final safeStem = sourceStem.length > maxStemLength
+          ? sourceStem.substring(0, maxStemLength)
+          : sourceStem;
+      final candidate = '$safeStem$suffix$safeExtension';
       if (!await File(p.join(directory.path, candidate)).exists()) {
         return candidate;
       }
