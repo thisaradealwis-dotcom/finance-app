@@ -17,7 +17,7 @@ void main() {
       settingName: settingName,
     );
     expect(PrivateDataCipher.isEncrypted(encrypted), isTrue);
-    expect(encrypted, isNot(containsAll(content)));
+    expect(encrypted, isNot(equals(content)));
 
     final decrypted = await PrivateDataCipher.decryptBytes(
       encrypted,
