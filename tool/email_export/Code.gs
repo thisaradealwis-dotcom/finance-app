@@ -258,6 +258,10 @@ function isOneTimeCode_(subject, text) {
 
 // Full card and account numbers are not needed: keep the last four digits.
 function hideNumbers_(text) {
+  text = text.replace(
+    /\b(account|a\/c)\s*(?:number|no\.?|#)\s*[:\-]?\s*(?:\d[ -]?){6,19}\b/gi,
+    '$1 number [REDACTED]'
+  );
   return text.replace(/\b\d(?:[ -]?\d){11,18}\b/g, function (number) {
     return 'xxxx' + number.replace(/\D/g, '').slice(-4);
   });
