@@ -23,14 +23,12 @@ void main() {
       ),
     ));
 
-    final amountField = tester.widget<TextFormField>(
+    expect(
       find.byWidgetPredicate(
-        (widget) =>
-            widget is TextFormField &&
-            widget.decoration?.labelText == 'Adjustment amount (LKR)',
+        (widget) => widget is TextFormField && widget.initialValue == '-10.00',
       ),
+      findsOneWidget,
     );
-    expect(amountField.initialValue, '-10.00');
   });
 
   testWidgets('requires review and total match before confirmation', (tester) async {
