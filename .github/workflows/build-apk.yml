@@ -10,7 +10,9 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches:
+      - main
+      - chatgpt/encryption-mainline-integration
   workflow_dispatch:
     inputs:
       publish_release:
