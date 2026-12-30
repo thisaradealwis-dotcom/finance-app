@@ -5,9 +5,6 @@
  *
  * Label an email NRF in Gmail to stop its sender being copied.
  *
- * Optional AI: add a Script Property GEMINI_KEY. One example email from each
- * new sender, with numbers hidden, is sent to Gemini to suggest how to read it.
- * On Gemini's free tier Google may read and use what is sent.
  */
 
 // Add a shop by adding its sender address to one of these lists.
