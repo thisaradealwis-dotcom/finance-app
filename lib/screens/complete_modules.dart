@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'financial_advisor_screen.dart';
+
 import '../features/bill_intelligence/bill_capture_screen.dart';
 import '../features/bill_intelligence/bill_expense_details_screen.dart';
 import '../features/bill_intelligence/bill_expense_save_screen.dart';
@@ -419,7 +421,7 @@ class MoreScreen extends StatelessWidget {
         _MoreTile(icon: Icons.flag_rounded, title: 'Financial freedom', detail: 'Savings rate and long-term milestones',
           onTap: () => _open(context, FreedomScreen(store: store))),
         _MoreTile(icon: Icons.lightbulb_outline_rounded, title: 'Spending observations', detail: 'Simple totals from your records. No AI yet.',
-          onTap: () => _open(context, AdvisorScreen(store: store))),
+          onTap: () => _open(context, FinancialAdvisorScreen(store: store))),
         _MoreTile(icon: Icons.local_offer_outlined, title: 'Offers & promotions', detail: 'Review saved promotional messages separately from transactions',
           onTap: () => _open(context, SmsScreen(store: store))),
         _MoreTile(icon: Icons.compare_arrows_rounded, title: 'Bank statements', detail: 'Import a PDF and match it with your records',
