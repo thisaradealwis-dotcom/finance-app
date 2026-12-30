@@ -134,7 +134,7 @@ class Store {
         await _addSmsPending(db);
         await _addFinancialAccounts(db);
         await addMinimumPayment(db);
-        await _addLiabilityPayments(db);
+        await addLiabilityPayments(db);
         await addBillItems(db);
       },
       // Only adds what is missing. Existing records are never touched.
@@ -376,7 +376,7 @@ class Store {
     await db.execute('ALTER TABLE financial_accounts ADD COLUMN minimum_payment_cents INTEGER');
   }
 
-  static Future<void> _addLiabilityPayments(DatabaseExecutor db) async {
+  static Future<void> addLiabilityPayments(DatabaseExecutor db) async {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS liability_payments (
         id TEXT PRIMARY KEY,
