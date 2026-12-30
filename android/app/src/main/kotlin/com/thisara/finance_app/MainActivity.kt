@@ -6,17 +6,16 @@ import android.app.KeyguardManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.Build
+import android.os.StatFs
 import android.os.PersistableBundle
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.CalendarContract
 import android.provider.Telephony
-import androidx.work.Constraints
-import androidx.work.ExistingPeriodicWorkPolicy
+import android.view.WindowManager
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
@@ -27,7 +26,7 @@ import io.flutter.embedding.android.FlutterActivity
 import java.util.concurrent.TimeUnit
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
-import java.io.File
+import java.io.ByteArrayOutputStream
 
 /** Reads SMS and statement files when the Dart side asks for it. */
 class MainActivity : FlutterActivity() {
@@ -46,6 +45,34 @@ class MainActivity : FlutterActivity() {
     private var saving: MethodChannel.Result? = null
     private var savingText = ""
     private var opening: MethodChannel.Result? = null
+    private val databaseKeyCode = 4107
+    private var databaseKeyResult: MethodChannel.Result? = null
+    private var pendingDatabaseKeyManager: DatabaseKeyManager? = null
+    private var pendingDatabaseExists = false
+    private var lastDeviceAuthenticationAt = 0L
+    // Statement PDFs are kept only in memory; never write plaintext statements to cache.
+    private var pickedStatementBytes: ByteArray? = null
+
+    override fun onDestroy() {
+        forgetPickedStatement()
+        super.onDestroy()
+    }
+
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Retire legacy periodic/manual SMS jobs after upgrade. The worker is inert as a second safety layer.
+        disableBackgroundSmsScan()
+        // Protect financial screens from screenshots, screen recordings and task previews.
+        window.setFlags(
+            WindowManager.LayoutParams.FLAG_SECURE,
+            WindowManager.LayoutParams.FLAG_SECURE,
+        )
+    }
+
+    override fun onResume() {
+        super.onResume()
+        hideInRecents()
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -72,6 +99,56 @@ class MainActivity : FlutterActivity() {
                 }
             }
         hideInRecents()
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/storage")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "availableBytes" -> {
+                        try {
+                            // filesDir is guaranteed to exist even on a fresh install.
+                            result.success(StatFs(filesDir.absolutePath).availableBytes)
+                        } catch (_: Exception) {
+                            result.error(
+                                "storage_unavailable",
+                                "Available device storage could not be verified.",
+                                null
+                            )
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/database")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "openKey" -> requestDatabaseKey(result)
+                    "migrationPending" -> {
+                        try {
+                            result.success(DatabaseKeyManager(applicationContext).isMigrationPending())
+                        } catch (_: Exception) {
+                            result.error(
+                                "database_key_unavailable",
+                                "Secure database migration state is unavailable.",
+                                null,
+                            )
+                        }
+                    }
+                    "markInitialized" -> {
+                        try {
+                            DatabaseKeyManager(applicationContext).markInitialized()
+                            result.success(null)
+                        } catch (_: Exception) {
+                            result.error(
+                                "database_key_unavailable",
+                                "Secure database setup could not be completed.",
+                                null,
+                            )
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/files")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -108,14 +185,12 @@ class MainActivity : FlutterActivity() {
                     "pick" -> pick(result)
                     "text" -> text(call.argument<String>("password") ?: "", result)
                     "forget" -> {
-                        picked().delete()
+                        forgetPickedStatement()
                         result.success(null)
                     }
                     else -> result.notImplemented()
                 }
             }
-        // Off unless the user turns it on.
-        applyWeeklyScan()
         // Opens the calendar's own "new event" screen, so no permission is needed.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/calendar")
             .setMethodCallHandler { call, result ->
@@ -132,28 +207,21 @@ class MainActivity : FlutterActivity() {
                 try {
                     startActivity(intent)
                     result.success(null)
-                } catch (e: ActivityNotFoundException) {
-                    result.error("no_calendar", e.message, null)
+                } catch (_: ActivityNotFoundException) {
+                    result.error("no_calendar", "No calendar app is available.", null)
                 }
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/sms")
             .setMethodCallHandler { call, result ->
                 if (call.method == "weekly") {
-                    result.success(weeklyOn())
+                    // Background SMS scanning is disabled until encrypted staging is approved and implemented.
+                    result.success(false)
                 } else if (call.method == "weeklyLastRun") {
-                    result.success(settings().getLong("weeklyLastRun", 0L))
-                } else if (call.method == "setWeekly") {
-                    settings().edit().putBoolean("weeklyScan", call.arguments == true).apply()
-                    applyWeeklyScan()
-                    result.success(null)
-                } else if (call.method == "runBackgroundNow") {
-                    val immediateWork = OneTimeWorkRequestBuilder<WeeklySmsWorker>().build()
-                    WorkManager.getInstance(applicationContext).enqueueUniqueWork(
-                        "finance-weekly-sms-manual-test",
-                        ExistingWorkPolicy.REPLACE,
-                        immediateWork,
-                    )
-                    result.success(null)
+                    result.success(0L)
+                } else if (call.method == "setWeekly" || call.method == "runBackgroundNow") {
+                    // Keep the channel contract stable, but never enqueue a worker that can persist SMS.
+                    disableBackgroundSmsScan()
+                    result.success(false)
                 } else if (call.method != "read") {
                     result.notImplemented()
                 } else if (waiting != null) {
@@ -175,34 +243,105 @@ class MainActivity : FlutterActivity() {
 
     private fun settings() = getSharedPreferences("finance", MODE_PRIVATE)
 
-    private fun weeklyOn() = settings().getBoolean("weeklyScan", false)
-
-    private fun applyWeeklyScan() {
+    /** Cancels every legacy background SMS job; foreground, user-initiated reads remain available. */
+    private fun disableBackgroundSmsScan() {
+        settings().edit().putBoolean("weeklyScan", false).apply()
         val manager = WorkManager.getInstance(applicationContext)
-        if (!weeklyOn()) {
-            manager.cancelUniqueWork("finance-weekly-sms-scan")
+        manager.cancelUniqueWork("finance-weekly-sms-scan")
+        manager.cancelUniqueWork("finance-weekly-sms-manual-test")
+    }
+
+
+    /**
+     * Requests device credential authentication before unwrapping the SQLCipher
+     * key. Existing plaintext databases are rejected for a separate migration.
+     */
+    @Suppress("DEPRECATION")
+    private fun requestDatabaseKey(result: MethodChannel.Result) {
+        if (databaseKeyResult != null) {
+            result.error("busy", "Database authentication is already in progress.", null)
             return
         }
-        val work = PeriodicWorkRequestBuilder<WeeklySmsWorker>(7, TimeUnit.DAYS)
-            .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build())
-            .build()
-        manager.enqueueUniquePeriodicWork(
-            "finance-weekly-sms-scan", ExistingPeriodicWorkPolicy.KEEP, work,
+        if (!keyguard().isDeviceSecure) {
+            result.error(
+                "device_credential_required",
+                "Set a secure device PIN, pattern or password before using financial records.",
+                null,
+            )
+            return
+        }
+        // Reuse the immediately preceding successful app-unlock prompt.
+        // Android Keystore enforces its own authentication validity window.
+        if (System.currentTimeMillis() - lastDeviceAuthenticationAt < 25_000L) {
+            releaseDatabaseKey(result, getDatabasePath("finance.db").exists())
+            return
+        }
+        val intent = keyguard().createConfirmDeviceCredentialIntent(
+            "Protect your financial records",
+            "Authenticate to unlock your encrypted database",
         )
+        if (intent == null) {
+            result.error(
+                "device_authentication_unavailable",
+                "Device authentication is unavailable. The database remains locked.",
+                null,
+            )
+            return
+        }
+        databaseKeyResult = result
+        pendingDatabaseKeyManager = DatabaseKeyManager(applicationContext)
+        pendingDatabaseExists = getDatabasePath("finance.db").exists()
+        try {
+            startActivityForResult(intent, databaseKeyCode)
+        } catch (_: Exception) {
+            databaseKeyResult = null
+            pendingDatabaseKeyManager = null
+            result.error(
+                "device_authentication_unavailable",
+                "Device authentication could not be started. The database remains locked.",
+                null,
+            )
+        }
+    }
+
+    private fun releaseDatabaseKey(
+        result: MethodChannel.Result,
+        databaseExists: Boolean,
+        manager: DatabaseKeyManager = DatabaseKeyManager(applicationContext),
+    ) {
+        try {
+            result.success(manager.openKey(databaseExists))
+        } catch (error: DatabaseKeyException) {
+            result.error(
+                error.errorCode,
+                "The encrypted database could not be unlocked. No replacement key was created.",
+                null,
+            )
+        } catch (_: Exception) {
+            result.error(
+                "database_key_unavailable",
+                "The encrypted database could not be unlocked. No replacement key was created.",
+                null,
+            )
+        }
     }
 
     private fun keyguard() = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
 
-    /** Asks for the phone's own PIN, pattern, password or fingerprint. */
+    /** Asks for the phone's own PIN, pattern, or password. */
     @Suppress("DEPRECATION")
     private fun unlock(result: MethodChannel.Result) {
-        // With no screen lock on the phone there is no way to prove who this is.
+        // App lock enabled without a secure device credential must fail closed.
         if (!keyguard().isDeviceSecure) {
             result.success(false)
             return
         }
-        val intent = keyguard().createConfirmDeviceCredentialIntent("My Finance", "Unlock to continue")
+        val intent = keyguard().createConfirmDeviceCredentialIntent(
+            "My Finance",
+            "Unlock to continue",
+        )
         if (intent == null) {
+            // An unavailable credential prompt is not proof of identity.
             result.success(false)
             return
         }
@@ -211,7 +350,12 @@ class MainActivity : FlutterActivity() {
             return
         }
         unlocking = result
-        startActivityForResult(intent, unlockCode)
+        try {
+            startActivityForResult(intent, unlockCode)
+        } catch (_: Exception) {
+            unlocking = null
+            result.success(false)
+        }
     }
 
     /** With the lock on, the recent apps list shows no picture of the records. */
@@ -230,8 +374,11 @@ class MainActivity : FlutterActivity() {
         (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
     }
 
-    /** A private copy of the chosen statement, removed after it is read. */
-    private fun picked() = File(cacheDir, "statement.pdf")
+    /** Wipes the in-memory statement after import or when the activity closes. */
+    private fun forgetPickedStatement() {
+        pickedStatementBytes?.fill(0)
+        pickedStatementBytes = null
+    }
 
     /** Android's own file chooser, so no storage permission is needed. */
     private fun pick(result: MethodChannel.Result) {
@@ -239,6 +386,7 @@ class MainActivity : FlutterActivity() {
             result.error("busy", "Already choosing a file", null)
             return
         }
+        forgetPickedStatement()
         picking = result
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
@@ -352,8 +500,8 @@ class MainActivity : FlutterActivity() {
                 stream.use { it.write(text.toByteArray()) }
                 settings().edit().putLong("lastBackup", System.currentTimeMillis()).apply()
                 runOnUiThread { result.success(true) }
-            } catch (e: Exception) {
-                runOnUiThread { result.error("failed", e.message, null) }
+            } catch (_: Exception) {
+                runOnUiThread { result.error("failed", "The selected file could not be saved.", null) }
             }
         }.start()
     }
@@ -381,8 +529,8 @@ class MainActivity : FlutterActivity() {
                 }
                 val text = bytes.toString("UTF-8")
                 runOnUiThread { result.success(text) }
-            } catch (e: Exception) {
-                runOnUiThread { result.error("failed", e.message, null) }
+            } catch (_: Exception) {
+                runOnUiThread { result.error("failed", "The selected file could not be read.", null) }
             }
         }.start()
     }
@@ -394,8 +542,27 @@ class MainActivity : FlutterActivity() {
             return
         }
         if (code == unlockCode) {
-            unlocking?.success(resultCode == RESULT_OK)
+            val authenticated = resultCode == RESULT_OK
+            if (authenticated) lastDeviceAuthenticationAt = System.currentTimeMillis()
+            unlocking?.success(authenticated)
             unlocking = null
+            return
+        }
+        if (code == databaseKeyCode) {
+            val pending = databaseKeyResult
+            val manager = pendingDatabaseKeyManager
+            databaseKeyResult = null
+            pendingDatabaseKeyManager = null
+            if (pending == null) return
+            if (resultCode != RESULT_OK || manager == null) {
+                pending.error(
+                    "authentication_cancelled",
+                    "Authentication was cancelled. The database remains locked.",
+                    null,
+                )
+                return
+            }
+            releaseDatabaseKey(pending, pendingDatabaseExists, manager)
             return
         }
         if (code != pickCode) {
@@ -409,26 +576,36 @@ class MainActivity : FlutterActivity() {
             result.success(false)
             return
         }
+        var output: WipingByteArrayOutputStream? = null
         try {
             val source = contentResolver.openInputStream(uri)
                 ?: throw IllegalStateException("The file could not be opened")
-            // A statement is small. A huge file would exhaust the phone's memory.
-            source.use { input ->
-                picked().outputStream().use { output ->
-                    val buffer = ByteArray(65536)
+            // Keep statement bytes in memory only. A plaintext PDF in cache could
+            // survive a crash or be exposed by a later file-system inspection.
+            val bufferOutput = WipingByteArrayOutputStream()
+            output = bufferOutput
+            val buffer = ByteArray(65536)
+            try {
+                source.use { input ->
                     var total = 0L
                     while (true) {
                         val count = input.read(buffer)
                         if (count < 0) break
                         total += count
                         check(total <= 15L * 1024 * 1024) { "The file is larger than 15 MB" }
-                        output.write(buffer, 0, count)
+                        bufferOutput.write(buffer, 0, count)
                     }
                 }
+            } finally {
+                buffer.fill(0)
             }
+            pickedStatementBytes = bufferOutput.takeAndWipe()
+            output = null
             result.success(true)
         } catch (e: Exception) {
-            result.error("failed", e.message, null)
+            output?.wipe()
+            forgetPickedStatement()
+            result.error("failed", "The selected statement could not be read.", null)
         }
     }
 
@@ -436,14 +613,16 @@ class MainActivity : FlutterActivity() {
     private fun text(password: String, result: MethodChannel.Result) {
         Thread {
             try {
-                val text = PDDocument.load(picked(), password).use { document ->
+                val statement = pickedStatementBytes
+                    ?: throw IllegalStateException("No statement is selected")
+                val text = PDDocument.load(statement, password).use { document ->
                     PDFTextStripper().apply { sortByPosition = true }.getText(document)
                 }
                 runOnUiThread { result.success(text) }
             } catch (e: InvalidPasswordException) {
                 runOnUiThread { result.error("password", "Password needed", null) }
             } catch (e: Throwable) {
-                runOnUiThread { result.error("failed", e.message, null) }
+                runOnUiThread { result.error("failed", "The statement could not be read.", null) }
             }
         }.start()
     }
@@ -490,8 +669,21 @@ class MainActivity : FlutterActivity() {
                 }
             }
             result.success(messages)
-        } catch (e: Exception) {
-            result.error("failed", e.message, null)
+        } catch (_: Exception) {
+            result.error("failed", "SMS messages could not be read.", null)
         }
+    }
+}
+
+private class WipingByteArrayOutputStream : ByteArrayOutputStream() {
+    fun takeAndWipe(): ByteArray {
+        val result = toByteArray()
+        wipe()
+        return result
+    }
+
+    fun wipe() {
+        buf.fill(0)
+        reset()
     }
 }

@@ -18,9 +18,9 @@ class _FinancialAccountsScreenState extends State<FinancialAccountsScreen> {
     try {
       final rows = await widget.store.financialAccounts();
       if (mounted) setState(() { _accounts = rows; _loading = false; });
-    } catch (e) {
+    } catch (_) {
       if (mounted) setState(() => _loading = false);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not load accounts: $e')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not load financial accounts.')));
     }
   }
 
@@ -32,7 +32,7 @@ class _FinancialAccountsScreenState extends State<FinancialAccountsScreen> {
       context: context, builder: (_) => _AccountDialog(type: type, current: current));
     if (result == null) return;
     try { await widget.store.saveFinancialAccount(result); await _load(); }
-    catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not save account: $e'))); }
+    catch (_) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not save the financial account.'))); }
   }
 
   Future<void> _archive(String id) async {
