@@ -390,7 +390,6 @@ class MoreScreen extends StatelessWidget {
       ),
     );
     if (saved != null && context.mounted) {
-      Navigator.of(context).pop();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Verified bill expense saved.')),
       );
