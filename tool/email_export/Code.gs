@@ -241,9 +241,9 @@ function fromHtml_(html) {
 
 function isSensitive_(subject, text) {
   if (isOneTimeCode_(subject, text)) return true;
-  var content = String(subject || '') + '\\n' + String(text || '');
-  if (/\\b(password|passphrase|passcode|security code|verification code|cvv|cvc|pin number|pin code)\\b/i.test(content)) return true;
-  if (/\\b(card|credit card|account|a\\/c)\\s*(number|no\\.?|#)\\b/i.test(content)) return true;
+  var content = String(subject || '') + '\n' + String(text || '');
+  if (/\b(password|passphrase|passcode|security code|verification code|cvv|cvc|pin number|pin code)\b/i.test(content)) return true;
+  if (/\b(card|credit card|account|a\/c)\s*(number|no\.?|#)\b/i.test(content)) return true;
   return false;
 }
 
