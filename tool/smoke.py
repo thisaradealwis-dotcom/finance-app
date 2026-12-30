@@ -316,6 +316,55 @@ def start_app(unlock=True):
         unlock_if_needed()
 
 
+def share_email(mode, approve=False, duplicate=False):
+    """A shared receipt is reviewed first, saved only on approval, and deduplicated."""
+    receipt = (
+        "PickMe Trip Receipt\n"
+        "Trip ID - 1000000001\n"
+        "March 5, 2026\n"
+        "RIDES\n"
+        "Estimated Fare LKR 200.00\n"
+        "Actual Fare LKR 250.00\n"
+        "Total Trip Fare LKR 250.00\n"
+        "Paid Amount LKR 240.50\n"
+        "Cash LKR 240.50"
+    )
+    if mode == 'cold':
+        adb('shell', 'am', 'force-stop', PKG)
+    adb(
+        'shell', 'am', 'start', '-W',
+        '-a', 'android.intent.action.SEND',
+        '-t', 'text/plain',
+        '--es', 'android.intent.extra.TEXT', receipt,
+        '-n', PKG + '/.MainActivity',
+    )
+    alive('shared email ' + mode, 8)
+    if duplicate:
+        see('This receipt was already added.', 'duplicate share is recognised')
+        if find('Add expense'):
+            fail('duplicate receipt still offers an Add expense action')
+    else:
+        see('Add expense', mode + ' share opens receipt review')
+        if approve:
+            tap('Add expense', 'user approves the shared receipt')
+            see('Added to your records.', 'approved receipt is saved')
+        else:
+            print('ok: shared receipt is awaiting explicit approval (' + mode + ')')
+    adb('shell', 'input', 'keyevent', '4')
+    alive('close shared receipt review ' + mode, 3)
+    tap('Activity', 'checking shared receipt ledger state')
+    time.sleep(2)
+    if approve:
+        see('Transport', 'approved receipt appears in the ledger')
+    elif duplicate:
+        see('Transport', 'existing approved receipt remains in the ledger')
+    elif find('Transport'):
+        fail('shared receipt was saved before user approval')
+    else:
+        print('ok: unapproved shared receipt was not saved')
+    tap('Home', 'returning Home after share verification')
+
+
 def main():
     apk, older = sys.argv[1], sys.argv[2:]
     # The app requires a secure device credential even when optional app lock
@@ -335,23 +384,23 @@ def main():
     tap('More', 'More tab')
     tap('Email receipts', 'email receipts')
     see('Read receipt', 'email receipt screen')
+    tap('I understand the Google Drive export is not end-to-end encrypted.', 'acknowledging Drive export warning')
     adb('push', 'tool/made-up-email.json', '/sdcard/Download/made-up-email.json')
-    tap('Import email file', 'importing the email file')
+    tap('Import email file', 'importing the synthetic Google Script export')
     if not find('made-up-email'):
-        tap('Show roots', 'file places for email')
-        tap('Downloads', 'Downloads folder for email')
-    tap('made-up-email', 'picking the email file')
-    see('File made on', 'email file read')
-    see('PickMe ride', 'receipt shown from the file')
-    tap('New senders: 1', 'reviewing a new sender')
-    tap('Approve', 'approving the sender')
-    tap('Words just before the amount', 'setting the amount label for a local rule')
+        tap('Show roots', 'file locations for email export')
+        tap('Downloads', 'Downloads folder for synthetic email export')
+    tap('made-up-email', 'selecting synthetic email export')
+    see('File made on', 'Google Script email export imported')
+    tap('Senders awaiting approval: 1', 'reviewing new email sender')
+    tap('Approve', 'approving synthetic sender')
+    tap('Words just before the amount', 'entering a local sender reading rule')
     type_in('Total paid')
-    tap('Shop name', 'setting the shop name for a local rule')
-    type_in('Made-up shop')
-    tap('Accept rule', 'accepting the local rule')
+    tap('Accept rule', 'accepting local sender reading rule')
     adb('shell', 'input', 'keyevent', '4')
-    see('Made-up shop', 'receipt read by the accepted rule')
+    see('Made-up shop', 'locally parsed receipt shown')
+    tap('Add all safe receipts', 'explicitly approving synthetic receipt')
+    see('Added 2 records.', 'synthetic receipt saved after approval')
     adb('shell', 'input', 'keyevent', '4')
     tap('Activity', 'Activity tab')
     see('Transactions', 'Activity screen')
@@ -373,6 +422,9 @@ def main():
     tap('Tax report', 'tax report')
     see('Tax report', 'tax screen')
     adb('shell', 'input', 'keyevent', '4')
+    share_email('warm')
+    share_email('cold', approve=True)
+    share_email('warm', duplicate=True)
     import_statement()
     backup_file()
     reminder()
