@@ -22,6 +22,7 @@ class Receipt {
     required this.category,
     this.kind = ReceiptKind.spend,
     this.cash = false,
+    this.moneyIn = false,
   });
 
   /// The same receipt always gives the same id, so it is never added twice.
@@ -33,9 +34,12 @@ class Receipt {
   final ReceiptKind kind;
   final bool cash;
 
+  /// Money received, not spent.
+  final bool moneyIn;
+
   Entry toEntry() => Entry(
         id: id,
-        isIncome: false,
+        isIncome: moneyIn,
         amountCents: amountCents,
         category: category,
         date: formatDate(date),

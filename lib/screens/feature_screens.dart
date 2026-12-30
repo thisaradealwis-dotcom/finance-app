@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../entry.dart';
 import '../store.dart';
+import 'email_screen.dart';
 import 'sms_screen.dart';
 
 class AdvisorScreen extends StatelessWidget {
@@ -305,18 +306,24 @@ class MessageIntelligenceScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 12),
-            const Card(
+            Card(
               child: Padding(
-                padding: EdgeInsets.all(16),
+                padding: const EdgeInsets.all(16),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(children: [
+                  const Row(children: [
                     Icon(Icons.email_outlined, color: Color(0xFF087F8C)),
                     SizedBox(width: 10),
                     Expanded(child: Text('Email intelligence', style: TextStyle(fontWeight: FontWeight.w800))),
-                    _SmallStatus(label: 'Coming later'),
+                    _SmallStatus(label: 'Available'),
                   ]),
-                  SizedBox(height: 8),
-                  Text('Email account connection and message parsing are not implemented. This section will support user-approved sources and transaction evidence after secure integration is built.', style: TextStyle(color: Color(0xFF758398), height: 1.4, fontSize: 12)),
+                  const SizedBox(height: 8),
+                  const Text('Import the file your Google script made, or paste a receipt. You check each record before it is saved.', style: TextStyle(color: Color(0xFF758398), height: 1.4, fontSize: 12)),
+                  const SizedBox(height: 14),
+                  FilledButton.icon(
+                    onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => EmailScreen(store: store))),
+                    icon: const Icon(Icons.upload_file_rounded),
+                    label: const Text('Open email import'),
+                  ),
                 ]),
               ),
             ),

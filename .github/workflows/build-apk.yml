@@ -132,6 +132,18 @@ jobs:
 
       - run: flutter build apk --release --build-number=${{ github.run_number }}
 
+      # Preserve the local-first privacy boundary: imported Drive files use Android's document picker.
+      - name: Check the APK cannot use the internet
+        run: |
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          AAPT="$(ls "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)"
+          "$AAPT" dump permissions "$APK" | tee apk-permissions.txt
+          if grep -q 'android.permission.INTERNET' apk-permissions.txt; then
+            echo "The APK requests direct internet access; review the new dependency or permission."
+            exit 1
+          fi
+
+
       - name: Audit merged APK permissions and manifest
         run: |
           APK=build/app/outputs/flutter-apk/app-release.apk
