@@ -70,7 +70,8 @@ def start(step, expect_home=True):
     adb('logcat', '-c')
     adb('shell', 'am', 'start', '-W', '-n', PKG + '/.MainActivity')
     alive(step, 10)
-    see('THIS MONTH', step)
+    if expect_home:
+        see('THIS MONTH', step)
 
 
 def type_in(text):
