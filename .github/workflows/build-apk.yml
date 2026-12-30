@@ -232,23 +232,13 @@ jobs:
             # the test harness. This separates native app-start failures from test
             # harness/VM-service discovery failures.
             adb -s emulator-5554 logcat -c
+            # Install the already-built release APK before checking its launcher.
+            # The integration-test runner will install its own debug test APK next.
+            adb -s emulator-5554 install -r build/app/outputs/flutter-apk/app-release.apk
             adb -s emulator-5554 shell am force-stop com.thisara.finance_app
             adb -s emulator-5554 shell am start -W -n com.thisara.finance_app/.MainActivity
-            APP_STARTED=false
-            for attempt in $(seq 1 30); do
-              if adb -s emulator-5554 shell pidof com.thisara.finance_app | grep -q '[0-9]'; then
-                APP_STARTED=true
-                break
-              fi
-              sleep 1
-            done
-            if [ "$APP_STARTED" != "true" ]; then
-              echo "::group::Native app startup failure"
-              adb -s emulator-5554 logcat -d -v threadtime | tail -n 1200 || true
-              adb -s emulator-5554 shell dumpsys activity activities | tail -n 120 || true
-              echo "::endgroup::"
-              exit 1
-            fi
+            sleep 3
+            adb -s emulator-5554 shell pidof com.thisara.finance_app >/dev/null || { echo "::group::Native app startup failure"; adb -s emulator-5554 logcat -d -v threadtime | tail -n 1200 || true; adb -s emulator-5554 shell dumpsys activity activities | tail -n 120 || true; echo "::endgroup::"; exit 1; }
             adb -s emulator-5554 shell am force-stop com.thisara.finance_app
             # Capture Android-side startup evidence if Flutter's integration-test
             # VM service does not come up. This distinguishes a Dart/engine startup
