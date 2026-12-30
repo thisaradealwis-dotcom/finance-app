@@ -1,4 +1,8 @@
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'bill_intelligence.dart';
@@ -41,7 +45,7 @@ class BillCaptureScreen extends StatefulWidget {
   const BillCaptureScreen({
     super.key,
     required this.keepPhoto,
-    required this.billPathForName,
+    required this.readPhoto,
     required this.ocrEngine,
     required this.onConfirm,
     this.pickImage,
@@ -49,11 +53,11 @@ class BillCaptureScreen extends StatefulWidget {
   });
 
   final Future<String> Function(String sourcePath) keepPhoto;
-  final String Function(String fileName) billPathForName;
+  final Future<Uint8List> Function(String fileName) readPhoto;
   final BillOcrEngine ocrEngine;
   final ValueChanged<BillIntelligenceResult> onConfirm;
   final BillImagePicker? pickImage;
-  final Widget Function(String path)? photoPreviewBuilder;
+  final Widget Function(Uint8List bytes)? photoPreviewBuilder;
 
   @override
   State<BillCaptureScreen> createState() => _BillCaptureScreenState();
@@ -74,6 +78,33 @@ class _BillCaptureScreenState extends State<BillCaptureScreen> {
         imageQuality: 95,
         maxWidth: 2400,
       );
+
+  Future<String> _withTemporaryPhoto(
+    String fileName,
+    Future<String> Function(String imagePath) recognize,
+  ) async {
+    final bytes = await widget.readPhoto(fileName);
+    final temporary = await getTemporaryDirectory();
+    final directory = Directory('${temporary.path}/finance-bill-ocr');
+
+    // Remove any plaintext OCR image left behind by an interrupted previous
+    // session before creating a fresh, app-private temporary copy.
+    if (await directory.exists()) {
+      await directory.delete(recursive: true);
+    }
+    await directory.create(recursive: true);
+    final image = File(
+      '${directory.path}/bill-${DateTime.now().microsecondsSinceEpoch}.jpg',
+    );
+    try {
+      await image.writeAsBytes(bytes, flush: true);
+      return await recognize(image.path);
+    } finally {
+      if (await directory.exists()) {
+        await directory.delete(recursive: true);
+      }
+    }
+  }
 
   Future<void> _capture(ImageSource source) async {
     if (_busy) return;
@@ -96,9 +127,12 @@ class _BillCaptureScreenState extends State<BillCaptureScreen> {
       setState(() => _billFileName = fileName);
 
       try {
-        final text = await widget.ocrEngine.recognize(
-          imagePath: widget.billPathForName(fileName),
-          language: _language,
+        final text = await _withTemporaryPhoto(
+          fileName,
+          (imagePath) => widget.ocrEngine.recognize(
+            imagePath: imagePath,
+            language: _language,
+          ),
         );
         if (!mounted) return;
         setState(() {
@@ -132,9 +166,12 @@ class _BillCaptureScreenState extends State<BillCaptureScreen> {
       _error = null;
     });
     try {
-      final text = await widget.ocrEngine.recognize(
-        imagePath: widget.billPathForName(fileName),
-        language: _language,
+      final text = await _withTemporaryPhoto(
+        fileName,
+        (imagePath) => widget.ocrEngine.recognize(
+          imagePath: imagePath,
+          language: _language,
+        ),
       );
       if (!mounted) return;
       setState(() {
@@ -188,11 +225,13 @@ class _BillCaptureScreenState extends State<BillCaptureScreen> {
   Future<void> _openReview(String text) async {
     final fileName = _billFileName;
     if (fileName == null) return;
+    final photoBytes = await widget.readPhoto(fileName);
+    if (!mounted) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (reviewContext) => BillIntelligenceScreen(
           ocrText: text,
-          photoPath: widget.billPathForName(fileName),
+          photoBytes: photoBytes,
           photoPreviewBuilder: widget.photoPreviewBuilder,
           onConfirm: (draft) {
             Navigator.of(reviewContext).pop();
