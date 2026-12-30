@@ -88,12 +88,21 @@ class EncryptedBackupRestorer {
         );
       }).toList();
 
+      // Preserve every durable dataset while remapping attachment names.
+      // Omitting these optional collections would silently drop SMS learning
+      // metadata and liability repayment history during a family transfer.
       final mappedBackup = Backup(
         mappedEntries,
         bundle.backup.dues,
         bundle.backup.links,
         bundle.backup.accounts,
         bundle.backup.billItems,
+        bundle.backup.smsSources,
+        bundle.backup.smsSourceRules,
+        bundle.backup.smsTemplates,
+        bundle.backup.smsAudit,
+        bundle.backup.smsOffers,
+        bundle.backup.liabilityPayments,
       );
 
       // Store.restore is responsible for the single SQLite merge transaction.
