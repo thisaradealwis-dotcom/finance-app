@@ -255,9 +255,24 @@ jobs:
             adb -s emulator-5554 logcat -c
             adb -s emulator-5554 logcat -v threadtime > "$RUNNER_TEMP/finance-emulator-logcat.txt" &
             LOGCAT_PID=$!
+            # The app deliberately requires Android's device-credential prompt
+            # before releasing its SQLCipher key. Authenticate only when that
+            # system prompt is the focused window; never type into app fields.
+            (
+              for attempt in $(seq 1 120); do
+                if adb -s emulator-5554 shell dumpsys window 2>/dev/null | grep -Eqi 'ConfirmDeviceCredential|ConfirmLockPassword'; then
+                  adb -s emulator-5554 shell input text 1234 || true
+                  adb -s emulator-5554 shell input keyevent 66 || true
+                fi
+                sleep 1
+              done
+            ) &
+            AUTH_PID=$!
             set +e
             timeout --foreground 300s flutter test --no-pub --verbose integration_test/legacy_database_migration_test.dart -d emulator-5554
             TEST_STATUS=$?
+            kill "$AUTH_PID" 2>/dev/null || true
+            wait "$AUTH_PID" 2>/dev/null || true
             set -e
             if [ "$TEST_STATUS" -ne 0 ]; then
               echo "::group::Android logcat after integration-test failure"
