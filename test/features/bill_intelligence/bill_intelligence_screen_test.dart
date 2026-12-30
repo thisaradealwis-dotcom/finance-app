@@ -70,14 +70,14 @@ void main() {
       ),
     ));
 
-    expect(
-      find.text('Quantity × unit price must equal the line total.'),
-      findsOneWidget,
-    );
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('bill-item-verify-ocr-1')),
       180,
       scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.text('Quantity × unit price must equal the line total.'),
+      findsOneWidget,
     );
     await tester.tap(find.byKey(const ValueKey('bill-item-verify-ocr-1')));
     await tester.pump();
