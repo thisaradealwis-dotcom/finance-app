@@ -1,5 +1,10 @@
 name: Phase 2 SQLCipher and Keystore POC
 
+# Avoid running stale POC emulator jobs after a newer commit supersedes them.
+concurrency:
+  group: phase2-crypto-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 on:
   pull_request:
     branches: [main]
