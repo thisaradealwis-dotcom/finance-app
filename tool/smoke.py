@@ -59,6 +59,16 @@ def see(label, step):
     fail(f'{step}: "{label}" is not on the screen')
 
 
+def see_home(step):
+    for label in ('MONTH OVERVIEW', 'THIS MONTH'):
+        at = find(label)
+        if at:
+            print('ok:', step)
+            return at
+    print(screen()[:20000])
+    fail(f'{step}: home screen marker was not found')
+
+
 def tap(label, step):
     x, y = see(label, step)
     adb('shell', 'input', 'tap', str(x), str(y))
@@ -69,7 +79,7 @@ def unlock_if_needed():
     """Authenticates the synthetic emulator PIN required for database access."""
     for attempt in range(10):
         xml = screen()
-        if 'THIS MONTH' in xml:
+        if 'THIS MONTH' in xml or 'MONTH OVERVIEW' in xml:
             return
         has_pin_field = 'android.widget.EditText' in xml
         mentions_pin = 'PIN' in xml or 'pin' in xml.lower()
@@ -98,7 +108,7 @@ def start(step, expect_home=True):
     alive(step, 2)
     unlock_if_needed()
     if expect_home:
-        see('THIS MONTH', step)
+        see_home(step)
 
 
 def type_in(text):
