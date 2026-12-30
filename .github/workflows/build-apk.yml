@@ -13,6 +13,7 @@ on:
     branches:
       - main
       - chatgpt/encryption-mainline-integration
+      - chatgpt/on-device-financial-advisor-mainline
   workflow_dispatch:
     inputs:
       publish_release:
