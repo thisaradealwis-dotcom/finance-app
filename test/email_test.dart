@@ -46,10 +46,31 @@ void main() {
     expect(readReceipt(iPay())!.kind, ReceiptKind.transfer);
     expect(readReceipt(iPay(type: 'Utility Bill Payment', to: 'Sample Bank'))!.kind,
         ReceiptKind.bankPayment);
+    expect(readReceipt(iPay(type: 'Utility Bill Payment', to: 'ComBank Credit Card Payment'))!.kind,
+        ReceiptKind.cardRepayment);
+    expect(readReceipt(iPay(type: 'Utility Bill Payment', to: 'Sample Bank Loan Instalment'))!.kind,
+        ReceiptKind.loanRepayment);
     final bill = readReceipt(iPay(type: 'Utility Bill Payment', to: 'Fixedline / Fixed Broadband'))!;
     expect(bill.kind, ReceiptKind.spend);
     expect(bill.category, 'Phone and internet');
     expect(bill.amountCents, 150000);
+  });
+
+  test('rejects security-sensitive content before parsing', () {
+    expect(isSafeReceiptEmailText('Your OTP is 123456'), isFalse);
+    expect(isSafeReceiptEmailText('Your verification code is 123456'), isFalse);
+    expect(isSafeReceiptEmailText('Your account number is 123456789'), isFalse);
+    expect(isSafeReceiptEmailText('Your CVV is 123'), isFalse);
+    expect(isSafeReceiptEmailText('Your PIN is 1234'), isFalse);
+    expect(isSafeReceiptEmailText('Use this authentication code: 123456'), isFalse);
+    expect(isSafeReceiptEmailText('Card: 4111 1111 1111 1111'), isFalse);
+    expect(isSafeReceiptEmailText('Account No: 1234567890'), isFalse);
+    expect(isSafeReceiptEmailText('A/C: 1234567890'), isFalse);
+    expect(isSafeReceiptEmailText('Acct # 1234567890'), isFalse);
+    expect(isSafeReceiptEmailText('Account is 1234567890'), isFalse);
+    expect(isSafeReceiptEmailText('IBAN LK00TEST0000000000000000'), isFalse);
+    expect(isSafeReceiptEmailText('Your PickMe receipt is ready'), isTrue);
+    expect(isSafeReceiptEmailText(List.filled(100001, 'x').join()), isFalse);
   });
 
   test('refuses what it cannot be sure of', () {
