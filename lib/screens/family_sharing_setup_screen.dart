@@ -171,12 +171,12 @@ class _FamilySharingSetupScreenState extends State<FamilySharingSetupScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Family sharing')),
+    appBar: AppBar(title: const Text('Encrypted backup & family transfer')),
     body: ListView(padding: const EdgeInsets.all(16), children: [
       const _InfoCard(),
       const SizedBox(height: 12),
       Card(child: SwitchListTile(value: _enabled, onChanged: _loading || _busy ? null : _toggle,
-        title: const Text('Enable family sharing'),
+        title: const Text('Enable encrypted backup exchange'),
         subtitle: Text(_loading ? 'Loading…' : _enabled ? 'On. Encrypted transfers are enabled.' : 'Off. Transfers are disabled.'))),
       if (_error != null) Text(_error!, style: const TextStyle(color: Colors.red)),
       FilledButton.icon(onPressed: !_enabled || _busy ? null : _export,
