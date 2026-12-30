@@ -7,7 +7,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyInfo
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
-import java.security.KeyFactory
+import javax.crypto.SecretKeyFactory
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -82,7 +82,7 @@ class Phase2KeyManager(private val context: Context) {
     }
 
     fun isAuthenticationBound(key: SecretKey): Boolean {
-        val factory = KeyFactory.getInstance(key.algorithm, KEYSTORE)
+        val factory = SecretKeyFactory.getInstance(key.algorithm, KEYSTORE)
         val info = factory.getKeySpec(key, KeyInfo::class.java)
         return info.isUserAuthenticationRequired
     }
