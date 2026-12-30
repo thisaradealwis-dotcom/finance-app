@@ -20,7 +20,7 @@ class BillIntelligenceScreen extends StatefulWidget {
   });
 
   final String ocrText;
-  final ValueChanged<BillOcrDraft> onConfirm;
+  final Future<bool> Function(BillOcrDraft) onConfirm;
   final Uint8List? photoBytes;
   final Widget Function(Uint8List bytes)? photoPreviewBuilder;
 
@@ -180,7 +180,7 @@ class _BillIntelligenceScreenState extends State<BillIntelligenceScreen> {
           const SizedBox(height: 20),
           FilledButton(
             onPressed: _draft.canConfirm
-                ? () => widget.onConfirm(_draft)
+                ? () async { await widget.onConfirm(_draft); }
                 : null,
             child: const Text('Confirm verified items'),
           ),
