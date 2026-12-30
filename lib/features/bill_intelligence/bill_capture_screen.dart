@@ -50,6 +50,7 @@ class BillCaptureScreen extends StatefulWidget {
     required this.onConfirm,
     this.pickImage,
     this.photoPreviewBuilder,
+    this.temporaryDirectoryProvider,
   });
 
   final Future<String> Function(String sourcePath) keepPhoto;
@@ -58,6 +59,7 @@ class BillCaptureScreen extends StatefulWidget {
   final ValueChanged<BillIntelligenceResult> onConfirm;
   final BillImagePicker? pickImage;
   final Widget Function(Uint8List bytes)? photoPreviewBuilder;
+  final Future<Directory> Function()? temporaryDirectoryProvider;
 
   @override
   State<BillCaptureScreen> createState() => _BillCaptureScreenState();
@@ -84,7 +86,7 @@ class _BillCaptureScreenState extends State<BillCaptureScreen> {
     Future<String> Function(String imagePath) recognize,
   ) async {
     final bytes = await widget.readPhoto(fileName);
-    final temporary = await getTemporaryDirectory();
+    final temporary = await (widget.temporaryDirectoryProvider ?? getTemporaryDirectory)();
     final directory = Directory('${temporary.path}/finance-bill-ocr');
 
     // Remove any plaintext OCR image left behind by an interrupted previous
