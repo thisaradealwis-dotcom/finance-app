@@ -108,8 +108,9 @@ class Phase2CryptoPocTest {
         var rejectedBeforeAuthentication = false
         try {
             manager.wrapDek(dek)
-        } catch (_: UserNotAuthenticatedException) {
-            rejectedBeforeAuthentication = true
+        } catch (error: Exception) {
+            rejectedBeforeAuthentication = generateSequence(error) { it.cause }
+                .any { it is UserNotAuthenticatedException }
         }
         assertTrue("Keystore must reject wrapping before device authentication", rejectedBeforeAuthentication)
 
