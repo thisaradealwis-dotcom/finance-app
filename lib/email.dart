@@ -9,8 +9,32 @@ enum ReceiptKind {
   /// Money moved to a person or another account. It may not be spending.
   transfer,
 
-  /// A bill paid to a bank: usually a card or loan repayment.
+  /// A bill paid to a bank, but its purpose is not known.
   bankPayment,
+
+  /// A card balance payment; it settles a liability, not a new expense.
+  cardRepayment,
+
+  /// A loan or lease instalment; principal and interest need separate treatment.
+  loanRepayment,
+}
+
+/// Classifies payment intent without creating an accounting entry.
+ReceiptKind classifyEmailReceiptKind(String value, {String? payee}) {
+  final text = value.toLowerCase() + ' ' + (payee ?? '').toLowerCase();
+  if (RegExp(r'\b(credit[ -]?card payment|card repayment|card bill payment|payment towards.{0,24}card)\b').hasMatch(text)) {
+    return ReceiptKind.cardRepayment;
+  }
+  if (RegExp(r'\b(loan instalment|loan installment|loan repayment|lease instalment|lease installment|lease repayment|hire purchase payment|monthly instalment|monthly installment)\b').hasMatch(text)) {
+    return ReceiptKind.loanRepayment;
+  }
+  if (RegExp(r'\b(fund transfer|transfer sent|transferred to|money transfer)\b').hasMatch(text)) {
+    return ReceiptKind.transfer;
+  }
+  if (RegExp(r'\b(bank payment|payment to bank|bank loan|credit card|loan account)\b').hasMatch(text)) {
+    return ReceiptKind.bankPayment;
+  }
+  return ReceiptKind.spend;
 }
 
 class Receipt {
@@ -34,7 +58,7 @@ class Receipt {
   final ReceiptKind kind;
   final bool cash;
 
-  /// Money received, not spent.
+  /// Money received, rather than spent.
   final bool moneyIn;
 
   Entry toEntry() => Entry(
@@ -46,6 +70,39 @@ class Receipt {
         note: shop,
         updatedAt: DateTime.now().millisecondsSinceEpoch,
       );
+}
+
+/// Reject shared content that looks like a credential or security message.
+/// This is a local safety gate; it never logs or stores the original text.
+bool isSafeReceiptEmailText(String text) {
+  if (text.isEmpty || text.length > 100000) return false;
+  final lower = text.toLowerCase();
+  final sensitive = RegExp(
+    r'\b(otp|one[- ]time( password| code)?|verification( code| number)?|security( code| token)?|authentication code|passcode|password|passphrase|cvv|cvc|pin( number| code)?)\b',
+  );
+  if (sensitive.hasMatch(lower)) return false;
+  if (RegExp(
+    r'\b(card|credit card|account|a/c|acct)\s*(number|no\.?|#|ending)\b',
+  ).hasMatch(lower) ||
+      RegExp(
+        r'\b(a/c|acct|account)\s*[:#-]\s*\d{6,}\b',
+      ).hasMatch(lower) ||
+      RegExp(
+        r'\b(account|card)\s+(?:is\s+)?\d{6,}\b',
+      ).hasMatch(lower)) {
+    return false;
+  }
+  // IBANs and bank account identifiers can appear without the words
+  // "account number"; reject labelled international account identifiers.
+  if (RegExp(r'\b(iban|swift\s+account|bank\s+account\s+id)\b').hasMatch(lower)) {
+    return false;
+  }
+  // Reject an unlabelled full card number as well. Receipt IDs in the
+  // supported templates are shorter and remain eligible for parsing.
+  if (RegExp(r'(?<!\d)(?:\d[ -]?){13,19}(?!\d)').hasMatch(text)) {
+    return false;
+  }
+  return true;
 }
 
 /// The only addresses whose mail is trusted as a receipt.
@@ -63,6 +120,7 @@ final _transactionId = RegExp(r'Transaction ID\s*:?\s*(\d+)', caseSensitive: fal
 /// The receipt in this email, or null if it is not one that can be read for
 /// certain. [sender] is given for real mail; pasted text has none.
 Receipt? readReceipt(String text, {String? sender}) {
+  if (!isSafeReceiptEmailText(text)) return null;
   final body = text.replaceAll(RegExp(r'[|*]'), ' ').replaceAll(RegExp(r'\s+'), ' ');
   final from = sender?.trim().toLowerCase();
   final trips = _tripId.allMatches(body).map((m) => m.group(1)!).toSet();
@@ -125,11 +183,14 @@ Receipt? _iPay(String body, String transaction) {
   if (m == null || type == null || to == null || cents == null || cents <= 0) return null;
   final date = _date(int.parse(m.group(1)!), int.parse(m.group(2)!), int.parse(m.group(3)!));
   if (date == null) return null;
+  final detectedKind = classifyEmailReceiptKind(body, payee: to);
   final kind = type == 'Fund Transfer'
       ? ReceiptKind.transfer
-      : RegExp(r'\bbank\b', caseSensitive: false).hasMatch(to)
-          ? ReceiptKind.bankPayment
-          : ReceiptKind.spend;
+      : detectedKind != ReceiptKind.spend
+          ? detectedKind
+          : RegExp(r'\bbank\b', caseSensitive: false).hasMatch(to)
+              ? ReceiptKind.bankPayment
+              : ReceiptKind.spend;
   final phone = RegExp('broadband|fixedline|mobitel|dialog|hutch|airtel|telecom', caseSensitive: false);
   final utility = RegExp('electricity|water', caseSensitive: false);
   return Receipt(
