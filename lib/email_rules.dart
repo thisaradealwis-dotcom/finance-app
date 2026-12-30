@@ -120,12 +120,25 @@ Receipt? applyRule(SenderRule rule, EmailMessage message) {
     if (at >= 0) date = _dateAt(body.substring(at + dateLabel.length).trimLeft());
   }
   if (date == null) return null;
+  final kind = rule.moneyIn
+      ? ReceiptKind.spend
+      : classifyEmailReceiptKind(message.text);
+  final category = rule.moneyIn
+      ? 'Other income'
+      : kind == ReceiptKind.cardRepayment
+          ? 'Card repayment'
+          : kind == ReceiptKind.loanRepayment
+              ? 'Loan or lease payment'
+              : kind == ReceiptKind.bankPayment
+                  ? 'Bank payment'
+                  : 'Other';
   return Receipt(
     id: 'email-msg-${message.id}',
     amountCents: amounts.single,
     date: date,
     shop: rule.shop.trim().isEmpty ? message.from : rule.shop.trim(),
-    category: rule.moneyIn ? 'Other income' : 'Other',
+    category: category,
+    kind: kind,
     moneyIn: rule.moneyIn,
   );
 }
