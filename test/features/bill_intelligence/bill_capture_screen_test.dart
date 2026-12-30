@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:finance_app/features/bill_intelligence/bill_capture_screen.dart';
 import 'package:flutter/material.dart';
@@ -27,6 +28,7 @@ void main() {
   late Directory temporaryDirectory;
   late File sourcePhoto;
   late File savedPhoto;
+  late Uint8List photoBytes;
 
   setUp(() async {
     temporaryDirectory = await Directory.systemTemp.createTemp('bill-scan-test-');
@@ -38,8 +40,9 @@ void main() {
     final pixel = base64Decode(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC',
     );
-    await sourcePhoto.writeAsBytes(pixel);
-    await savedPhoto.writeAsBytes(pixel);
+    photoBytes = Uint8List.fromList(pixel);
+    await sourcePhoto.writeAsBytes(photoBytes);
+    await savedPhoto.writeAsBytes(photoBytes);
   });
 
   tearDown(() async {
@@ -57,7 +60,7 @@ void main() {
           savedSources.add(sourcePath);
           return 'private-receipt.jpg';
         },
-        readPhoto: (_) async => savedPhoto.readAsBytes(),
+        readPhoto: (_) async => photoBytes,
         temporaryDirectoryProvider: () async => temporaryDirectory,
         photoPreviewBuilder: (_) => const SizedBox(width: 100, height: 100),
         ocrEngine: engine,
