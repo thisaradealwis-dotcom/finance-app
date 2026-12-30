@@ -216,7 +216,31 @@ jobs:
             timeout 120s adb -s emulator-5554 wait-for-device
             timeout 120s adb -s emulator-5554 shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done'
             adb devices -l
+            # Capture Android-side startup evidence if Flutter's integration-test
+            # VM service does not come up. This distinguishes a Dart/engine startup
+            # failure from an ADB/log-reader timeout without weakening the test.
+            adb -s emulator-5554 logcat -c
+            adb -s emulator-5554 logcat -v threadtime > "$RUNNER_TEMP/finance-emulator-logcat.txt" &
+            LOGCAT_PID=$!
+            set +e
             timeout 300s flutter test --no-pub --verbose integration_test/legacy_database_migration_test.dart -d emulator-5554
+            TEST_STATUS=$?
+            set -e
+            if [ "$TEST_STATUS" -ne 0 ]; then
+              echo "::group::Android logcat after integration-test failure"
+              adb -s emulator-5554 logcat -d -v threadtime | tail -n 1200 || true
+              echo "::endgroup::"
+              echo "::group::App process and activity state"
+              adb -s emulator-5554 shell pidof com.thisara.finance_app || true
+              adb -s emulator-5554 shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity|com.thisara.finance_app' | tail -n 80 || true
+              adb -s emulator-5554 shell dumpsys package com.thisara.finance_app | grep -E 'versionName|versionCode|primaryCpuAbi|codePath' | head -n 30 || true
+              echo "::endgroup::"
+            fi
+            kill "$LOGCAT_PID" 2>/dev/null || true
+            wait "$LOGCAT_PID" 2>/dev/null || true
+            if [ "$TEST_STATUS" -ne 0 ]; then
+              exit "$TEST_STATUS"
+            fi
             # Reconnect after Flutter's integration test without killing the emulator's ADB server.
             timeout 15s adb start-server
             timeout 120s adb -s emulator-5554 wait-for-device
