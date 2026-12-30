@@ -494,7 +494,7 @@ class _EmailScreenState extends State<EmailScreen> {
   Widget build(BuildContext context) {
     final file = _file;
     final rows = <Widget>[
-      const Text('Google Apps Script runs in your Google account with Gmail read-only access and searches configured senders plus finance-related subjects. It saves the email JSON in Finance Email and bank PDF attachments in Finance Email/statements. Import the JSON here; import statement PDFs separately from Bank statements. The Drive export is not end-to-end encrypted, so do not share it. No cloud AI is used.'),
+      const Text('Google Apps Script runs in your Google account with Gmail read-only access and searches configured senders plus finance-related subjects. It saves the email JSON in Finance Email and bank PDF attachments in Finance Email/statements. Import the JSON here; import statement PDFs separately from Bank statements. The Drive export is not end-to-end encrypted, so do not share it. The importer has an optional cloud-AI path; keep its GEMINI_KEY unset until its assigned review is complete.'),
       CheckboxListTile(
         contentPadding: EdgeInsets.zero,
         value: _driveExportAcknowledged,
