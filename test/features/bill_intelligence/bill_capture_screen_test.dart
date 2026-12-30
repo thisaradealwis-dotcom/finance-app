@@ -77,7 +77,7 @@ void main() {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 800)),
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
 
     expect(pickedSources, [ImageSource.gallery]);
     expect(savedSources, [sourcePhoto.path]);
@@ -117,7 +117,7 @@ void main() {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 800)),
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
 
     expect(find.textContaining('OCR failed'), findsOneWidget);
     expect(engine.imagePath, isNotNull);
@@ -154,7 +154,7 @@ void main() {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 800)),
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
 
     expect(selectedSource, ImageSource.camera);
     expect(engine.language, BillOcrLanguage.sinhala);
