@@ -3,11 +3,13 @@ import 'package:flutter/material.dart';
 import '../email_file.dart';
 import '../email_rules.dart';
 import '../entry.dart';
+import '../store.dart';
 
 /// New, approved and rejected senders, and the rule for reading each one.
 class SendersScreen extends StatefulWidget {
-  const SendersScreen({super.key, required this.choices, this.file});
+  const SendersScreen({super.key, required this.choices, required this.store, this.file});
   final SenderChoices choices;
+  final Store store;
   final EmailFile? file;
 
   @override
@@ -22,7 +24,7 @@ class _SendersScreenState extends State<SendersScreen> {
 
   Future<void> _keep() async {
     try {
-      await _choices.save();
+      await _choices.save(widget.store);
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Not saved: $error')));
@@ -61,9 +63,7 @@ class _SendersScreenState extends State<SendersScreen> {
   }
 
   Future<void> _rule(String sender) async {
-    final suggested = widget.file?.suggested[sender];
-    final start = _choices.rules[sender] ??
-        (suggested == null ? const SenderRule(amountLabel: '') : SenderRule.fromJson(suggested));
+    final start = _choices.rules[sender] ?? const SenderRule(amountLabel: '');
     final rule = await showDialog<SenderRule>(
       context: context,
       builder: (_) => _RuleDialog(sender: sender, start: start, samples: _from(sender)),
@@ -131,13 +131,13 @@ class _SendersScreenState extends State<SendersScreen> {
     List<String> having(String status) =>
         [for (final e in _choices.status.entries) if (e.value == status) e.key]..sort();
     final rows = <Widget>[
-      Text(file == null ? 'Import the email file to see new senders.' : 'New senders: ${waiting.length}'),
+      Text(file == null ? 'Import the email file to see senders awaiting approval.' : 'Senders awaiting approval: ${waiting.length}'),
       for (final s in waiting) _tile(s),
       const SizedBox(height: 16),
       const Text('Approved'),
       for (final s in having(approved)) _tile(s),
       const SizedBox(height: 16),
-      const Text('Rejected. Label them NRF in Gmail to stop the copying.'),
+      const Text('Rejected. Apply the NRF label in Gmail to stop the script copying their emails.'),
       for (final s in having(rejected)) _tile(s),
       OutlinedButton(onPressed: _addRejected, child: const Text('Reject an address')),
     ];
