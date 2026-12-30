@@ -136,10 +136,20 @@ def import_statement():
         tap('Downloads', 'Downloads folder')
     tap('made-up-statement', 'picking the statement')
     see('Statement password', 'password question')
+    tap('Remember on this phone', 'remembering the statement password')
     type_in('test123')
     see('Check before saving', 'preview before saving')
     tap('Save', 'saving the statement')
     see('Sampath card: totals checked', 'statement saved')
+    tap('Choose statement PDF', 'choosing the same statement again')
+    if not find('made-up-statement'):
+        tap('Show roots', 'file places again')
+        tap('Downloads', 'Downloads folder again')
+    tap('made-up-statement', 'picking the same statement again')
+    see('Check before saving', 'opening the statement with the remembered password')
+    tap('Cancel', 'leaving the second import unsaved')
+    tap('Forget saved passwords', 'forgetting the remembered password')
+    see('Saved passwords removed', 'remembered password removed')
     adb('shell', 'input', 'keyevent', '4')
 
 

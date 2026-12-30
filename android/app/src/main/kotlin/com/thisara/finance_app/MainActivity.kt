@@ -183,7 +183,16 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "pick" -> pick(result)
-                    "text" -> text(call.argument<String>("password") ?: "", result)
+                    "text" -> text(
+                        call.argument<String>("password") ?: "",
+                        call.argument<Boolean>("remember") == true,
+                        result,
+                    )
+                    "savedPasswords" -> result.success(StatementPasswords(applicationContext).count())
+                    "forgetPasswords" -> {
+                        StatementPasswords(applicationContext).clear()
+                        result.success(null)
+                    }
                     "forget" -> {
                         forgetPickedStatement()
                         result.success(null)
@@ -610,22 +619,47 @@ class MainActivity : FlutterActivity() {
     }
 
     /** Reading a PDF is slow, so it runs away from the screen's thread. */
-    private fun text(password: String, result: MethodChannel.Result) {
+    private fun text(password: String, remember: Boolean, result: MethodChannel.Result) {
         Thread {
             try {
                 val statement = pickedStatementBytes
                     ?: throw IllegalStateException("No statement is selected")
-                val text = PDDocument.load(statement, password).use { document ->
-                    PDFTextStripper().apply { sortByPosition = true }.getText(document)
+                val saved = StatementPasswords(applicationContext)
+                val text = try {
+                    extract(statement, password)
+                } catch (error: InvalidPasswordException) {
+                    // Only try remembered values when the user has not typed one.
+                    if (password.isNotEmpty()) throw error
+                    saved.all().firstNotNullOfOrNull { previous ->
+                        try {
+                            extract(statement, previous)
+                        } catch (_: InvalidPasswordException) {
+                            null
+                        }
+                    } ?: throw error
+                }
+                // Save only a password that successfully opened the selected PDF.
+                // Failure to remember it must not prevent a one-time import.
+                if (remember && password.isNotEmpty()) {
+                    try {
+                        saved.add(password)
+                    } catch (_: Exception) {
+                        // Continue with the successfully read statement.
+                    }
                 }
                 runOnUiThread { result.success(text) }
-            } catch (e: InvalidPasswordException) {
+            } catch (error: InvalidPasswordException) {
                 runOnUiThread { result.error("password", "Password needed", null) }
-            } catch (e: Throwable) {
+            } catch (_: Throwable) {
                 runOnUiThread { result.error("failed", "The statement could not be read.", null) }
             }
         }.start()
     }
+
+    private fun extract(statement: ByteArray, password: String): String =
+        PDDocument.load(statement, password).use { document ->
+            PDFTextStripper().apply { sortByPosition = true }.getText(document)
+        }
 
     override fun onRequestPermissionsResult(
         code: Int,
