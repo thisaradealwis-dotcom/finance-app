@@ -48,6 +48,22 @@ class Backup {
   /// Append-only, duplicate-safe repayment history for cards, loans and leases.
   final List<Map<String, Object?>> liabilityPayments;
 
+  /// Returns this backup with remapped entries while retaining every other
+  /// durable dataset. Used when attachment filenames must be collision-safe.
+  Backup withEntries(List<Entry> replacementEntries) => Backup(
+        replacementEntries,
+        dues,
+        links,
+        accounts,
+        billItems,
+        smsSources,
+        smsSourceRules,
+        smsTemplates,
+        smsAudit,
+        smsOffers,
+        liabilityPayments,
+      );
+
   String encode() => jsonEncode({
         'app': 'finance_app',
         'format': 1,
