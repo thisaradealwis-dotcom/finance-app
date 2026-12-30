@@ -57,6 +57,7 @@ void main() {
           return 'private-receipt.jpg';
         },
         readPhoto: (_) async => savedPhoto.readAsBytes(),
+        temporaryDirectoryProvider: () async => temporaryDirectory,
         photoPreviewBuilder: (_) => const SizedBox(width: 100, height: 100),
         ocrEngine: engine,
         pickImage: (source) async {
@@ -97,6 +98,7 @@ void main() {
       home: BillCaptureScreen(
         keepPhoto: (_) async => 'private-receipt.jpg',
         readPhoto: (_) async => savedPhoto.readAsBytes(),
+        temporaryDirectoryProvider: () async => temporaryDirectory,
         ocrEngine: engine,
         pickImage: (_) async => XFile(sourcePhoto.path),
         onConfirm: (_) {},
@@ -123,6 +125,7 @@ void main() {
       home: BillCaptureScreen(
         keepPhoto: (_) async => 'private-receipt.jpg',
         readPhoto: (_) async => savedPhoto.readAsBytes(),
+        temporaryDirectoryProvider: () async => temporaryDirectory,
         ocrEngine: engine,
         pickImage: (source) async {
           selectedSource = source;
