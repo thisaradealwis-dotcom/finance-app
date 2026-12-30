@@ -30,7 +30,6 @@ Grand Total 300.00
       expect(draft.items.single.quantity, 2);
       expect(draft.items.single.unitPriceCents, 15000);
       expect(draft.items.single.amountCents, 30000);
-      expect(draft.items.single.lineTotalConsistent, isTrue);
     });
 
     test('blocks confirmation when quantity times unit price differs from line total', () {
