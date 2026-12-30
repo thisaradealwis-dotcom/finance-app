@@ -884,6 +884,25 @@ class Store {
     });
   }
 
+  Future<bool> hasLiabilityPayment(String sourceFingerprint) async {
+    final rows = await _db.query(
+      'liability_payments',
+      columns: ['id'],
+      where: 'source_fingerprint = ?',
+      whereArgs: [sourceFingerprint],
+      limit: 1,
+    );
+    return rows.isNotEmpty;
+  }
+
+  Future<List<Map<String, Object?>>> liabilityPayments() async {
+    final rows = await _db.query(
+      'liability_payments',
+      orderBy: 'occurred_on DESC, created_at DESC',
+    );
+    return rows.map((row) => Map<String, Object?>.from(row)).toList();
+  }
+
   Future<void> archiveFinancialAccount(String id) async {
     if (id.trim().isEmpty) return;
     await _db.update('financial_accounts', {
