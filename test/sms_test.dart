@@ -106,4 +106,20 @@ void main() {
       'LKR 1,000.00 card XXXX A/C XXXX [link] Rs25,000',
     );
   });
+  test('liability payment fingerprints are stable and unique per SMS', () {
+    final first = readLiabilityPayment(
+      sms('BANK', 'Credit card payment of LKR 1,250.00 received'),
+    )!;
+    final same = readLiabilityPayment(
+      sms('BANK', 'Credit card payment of LKR 1,250.00 received'),
+    )!;
+    final different = readLiabilityPayment(
+      sms('BANK', 'Credit card payment of LKR 1,300.00 received'),
+    )!;
+    expect(first.fingerprint, same.fingerprint);
+    expect(first.id, same.id);
+    expect(first.fingerprint, isNot(different.fingerprint));
+    expect(first.id, startsWith('sms-liability-'));
+  });
+
 }
