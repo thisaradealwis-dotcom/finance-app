@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../features/bill_intelligence/bill_capture_screen.dart';
+import '../features/bill_intelligence/bill_expense_save_screen.dart';
+import '../features/bill_intelligence/tesseract_bill_ocr_engine.dart';
+
 import '../entry.dart';
 import '../features/debt_payoff/debt_payoff.dart';
 import '../features/debt_payoff/debt_payoff_screen.dart';
@@ -350,6 +354,39 @@ class MoreScreen extends StatelessWidget {
     _open(context, DebtPayoffScreen(debts: debts, onConfirmDebts: (_) {}));
   }
 
+  void _scanBill(BuildContext context) {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => BillCaptureScreen(
+        keepPhoto: store.keepBill,
+        readPhotoBytes: store.readBillBytes,
+        deletePhoto: store.removeBill,
+        ocrEngine: TesseractBillOcrEngine(),
+        onConfirm: (result) => _saveBill(context, result),
+      ),
+    ));
+  }
+
+  Future<bool> _saveBill(
+    BuildContext context,
+    BillIntelligenceResult result,
+  ) async {
+    final saved = await Navigator.of(context).push<Entry>(
+      MaterialPageRoute(
+        builder: (_) => BillExpenseSaveScreen(
+          result: result,
+          saveBillExpense: store.saveBillExpense,
+        ),
+      ),
+    );
+    if (saved != null && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Verified bill expense saved.')),
+      );
+      return true;
+    }
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('More')),
@@ -360,6 +397,8 @@ class MoreScreen extends StatelessWidget {
         const SizedBox(height: 6),
         const Text('Bills, long-term planning, statement matching and app controls.', style: TextStyle(color: _muted)),
         const SizedBox(height: 16),
+        _MoreTile(icon: Icons.document_scanner_outlined, title: 'Scan a bill', detail: 'Capture a photo, extract item lines and verify the total',
+          onTap: () => _scanBill(context)),
         _MoreTile(icon: Icons.credit_card_rounded, title: 'Credit cards, loans & leases', detail: 'Outstanding balances and monthly commitments',
           onTap: () => _open(context, FinancialAccountsScreen(store: store))),
         _MoreTile(icon: Icons.trending_down_rounded, title: 'Debt payoff plan', detail: 'What to pay each month, using your saved cards and loans',
