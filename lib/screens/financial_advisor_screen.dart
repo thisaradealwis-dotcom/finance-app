@@ -97,7 +97,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                   child: ListTile(
                     leading: Icon(Icons.phonelink_lock_outlined),
                     title: Text('Private, on-device analysis'),
-                    subtitle: Text('Calculations use records stored on this phone. No financial records are sent to a cloud AI service.'),
+                    subtitle: Text('Rule-based analysis and statistical patterns run on this phone. No financial records are sent to a cloud AI service; this is not a generative AI chat model.'),
                   ),
                 ),
                 _summary(data.basic),
