@@ -322,7 +322,7 @@ def share_email(mode, approve=False, duplicate=False):
         "PickMe Trip Receipt\n"
         "Trip ID - 1000000002\n"
         "March 6, 2026\n"
-        "RIDES\n"
+        "FLASH\n"
         "Estimated Fare LKR 200.00\n"
         "Actual Fare LKR 250.00\n"
         "Total Trip Fare LKR 250.00\n"
@@ -355,10 +355,10 @@ def share_email(mode, approve=False, duplicate=False):
     tap('Activity', 'checking shared receipt ledger state')
     time.sleep(2)
     if approve:
-        see('Transport', 'approved receipt appears in the ledger')
+        see('PickMe delivery', 'approved receipt appears in the ledger')
     elif duplicate:
-        see('Transport', 'existing approved receipt remains in the ledger')
-    elif find('Transport'):
+        see('PickMe delivery', 'existing approved receipt remains in the ledger')
+    elif find('PickMe delivery'):
         fail('shared receipt was saved before user approval')
     else:
         print('ok: unapproved shared receipt was not saved')
