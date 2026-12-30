@@ -51,6 +51,7 @@ class BillCaptureScreen extends StatefulWidget {
     this.pickImage,
     this.photoPreviewBuilder,
     this.temporaryDirectoryProvider,
+    this.onPreparationErrorType,
   });
 
   final Future<String> Function(String sourcePath) keepPhoto;
@@ -60,6 +61,7 @@ class BillCaptureScreen extends StatefulWidget {
   final BillImagePicker? pickImage;
   final Widget Function(Uint8List bytes)? photoPreviewBuilder;
   final Future<Directory> Function()? temporaryDirectoryProvider;
+  final ValueChanged<String>? onPreparationErrorType;
 
   @override
   State<BillCaptureScreen> createState() => _BillCaptureScreenState();
@@ -152,9 +154,7 @@ class _BillCaptureScreenState extends State<BillCaptureScreen> {
         });
       }
     } catch (error) {
-      // Log only the exception type during diagnostics; never log paths,
-      // receipt contents, or attachment data.
-      print('Bill OCR preparation failed: ${error.runtimeType}');
+      widget.onPreparationErrorType?.call(error.runtimeType.toString());
       if (!mounted) return;
       setState(() {
         _busy = false;
