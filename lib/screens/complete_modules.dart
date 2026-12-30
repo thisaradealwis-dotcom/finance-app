@@ -370,6 +370,7 @@ class MoreScreen extends StatelessWidget {
       builder: (_) => BillCaptureScreen(
         keepPhoto: store.keepBill,
         readPhotoBytes: store.readBillBytes,
+        deletePhoto: store.removeBill,
         ocrEngine: TesseractBillOcrEngine(),
         onConfirm: (result) => _saveBill(context, result),
       ),
