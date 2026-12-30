@@ -59,6 +59,22 @@ def see(label, step):
     fail(f'{step}: "{label}" is not on the screen')
 
 
+def is_home(xml):
+    return 'MONTH OVERVIEW' in xml or 'THIS MONTH' in xml
+
+
+def see_home(step):
+    for attempt in range(8):
+        for label in ('MONTH OVERVIEW', 'THIS MONTH'):
+            at = find(label)
+            if at:
+                print('ok:', step)
+                return at
+        time.sleep(1)
+    print(screen()[:20000])
+    fail(f'{step}: home screen marker was not found')
+
+
 def tap(label, step):
     x, y = see(label, step)
     adb('shell', 'input', 'tap', str(x), str(y))
@@ -71,7 +87,7 @@ def start(step, expect_home=True):
     adb('shell', 'am', 'start', '-W', '-n', PKG + '/.MainActivity')
     alive(step, 10)
     if expect_home:
-        see('THIS MONTH', step)
+        see_home(step)
 
 
 def type_in(text):
@@ -121,7 +137,7 @@ def backup_file():
     tap('Restore', 'restoring')
     if find('Restore this backup?'):
         fail('the restore question did not close')
-    see('THIS MONTH', 'back on Home after restoring')
+    see_home('back on Home after restoring')
 
 
 def waiting_jobs():
@@ -210,7 +226,7 @@ def app_lock():
     """Turns the lock on, restarts, and unlocks with the phone's PIN."""
     adb('shell', 'locksettings', 'set-pin', '1234')
     start_app()
-    see('THIS MONTH', 'start with a PIN set')
+    see_home('start with a PIN set')
     tap('More', 'More tab')
     tap('Settings', 'settings')
     tap('App lock', 'asking to turn the lock on')
@@ -227,15 +243,15 @@ def app_lock():
     start_app()
     # Wait for the PIN question itself: an empty screen proves nothing.
     see('Unlock to continue', 'PIN asked after a restart')
-    if 'THIS MONTH' in screen():
+    if is_home(screen()):
         print(screen()[:20000])
         fail('records visible while locked')
     type_in('1234')
-    see('THIS MONTH', 'unlocked')
+    see_home('unlocked')
     adb('shell', 'locksettings', 'clear', '--old', '1234')
     start_app()
     see('My Finance is locked', 'stays locked when the phone PIN is removed')
-    if 'THIS MONTH' in screen():
+    if is_home(screen()):
         print(screen()[:20000])
         fail('records visible without a phone PIN')
 
