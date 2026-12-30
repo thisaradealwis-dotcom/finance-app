@@ -16,8 +16,10 @@ dependencies {
     implementation("net.zetetic:sqlcipher-android:4.22.0@aar")
     implementation("androidx.sqlite:sqlite:2.7.0")
     implementation("androidx.work:work-runtime-ktx:2.10.1")
-    androidTestImplementation("androidx.test:runner:1.6.2")
-    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    // Flutter integration_test pins androidx.test:runner 1.3.0 in debugRuntimeClasspath.
+    // Keep instrumentation dependencies aligned across variants to avoid Gradle consistent-resolution conflicts.
+    androidTestImplementation("androidx.test:runner:1.3.0")
+    androidTestImplementation("androidx.test.ext:junit:1.1.3")
 }
 
 configurations.all {
