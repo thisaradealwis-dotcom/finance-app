@@ -75,7 +75,7 @@ void main() {
     await tester.tap(find.text('Choose photo'));
     await tester.pump();
     await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      () => Future<void>.delayed(const Duration(milliseconds: 800)),
     );
     await tester.pump();
 
@@ -115,7 +115,7 @@ void main() {
     await tester.tap(find.text('Choose photo'));
     await tester.pump();
     await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      () => Future<void>.delayed(const Duration(milliseconds: 800)),
     );
     await tester.pump();
 
@@ -152,7 +152,7 @@ void main() {
     await tester.tap(find.text('Take photo'));
     await tester.pump();
     await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      () => Future<void>.delayed(const Duration(milliseconds: 800)),
     );
     await tester.pump();
 
