@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:finance_app/email.dart';
 import 'package:finance_app/email_file.dart';
 import 'package:flutter_test/flutter_test.dart';
 
