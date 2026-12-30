@@ -151,7 +151,10 @@ class _BillCaptureScreenState extends State<BillCaptureScreen> {
           _error = 'The photo was saved privately, but OCR failed. You can retry or enter text manually.';
         });
       }
-    } catch (_) {
+    } catch (error) {
+      // Log only the exception type during diagnostics; never log paths,
+      // receipt contents, or attachment data.
+      debugPrint('Bill OCR preparation failed: ${error.runtimeType}');
       if (!mounted) return;
       setState(() {
         _busy = false;
