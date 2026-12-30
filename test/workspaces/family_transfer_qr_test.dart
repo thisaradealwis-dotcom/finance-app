@@ -63,6 +63,17 @@ void main() {
     expect(FamilyTransferQr.parse(malformedHash, now: now), isNull);
     expect(
       FamilyTransferQr.parse(
+        Uri.parse('${uri.toString()}&unexpected=value'),
+        now: now,
+      ),
+      isNull,
+    );
+    expect(
+      FamilyTransferQr.parse(Uri.parse('${uri.toString()}#fragment'), now: now),
+      isNull,
+    );
+    expect(
+      FamilyTransferQr.parse(
         Uri.parse('https://example.com/?${uri.query}'),
         now: now,
       ),
