@@ -110,6 +110,11 @@ class EncryptedBackupRestorer {
       }
       rethrow;
     } finally {
+      // The decoded attachment payloads are plaintext in memory only for the
+      // duration of this restore attempt.
+      for (final bytes in bundle.attachments.values) {
+        bytes.fillRange(0, bytes.length, 0);
+      }
       try {
         if (await staging.exists()) await staging.delete(recursive: true);
       } catch (_) {
