@@ -1,38 +1,27 @@
-# Google Apps Script email export for Finance App
+# Email to app: set up (once per person, about 10 minutes)
 
-This optional import source runs in your own Google account. Finance App does not sign in to Gmail or connect to your mailbox.
+1. On your phone open Chrome, go to `script.google.com`, turn on **Desktop site**, and press **New project**. Name it `My Finance Email`.
+2. Gear icon (**Project Settings**): tick **Show "appsscript.json" manifest file in editor**.
+3. In the editor open `appsscript.json`, delete everything, paste our `appsscript.json`.
+4. Open `Code.gs`, delete everything, paste our `Code.gs`. Press **Save**.
+5. Choose the function **setup** and press **Run**.
+6. Google asks for permission. It warns the app is unverified because you wrote it for yourself: **Advanced → Go to My Finance Email → Allow**.
+7. The log shows how many emails were found per sender. A `0` means that address is wrong or sent nothing in 35 days.
+8. To read older mail, choose **importHistory** and press **Run** once. It continues by itself.
+9. In the app: **More → Email receipts → Import email file → Drive → Finance Email**. Pick `finance-email.json` (last 35 days) or a `finance-email-history` file.
 
-## What it does
-- Requests Google's Gmail read-only permission. That OAuth scope is mailbox-wide read-only access, although this script queries only the configured senders and finance-related subject terms.
-- Every hour, exports the last 35 days of selected finance-related emails to `Finance Email/finance-email.json`.
-- Includes configured receipt and bank senders, plus limited new senders found by finance-related subject words.
-- Can create one-time history exports from 1 April 2025. Run `importHistory` once; the script continues in batches.
-- Saves statement PDF attachments in `Finance Email/statements` for separate import through Bank Statements.
-- Never sends or deletes email. It does not add labels or change your mailbox.
-- Does not use Gemini or any external AI service. Sender reading rules are created and approved locally in Finance App.
+It then runs every hour. Statement PDFs are in **Finance Email → statements**; import them in **Bank statements**.
 
-## Setup
-1. Open [script.google.com](https://script.google.com) in Chrome. On a phone, enable **Desktop site**.
-2. Create a project named **My Finance Email**.
-3. In Project Settings, enable **Show appsscript.json manifest file in editor**.
-4. Replace the manifest with this folder's `appsscript.json`.
-5. Replace `Code.gs` with this folder's `Code.gs`, then save.
-6. Select `setup` and press **Run**. Review Google's permissions before allowing Gmail read-only and Drive file access.
-7. Check the execution log for sender counts.
-8. To export older messages, select `importHistory` and run it once.
-9. In Finance App, open **More → Email receipts**, acknowledge the Drive-export privacy notice, and choose **Import email file**. Select `finance-email.json` from **Finance Email**. History exports are named `finance-email-history-YYYY.json`.
+## New senders
+New senders are found only when the subject says receipt, invoice, bill, statement or payment. Mail from personal addresses (gmail, yahoo and similar) is never picked up. Approve or reject each one in the app. To stop the script copying a rejected sender, label one of their emails **NRF** in Gmail (create the label once; a browser may be needed).
 
-## Sender controls
-- New senders are found only when the subject contains receipt, invoice, bill, statement or payment terms.
-- Personal email domains are excluded from new-sender discovery.
-- In Finance App, review each sender. Approve or reject it, then create and test a reading rule locally before accepting it.
-- To stop the script copying a rejected sender, label one of their messages **NRF** in Gmail. The app's rejection setting alone does not change Gmail.
+## Optional AI suggestions
+1. Get a key at `aistudio.google.com`.
+2. In the script: **Project Settings → Script Properties → Add**: name `GEMINI_KEY`, value your key. Never paste the key anywhere else.
+3. Add your name and street to `MASK_WORDS` in `Code.gs`.
 
-## Data protection — read before using
-The JSON export and statement PDFs are stored in your Google Drive. They are **not end-to-end encrypted by Finance App**. Google applies its own Drive security and encryption, but Google Drive and anyone you share the files with may be able to access their contents. Do not share the folder or files.
+One example email per new sender is sent, with all digits changed to 9, email addresses and greetings hidden. **Names elsewhere in the text can still go.** On the free tier Google may read and use it. Without a key everything else works; you fill the rule yourself in the app.
 
-The script filters common credential and security-code patterns and masks long card numbers, but automated filtering cannot guarantee that every sensitive field is removed. Review the scope and contents before using real mailbox data. The app re-checks imported email text locally and discards messages that match its sensitive-content rules.
+**To stop:** delete the project, or remove it at `myaccount.google.com/permissions`, and delete the Drive folder.
 
-The script uses an hourly trigger only after you explicitly run `setup`. To stop collection, delete the trigger in Apps Script or delete the project, revoke its Google account access, and remove the Drive folder and exports.
-
-**Test with synthetic email data first. Do not use real financial data until the project's security gates are approved.**
+**Know this:** the files in Drive are not encrypted. Turn on 2-step verification. Give your wife a copy of the project without your key.
