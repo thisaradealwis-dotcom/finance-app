@@ -263,6 +263,15 @@ class _EmailScreenState extends State<EmailScreen> {
       });
 
   Future<void> _matchLiabilityReceipt(Receipt receipt) async {
+    final digest = await Sha256().hash(utf8.encode(
+      '${receipt.id}|${receipt.amountCents}|${formatDate(receipt.date)}|${receipt.kind.name}',
+    ));
+    final fingerprint = base64UrlEncode(digest.bytes).replaceAll('=', '');
+    final sourceFingerprint = 'email-$fingerprint';
+    if (await widget.store.hasLiabilityPayment(sourceFingerprint)) {
+      if (mounted) setState(() => _added.add(receipt.id));
+      return;
+    }
     final freshAccounts = await widget.store.financialAccounts();
     if (!mounted) return;
     setState(() => _liabilityAccounts = freshAccounts);
@@ -394,14 +403,10 @@ class _EmailScreenState extends State<EmailScreen> {
 
     setState(() => _busy = true);
     try {
-      final digest = await Sha256().hash(utf8.encode(
-        '${receipt.id}|${receipt.amountCents}|${formatDate(receipt.date)}|${receipt.kind.name}',
-      ));
-      final fingerprint = base64UrlEncode(digest.bytes).replaceAll('=', '');
       await widget.store.recordLiabilityPayment(
         id: 'email-liability-$fingerprint',
         accountId: selectedAccountId!,
-        sourceFingerprint: 'email-$fingerprint',
+        sourceFingerprint: sourceFingerprint,
         paymentKind: receipt.kind == ReceiptKind.cardRepayment
             ? 'cardRepayment'
             : 'loanRepayment',
