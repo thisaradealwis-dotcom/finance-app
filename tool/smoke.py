@@ -289,6 +289,17 @@ def main():
     adb('shell', 'input', 'keyevent', '4')
     tap('Tax report', 'tax report')
     see('Tax report', 'tax screen')
+    tap('Fill from my records', 'filling tax from records')
+    if find('Which of these are taxable'):
+        tap('Cancel', 'closing the income list')
+    else:
+        see('No income records', 'no income for the year')
+    adb('shell', 'input', 'keyevent', '4')
+    tap('Bills to match', 'bills to match')
+    see('Nothing is waiting', 'bills screen')
+    adb('shell', 'input', 'keyevent', '4')
+    tap('Spending observations', 'observations')
+    see('Things to check', 'suggestions shown')
     adb('shell', 'input', 'keyevent', '4')
     tap('Email receipts', 'email receipts')
     see('Read receipt', 'email receipt screen')

@@ -11,7 +11,7 @@ bool backupIsOld(int lastMillis, DateTime now) =>
     now.millisecondsSinceEpoch - lastMillis > const Duration(days: 7).inMilliseconds;
 
 /// All records and bills as text, to move them to a new install or phone.
-/// Bill photos are not included; item-level bill details are included.
+/// Bill photos travel beside this text in the backup zip file.
 class Backup {
   Backup(
     this.entries,
@@ -19,6 +19,7 @@ class Backup {
     this.links = const [],
     this.accounts = const [],
     this.billItems = const [],
+    this.extras = const {},
   ]);
 
   final List<Entry> entries;
@@ -31,6 +32,19 @@ class Backup {
   /// Verified line items. Their parent expense records remain in [entries].
   final List<BillItemRecord> billItems;
 
+  /// SMS sender choices and saved offers by table name, and settings files
+  /// under "files". Older backups have none.
+  final Map<String, Object?> extras;
+
+  Backup withFiles(Map<String, String> files) => Backup(entries, dues, links,
+      accounts, billItems, {...extras, if (files.isNotEmpty) 'files': files});
+
+  /// The settings files held, keeping only text.
+  Map<String, String> get files => {
+        for (final f in ((extras['files'] is Map ? extras['files'] as Map : const {})).entries)
+          if (f.key is String && f.value is String) f.key as String: f.value as String
+      };
+
   String encode() => jsonEncode({
         'app': 'finance_app',
         'format': 1,
@@ -39,6 +53,7 @@ class Backup {
         'links': [for (final l in links) l.toMap()],
         'accounts': accounts,
         'bill_items': [for (final item in billItems) item.toMap()],
+        if (extras.isNotEmpty) 'extras': extras,
       });
 
   /// Throws [FormatException] unless every row is usable and uniquely keyed.
@@ -190,7 +205,9 @@ class Backup {
         if (itemTotal != null && itemTotal != entry.amountCents) throw bad;
       }
 
-      return Backup(entries, dues, links, accounts, items);
+      final extras = data['extras'];
+      return Backup(entries, dues, links, accounts, items,
+          extras is Map ? Map<String, Object?>.from(extras) : const {});
     } on TypeError {
       throw bad;
     } on FormatException {

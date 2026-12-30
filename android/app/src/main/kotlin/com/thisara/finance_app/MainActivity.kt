@@ -46,6 +46,9 @@ class MainActivity : FlutterActivity() {
     private var saving: MethodChannel.Result? = null
     private var savingText = ""
     private var opening: MethodChannel.Result? = null
+    private var savingBills: List<String>? = null
+    private var savingBillDir = ""
+    private var openingBundle = false
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -81,6 +84,21 @@ class MainActivity : FlutterActivity() {
                         result,
                     )
                     "open" -> openFile(result)
+                    "saveBackup" -> {
+                        savingBills = call.argument<List<String>>("bills") ?: emptyList()
+                        savingBillDir = call.argument<String>("billDir") ?: ""
+                        saveFile(
+                            call.argument<String>("name") ?: "finance-backup.zip",
+                            call.argument<String>("text") ?: "",
+                            result,
+                            "application/zip",
+                        )
+                    }
+                    "openBackup" -> {
+                        openingBundle = true
+                        openFile(result)
+                    }
+                    "keepBills" -> keepBills(call.arguments as String, result)
                     "lastSaved" -> result.success(settings().getLong("lastBackup", 0L))
                     else -> result.notImplemented()
                 }
@@ -309,7 +327,12 @@ class MainActivity : FlutterActivity() {
     }
 
     /** The chooser includes Google Drive, so the app itself needs no internet. */
-    private fun saveFile(name: String, text: String, result: MethodChannel.Result) {
+    private fun saveFile(
+        name: String,
+        text: String,
+        result: MethodChannel.Result,
+        type: String = "application/json",
+    ) {
         if (saving != null) {
             result.error("busy", "Already saving", null)
             return
@@ -318,7 +341,7 @@ class MainActivity : FlutterActivity() {
         savingText = text
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
-            .setType("application/json")
+            .setType(type)
             .putExtra(Intent.EXTRA_TITLE, name)
         try {
             startActivityForResult(intent, saveCode)
@@ -348,19 +371,29 @@ class MainActivity : FlutterActivity() {
     private fun writeBackup(uri: Uri?) {
         val result = saving ?: return
         val text = savingText
+        val bills = savingBills
+        val billDir = savingBillDir
         saving = null
         savingText = ""
+        savingBills = null
         if (uri == null) {
-            result.success(false)
+            result.success(if (bills == null) false else null)
             return
         }
         Thread {
             try {
                 val stream = contentResolver.openOutputStream(uri, "wt")
                     ?: throw IllegalStateException("The file could not be written")
-                stream.use { it.write(text.toByteArray()) }
+                val photos = stream.use {
+                    if (bills == null) {
+                        it.write(text.toByteArray())
+                        0
+                    } else {
+                        BackupZip.write(it, text, File(billDir), bills)
+                    }
+                }
                 settings().edit().putLong("lastBackup", System.currentTimeMillis()).apply()
-                runOnUiThread { result.success(true) }
+                runOnUiThread { result.success(if (bills == null) true else photos) }
             } catch (e: Exception) {
                 runOnUiThread { result.error("failed", e.message, null) }
             }
@@ -369,7 +402,9 @@ class MainActivity : FlutterActivity() {
 
     private fun readBackup(uri: Uri?) {
         val result = opening ?: return
+        val bundle = openingBundle
         opening = null
+        openingBundle = false
         if (uri == null) {
             result.success(null)
             return
@@ -378,18 +413,40 @@ class MainActivity : FlutterActivity() {
             try {
                 val source = contentResolver.openInputStream(uri)
                     ?: throw IllegalStateException("The file could not be opened")
-                val bytes = java.io.ByteArrayOutputStream()
-                source.use { input ->
-                    val buffer = ByteArray(65536)
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        check(bytes.size() + count <= 20 * 1024 * 1024) { "The file is too large" }
-                        bytes.write(buffer, 0, count)
+                val text = source.use { input ->
+                    if (bundle) {
+                        BackupZip.read(input, restoredBills())
+                    } else {
+                        BackupZip.bytes(input, 20L * 1024 * 1024).toString("UTF-8")
                     }
                 }
-                val text = bytes.toString("UTF-8")
                 runOnUiThread { result.success(text) }
+            } catch (e: Exception) {
+                runOnUiThread { result.error("failed", e.message, null) }
+            }
+        }.start()
+    }
+
+    /** Photos of an opened backup wait here until the user says restore. */
+    private fun restoredBills() = File(cacheDir, "restore_bills")
+
+    private fun keepBills(path: String, result: MethodChannel.Result) {
+        Thread {
+            try {
+                val target = File(path).canonicalFile
+                check(target.path.startsWith(File(applicationInfo.dataDir).canonicalPath)) {
+                    "Not the app's own folder"
+                }
+                var kept = 0
+                restoredBills().listFiles()?.forEach {
+                    val to = File(target, it.name)
+                    if (!to.exists()) {
+                        it.copyTo(to)
+                        kept++
+                    }
+                }
+                restoredBills().deleteRecursively()
+                runOnUiThread { result.success(kept) }
             } catch (e: Exception) {
                 runOnUiThread { result.error("failed", e.message, null) }
             }

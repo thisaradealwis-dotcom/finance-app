@@ -425,7 +425,7 @@ class SettingsScreen extends StatelessWidget {
           _SettingsItem(icon: Icons.lock_outline_rounded, title: 'Encryption status',
             detail: 'Records and bill photos are not encrypted by the app. Use a screen lock on your phone and turn on App lock above. Android cloud backup of this app is off.'),
           _SettingsItem(icon: Icons.backup_outlined, title: 'Backup and restore',
-            detail: 'On Home, open the menu and save a backup file, for example to Google Drive. It is plain text. It leaves out bill photos, SMS senders and offers.'),
+            detail: 'On Home, open the menu and save a backup file, for example to Google Drive. The zip file holds records, bill photos and sender choices. It is not encrypted. Statement passwords are not included.'),
         ]),
         SizedBox(height: 18),
         _SettingsSection(title: 'Automation & integrations', items: [

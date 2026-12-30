@@ -8,6 +8,7 @@ import '../export.dart';
 import '../files.dart';
 import '../reminders.dart';
 import '../store.dart';
+import '../app_files.dart';
 import 'dues_screen.dart';
 import 'entry_form.dart';
 import 'sms_screen.dart';
@@ -110,7 +111,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _copyBackup() async {
     try {
-      final backup = await widget.store.backup();
+      final backup = (await widget.store.backup()).withFiles(await readAppFiles());
       await copyPrivately(backup.encode());
       if (mounted) _say('Backup copied. It is plain text and contains financial data; store it securely.');
     } catch (error) {
@@ -120,11 +121,19 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _saveBackup() async {
     try {
-      final backup = await widget.store.backup();
-      final name = 'finance-backup-${formatDate(DateTime.now())}.json';
-      if (!await saveTextFile(name, backup.encode())) return;
+      final backup = (await widget.store.backup()).withFiles(await readAppFiles());
+      final name = 'finance-backup-${formatDate(DateTime.now())}.zip';
+      final bills = [
+        for (final e in backup.entries)
+          if (!e.deleted && e.billFile.isNotEmpty) e.billFile
+      ];
+      final photos = await saveBackupFile(
+          name, backup.encode(), widget.store.billDir.path, bills);
+      if (photos == null) return;
       if (!mounted) return;
-      _say('Backup saved. Anyone who opens the file can read it.');
+      _say(photos < bills.length
+          ? 'Backup saved, but ${bills.length - photos} bill photos are missing on this phone.'
+          : 'Backup saved with $photos bill photos. Anyone who opens the file can read it.');
       await _load();
     } catch (error) {
       if (mounted) _say('Could not save the backup: $error');
@@ -133,8 +142,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _restoreFile() async {
     try {
-      final text = await openTextFile();
-      if (text != null) await _restoreText(text);
+      final text = await openBackupFile();
+      if (text == null || !await _restoreText(text)) return;
+      await keepRestoredBills(widget.store.billDir.path);
     } catch (error) {
       if (mounted) _say('Could not open the file: $error');
     }
@@ -145,32 +155,36 @@ class _HomeScreenState extends State<HomeScreen> {
     await _restoreText(data?.text ?? '');
   }
 
-  Future<void> _restoreText(String text) async {
+  /// True when the user said yes and the records were restored.
+  Future<bool> _restoreText(String text) async {
     try {
       final backup = Backup.decode(text);
-      if (!mounted) return;
+      if (!mounted) return false;
       final yes = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Restore this backup?'),
           content: Text('${backup.entries.length} records and ${backup.dues.length} bills. '
-              'Newer changes on this phone are kept. Bill photos are not included. The backup is plain text; keep it private.'),
+              'Newer changes on this phone are kept. Bill photos come from a .zip backup file. The backup is not encrypted; keep it private.'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
             FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Restore')),
           ],
         ),
       );
-      if (yes != true) return;
+      if (yes != true) return false;
       final changed = await widget.store.restore(backup);
-      if (!mounted) return;
+      await restoreAppFiles(backup.files);
+      if (!mounted) return true;
       _say('Restored $changed rows.');
       await _load();
+      return true;
     } on FormatException {
       if (mounted) _say('This is not a complete backup. Nothing was changed.');
     } catch (error) {
       if (mounted) _say('Could not restore: $error');
     }
+    return false;
   }
 
   @override
