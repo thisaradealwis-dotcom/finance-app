@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
@@ -16,13 +17,15 @@ class BillIntelligenceScreen extends StatefulWidget {
     required this.ocrText,
     required this.onConfirm,
     this.photoPath,
+    this.photoBytes,
     this.photoPreviewBuilder,
   });
 
   final String ocrText;
   final ValueChanged<BillOcrDraft> onConfirm;
   final String? photoPath;
-  final Widget Function(String path)? photoPreviewBuilder;
+  final Uint8List? photoBytes;
+  final Widget Function(Uint8List bytes)? photoPreviewBuilder;
 
   @override
   State<BillIntelligenceScreen> createState() => _BillIntelligenceScreenState();
@@ -87,7 +90,7 @@ class _BillIntelligenceScreenState extends State<BillIntelligenceScreen> {
             'quantities and prices. Nothing is saved until you confirm.',
           ),
           const SizedBox(height: 16),
-          if (widget.photoPath != null) ...[
+          if (widget.photoBytes != null || widget.photoPath != null) ...[
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(10),
@@ -102,14 +105,22 @@ class _BillIntelligenceScreenState extends State<BillIntelligenceScreen> {
                     InteractiveViewer(
                       minScale: 1,
                       maxScale: 4,
-                      child: widget.photoPreviewBuilder?.call(widget.photoPath!) ??
-                          Image.file(
-                            File(widget.photoPath!),
-                            fit: BoxFit.contain,
-                            errorBuilder: (_, __, ___) => const Text(
-                              'The original photo could not be displayed. The private attachment is retained.',
+                      child: widget.photoBytes != null
+                          ? widget.photoPreviewBuilder?.call(widget.photoBytes!) ??
+                              Image.memory(
+                                widget.photoBytes!,
+                                fit: BoxFit.contain,
+                                errorBuilder: (_, __, ___) => const Text(
+                                  'The original photo could not be displayed. The encrypted attachment is retained.',
+                                ),
+                              )
+                          : Image.file(
+                              File(widget.photoPath!),
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, __, ___) => const Text(
+                                'The original photo could not be displayed. The private attachment is retained.',
+                              ),
                             ),
-                          ),
                     ),
                   ],
                 ),
