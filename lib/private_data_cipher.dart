@@ -34,14 +34,19 @@ class PrivateDataCipher {
     if (rawKey.length != 32) {
       throw const FormatException('The database key has an invalid length.');
     }
-    return Hkdf(
-      hmac: Hmac.sha256(),
-      outputLength: 32,
-    ).deriveKey(
-      secretKey: SecretKey(rawKey),
-      nonce: const [],
-      info: utf8.encode('finance-private-settings-v1'),
-    );
+    try {
+      return await Hkdf(
+        hmac: Hmac.sha256(),
+        outputLength: 32,
+      ).deriveKey(
+        secretKey: SecretKey(rawKey),
+        nonce: const [],
+        info: utf8.encode('finance-private-settings-v1'),
+      );
+    } finally {
+      // Do not leave the decoded database key copy live after HKDF completes.
+      rawKey.fillRange(0, rawKey.length, 0);
+    }
   }
 
   static Future<Uint8List> encryptBytes(
