@@ -32,6 +32,20 @@ Grand Total 300.00
       expect(draft.items.single.amountCents, 30000);
     });
 
+    test('blocks confirmation when quantity times unit price differs from line total', () {
+      final parsed = BillTextParser().parse('''
+Rice 2 x 150.00 350.00
+Grand Total 350.00
+''');
+      final checked = parsed.copyWith(items: [
+        parsed.items.single.copyWith(verified: true),
+      ]);
+
+      expect(checked.totalMatches, isTrue);
+      expect(checked.items.single.lineTotalConsistent, isFalse);
+      expect(checked.canConfirm, isFalse);
+    });
+
     test('keeps tax and discount as adjustments, not purchased products', () {
       final draft = BillTextParser().parse('''
 Tea 180.00
