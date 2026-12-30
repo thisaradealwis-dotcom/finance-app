@@ -110,7 +110,7 @@ class Store {
     final db = await openDatabase(
       databasePath,
       password: databaseKey,
-      version: 11,
+      version: 12,
       onCreate: (db, _) async {
         await db.execute('''
           CREATE TABLE entries (
@@ -134,6 +134,7 @@ class Store {
         await _addSmsPending(db);
         await _addFinancialAccounts(db);
         await addMinimumPayment(db);
+        await _addLiabilityPayments(db);
         await addBillItems(db);
       },
       // Only adds what is missing. Existing records are never touched.
@@ -373,6 +374,29 @@ class Store {
     final columns = await db.rawQuery('PRAGMA table_info(financial_accounts)');
     if (columns.any((c) => c['name'] == 'minimum_payment_cents')) return;
     await db.execute('ALTER TABLE financial_accounts ADD COLUMN minimum_payment_cents INTEGER');
+  }
+
+  static Future<void> _addLiabilityPayments(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS liability_payments (
+        id TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL,
+        source_fingerprint TEXT NOT NULL UNIQUE,
+        payment_kind TEXT NOT NULL CHECK (payment_kind IN ('cardRepayment', 'loanRepayment')),
+        amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+        principal_cents INTEGER NOT NULL CHECK (principal_cents >= 0),
+        interest_cents INTEGER NOT NULL CHECK (interest_cents >= 0),
+        occurred_on TEXT NOT NULL,
+        interest_entry_id TEXT,
+        created_at INTEGER NOT NULL,
+        CHECK (principal_cents + interest_cents = amount_cents),
+        FOREIGN KEY(account_id) REFERENCES financial_accounts(id) ON DELETE RESTRICT
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_liability_payments_account '
+      'ON liability_payments(account_id, occurred_on DESC)',
+    );
   }
 
   static Future<void> _addSmsPending(DatabaseExecutor db) async {
@@ -743,6 +767,839 @@ class Store {
       throw ArgumentError('Account dates are invalid');
     }
     await _db.insert('financial_accounts', account, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  /// Applies a user-confirmed repayment exactly once. Card repayments reduce
+  /// the card liability without creating another expense. Loan interest alone
+  /// becomes an expense; principal reduces the outstanding loan balance.
+  Future<void> recordLiabilityPayment({
+    required String id,
+    required String accountId,
+    required String sourceFingerprint,
+    required String paymentKind,
+    required int amountCents,
+    required int principalCents,
+    required int interestCents,
+    required String occurredOn,
+  }) async {
+    if (!RegExp(r'^[A-Za-z0-9_-]{1,128}
+    if (id.trim().isEmpty) return;
+    await _db.update('financial_accounts', {
+      'active': 0, 'updated_at': DateTime.now().millisecondsSinceEpoch,
+    }, where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// Unpaid bills, earliest first.
+  Future<List<Due>> unpaidDues() async {
+    final rows = await _db.query(
+      'dues',
+      where: 'paid = 0 AND deleted = 0',
+      orderBy: 'date',
+    );
+    return rows.map((row) => Due.fromMap(Map<String, Object?>.from(row))).toList();
+  }
+
+  Future<void> saveDue(Due due) async {
+    _validateDue(due);
+    await _db.transaction((txn) async {
+      final rows = await txn.query(
+        'dues',
+        columns: ['updated_at'],
+        where: 'id = ?',
+        whereArgs: [due.id],
+        limit: 1,
+      );
+      final row = due.toMap();
+      if (rows.isNotEmpty) {
+        final previous = rows.first['updated_at'] as int;
+        if ((row['updated_at'] as int) <= previous) {
+          row['updated_at'] = previous + 1;
+        }
+      }
+      await txn.insert('dues', row, conflictAlgorithm: ConflictAlgorithm.replace);
+    });
+  }
+
+  /// Keeps what the user already did with a bill that is read again.
+  Future<void> addDueIfNew(Due due) async {
+    _validateDue(due);
+    await _db.insert('dues', due.toMap(), conflictAlgorithm: ConflictAlgorithm.ignore);
+  }
+
+  /// Reads both tables in one transaction for a consistent backup snapshot.
+  Future<Backup> backup() => _db.transaction((txn) async {
+        final entries = await txn.query('entries');
+        final dues = await txn.query('dues');
+        final links = await txn.query('links');
+        final accounts = await txn.query('financial_accounts');
+        final billItems = await txn.query('bill_items');
+        final smsSources = await txn.query('sms_sources');
+        final smsSourceRules = await txn.query('sms_source_rules');
+        final smsTemplates = await txn.query('sms_templates');
+        final smsAudit = await txn.query('sms_audit');
+        final smsOffers = await txn.query('sms_offers');
+        final liabilityPayments = await txn.query('liability_payments');
+        return Backup(
+          entries.map((row) => Entry.fromMap(Map<String, Object?>.from(row))).toList(),
+          dues.map((row) => Due.fromMap(Map<String, Object?>.from(row))).toList(),
+          links.map((row) => Link.fromMap(Map<String, Object?>.from(row))).toList(),
+          accounts.map((row) => Map<String, Object?>.from(row)).toList(),
+          billItems.map((row) => BillItemRecord.fromMap(Map<String, Object?>.from(row))).toList(),
+          smsSources.map((row) => Map<String, Object?>.from(row)).toList(),
+          smsSourceRules.map((row) => Map<String, Object?>.from(row)).toList(),
+          smsTemplates.map((row) => Map<String, Object?>.from(row)).toList(),
+          smsAudit.map((row) => Map<String, Object?>.from(row)).toList(),
+          smsOffers.map((row) => Map<String, Object?>.from(row)).toList(),
+          liabilityPayments.map((row) => Map<String, Object?>.from(row)).toList(),
+        );
+      });
+
+  /// Merges a validated backup atomically. Newer local rows always win.
+  Future<int> restore(Backup backup) {
+    for (final entry in backup.entries) {
+      _validateEntry(entry);
+    }
+    for (final due in backup.dues) {
+      _validateDue(due);
+    }
+    if (backup.entries.map((e) => e.id).toSet().length != backup.entries.length ||
+        backup.dues.map((d) => d.id).toSet().length != backup.dues.length ||
+        backup.billItems.map((item) => item.id).toSet().length != backup.billItems.length) {
+      throw ArgumentError('Backup contains duplicate record IDs');
+    }
+    _validateBackupMetadata(backup);
+    final backupEntries = {for (final entry in backup.entries) entry.id: entry};
+    final itemTotals = <String, int>{};
+    for (final item in backup.billItems) {
+      final parent = backupEntries[item.entryId];
+      _validateBillItem(item);
+      if (parent == null || parent.isIncome || parent.billFile.isEmpty) {
+        throw ArgumentError('Bill item has no valid parent expense');
+      }
+      itemTotals[item.entryId] = (itemTotals[item.entryId] ?? 0) + item.amountCents;
+    }
+    for (final total in itemTotals.entries) {
+      if (backupEntries[total.key]!.amountCents != total.value) {
+        throw ArgumentError('Bill item total does not match its expense');
+      }
+    }
+
+    return _db.transaction((txn) async {
+      var changed = 0;
+
+      Future<void> merge(String table, Map<String, Object?> row) async {
+        final old = await txn.query(
+          table,
+          where: 'id = ?',
+          whereArgs: [row['id']],
+          limit: 1,
+        );
+        if (old.isNotEmpty) {
+          final oldRow = Map<String, Object?>.from(old.first);
+          final oldTime = oldRow['updated_at'] as int;
+          final newTime = row['updated_at'] as int;
+          if (oldTime > newTime) return;
+          if (oldTime == newTime) {
+            final identical = row.keys.every((key) => oldRow[key] == row[key]);
+            if (!identical) {
+              throw StateError(
+                'Backup conflicts with a local record updated at the same time.',
+              );
+            }
+            return;
+          }
+        }
+        await txn.insert(table, row, conflictAlgorithm: ConflictAlgorithm.replace);
+        changed++;
+      }
+
+      for (final entry in backup.entries) {
+        await merge('entries', entry.toMap());
+      }
+      for (final due in backup.dues) {
+        await merge('dues', due.toMap());
+      }
+      for (final link in backup.links) {
+        await merge('links', link.toMap());
+      }
+      for (final account in backup.accounts) {
+        await merge('financial_accounts', account);
+      }
+      for (final item in backup.billItems) {
+        // Do not attach older bill lines to a newer local parent expense.
+        final parentRows = await txn.query(
+          'entries',
+          columns: ['updated_at', 'amount_cents', 'deleted'],
+          where: 'id = ?',
+          whereArgs: [item.entryId],
+          limit: 1,
+        );
+        if (parentRows.isEmpty ||
+            parentRows.first['amount_cents'] != itemTotals[item.entryId] ||
+            (parentRows.first['updated_at'] as int) >
+                backupEntries[item.entryId]!.updatedAt) {
+          continue;
+        }
+        await merge('bill_items', item.toMap());
+      }
+
+      Future<void> mergeByKey(
+        String table,
+        Map<String, Object?> row,
+        List<String> keyColumns,
+      ) async {
+        final where = keyColumns.map((key) => '$key = ?').join(' AND ');
+        final old = await txn.query(
+          table,
+          where: where,
+          whereArgs: keyColumns.map((key) => row[key]).toList(),
+          limit: 1,
+        );
+        if (old.isNotEmpty) {
+          final oldRow = Map<String, Object?>.from(old.first);
+          final oldTime = oldRow['updated_at'] as int;
+          final newTime = row['updated_at'] as int;
+          if (oldTime > newTime) return;
+          if (oldTime == newTime) {
+            final identical = row.keys.every((key) => oldRow[key] == row[key]);
+            if (!identical) {
+              throw StateError('Backup conflicts with a local SMS rule updated at the same time.');
+            }
+            return;
+          }
+        }
+        await txn.insert(table, row, conflictAlgorithm: ConflictAlgorithm.replace);
+        changed++;
+      }
+
+      for (final row in backup.smsSources) {
+        await mergeByKey('sms_sources', row, ['sender_key']);
+      }
+      for (final row in backup.smsSourceRules) {
+        await mergeByKey('sms_source_rules', row, ['sender_key', 'message_kind']);
+      }
+      for (final row in backup.smsTemplates) {
+        await mergeByKey('sms_templates', row, ['sender_key', 'fingerprint']);
+      }
+      for (final row in backup.smsAudit) {
+        final old = await txn.query(
+          'sms_audit', where: 'id = ?', whereArgs: [row['id']], limit: 1,
+        );
+        if (old.isEmpty) {
+          await txn.insert('sms_audit', row, conflictAlgorithm: ConflictAlgorithm.abort);
+          changed++;
+        } else {
+          final oldRow = Map<String, Object?>.from(old.first);
+          if (!row.keys.every((key) => oldRow[key] == row[key])) {
+            throw StateError('Backup contains a conflicting SMS audit record.');
+          }
+        }
+      }
+      for (final row in backup.liabilityPayments) {
+        final old = await txn.query(
+          'liability_payments',
+          where: 'id = ? OR source_fingerprint = ?',
+          whereArgs: [row['id'], row['source_fingerprint']],
+          limit: 1,
+        );
+        if (old.isEmpty) {
+          await txn.insert('liability_payments', row, conflictAlgorithm: ConflictAlgorithm.abort);
+          changed++;
+        } else {
+          final oldRow = Map<String, Object?>.from(old.first);
+          if (!row.keys.every((key) => oldRow[key] == row[key])) {
+            throw StateError('Backup contains a conflicting liability repayment.');
+          }
+        }
+      }
+      for (final row in backup.smsOffers) {
+        final old = await txn.query(
+          'sms_offers', where: 'id = ?', whereArgs: [row['id']], limit: 1,
+        );
+        if (old.isEmpty) {
+          await txn.insert('sms_offers', row, conflictAlgorithm: ConflictAlgorithm.abort);
+          changed++;
+        } else {
+          final oldRow = Map<String, Object?>.from(old.first);
+          if (oldRow['sender_key'] != row['sender_key'] ||
+              oldRow['fingerprint'] != row['fingerprint'] ||
+              oldRow['received_at'] != row['received_at'] ||
+              oldRow['masked_body'] != row['masked_body']) {
+            throw StateError('Backup contains a conflicting SMS offer.');
+          }
+          // A dismissed offer must never be made visible again by restoring
+          // an older backup.
+          if (oldRow['dismissed'] != 1 && row['dismissed'] == 1) {
+            await txn.update(
+              'sms_offers', {'dismissed': 1},
+              where: 'id = ?', whereArgs: [row['id']],
+            );
+            changed++;
+          }
+        }
+      }
+      return changed;
+    });
+  }
+
+
+  void _validateBackupMetadata(Backup backup) {
+    bool onlyKeys(Map<String, Object?> row, Set<String> allowed) =>
+        row.keys.every(allowed.contains);
+    final sourceIds = <String>{};
+    for (final row in backup.smsSources) {
+      final sender = row['sender_key'];
+      final name = row['display_name'];
+      final status = row['status'];
+      final updated = row['updated_at'];
+      if (!onlyKeys(row, const {'sender_key', 'display_name', 'status', 'updated_at'}) ||
+          sender is! String || sender.trim().isEmpty ||
+          name is! String || name.trim().isEmpty ||
+          status is! String ||
+          !const {'pending', 'approved', 'paused', 'blocked'}.contains(status) ||
+          updated is! int || updated < 0 ||
+          !sourceIds.add(sender)) {
+        throw ArgumentError('Backup contains invalid SMS source metadata');
+      }
+    }
+    const validSmsKinds = {'purchase', 'billPayment', 'incomingTransfer', 'outgoingTransfer', 'refundOrReversal', 'cardRepayment', 'loanRepayment', 'billNotice', 'security', 'unknown'};
+    const validTemplateKinds = {'purchase', 'billPayment', 'incomingTransfer', 'outgoingTransfer', 'refundOrReversal', 'cardRepayment', 'loanRepayment', 'billNotice'};
+    final ruleIds = <String>{};
+    for (final row in backup.smsSourceRules) {
+      final sender = row['sender_key'];
+      final kind = row['message_kind'];
+      final action = row['action'];
+      final updated = row['updated_at'];
+      if (!onlyKeys(row, const {'sender_key', 'message_kind', 'action', 'updated_at'}) ||
+          sender is! String || sender.trim().isEmpty ||
+          kind is! String || !validSmsKinds.contains(kind) ||
+          action is! String ||
+          !const {'allow', 'review', 'ignore'}.contains(action) ||
+          (kind == 'security' && action != 'ignore') ||
+          updated is! int || updated < 0 ||
+          !ruleIds.add('$sender|$kind')) {
+        throw ArgumentError('Backup contains invalid SMS source rules');
+      }
+    }
+    final templateIds = <String>{};
+    for (final row in backup.smsTemplates) {
+      final sender = row['sender_key'];
+      final fingerprint = row['fingerprint'];
+      final kind = row['message_kind'];
+      final approved = row['approved'];
+      final sample = row['sample_masked'];
+      final updated = row['updated_at'];
+      if (!onlyKeys(row, const {'sender_key', 'fingerprint', 'message_kind', 'approved', 'sample_masked', 'updated_at'}) ||
+          sender is! String || sender.trim().isEmpty ||
+          fingerprint is! String || fingerprint.trim().isEmpty ||
+          kind is! String || !validTemplateKinds.contains(kind) ||
+          approved is! int || (approved != 0 && approved != 1) ||
+          sample is! String ||
+          updated is! int || updated < 0 ||
+          !templateIds.add('$sender|$fingerprint')) {
+        throw ArgumentError('Backup contains invalid SMS templates');
+      }
+    }
+    final auditIds = <String>{};
+    for (final row in backup.smsAudit) {
+      final id = row['id'];
+      final sender = row['sender_key'];
+      final fingerprint = row['fingerprint'];
+      final kind = row['message_kind'];
+      final decision = row['decision'];
+      final reason = row['reason'];
+      final occurred = row['occurred_at'];
+      if (!onlyKeys(row, const {'id', 'sender_key', 'fingerprint', 'message_kind', 'decision', 'reason', 'occurred_at'}) ||
+          id is! String || id.trim().isEmpty ||
+          sender is! String || sender.trim().isEmpty ||
+          fingerprint is! String || fingerprint.trim().isEmpty ||
+          kind is! String || kind.trim().isEmpty ||
+          decision is! String || decision.trim().isEmpty ||
+          reason is! String ||
+          occurred is! int || occurred < 0 ||
+          !auditIds.add(id)) {
+        throw ArgumentError('Backup contains invalid SMS audit metadata');
+      }
+    }
+    final offerIds = <String>{};
+    for (final row in backup.smsOffers) {
+      final id = row['id'];
+      final sender = row['sender_key'];
+      final fingerprint = row['fingerprint'];
+      final received = row['received_at'];
+      final body = row['masked_body'];
+      final dismissed = row['dismissed'];
+      if (!onlyKeys(row, const {'id', 'sender_key', 'fingerprint', 'received_at', 'masked_body', 'dismissed'}) ||
+          id is! String || id.trim().isEmpty ||
+          sender is! String || sender.trim().isEmpty ||
+          fingerprint is! String || fingerprint.trim().isEmpty ||
+          received is! int || received < 0 ||
+          body is! String ||
+          dismissed is! int || (dismissed != 0 && dismissed != 1) ||
+          !offerIds.add(id)) {
+        throw ArgumentError('Backup contains invalid SMS offer metadata');
+      }
+    }
+  }
+
+  void _validateBillItem(BillItemRecord item) {
+    if (item.id.trim().isEmpty ||
+        item.entryId.trim().isEmpty ||
+        item.description.trim().isEmpty ||
+        item.category.trim().isEmpty ||
+        item.quantity < 1 ||
+        item.quantity > 999 ||
+        item.amountCents == 0 ||
+        (!item.isAdjustment && item.amountCents < 0) ||
+        (item.unitPriceCents != null && item.unitPriceCents! <= 0) ||
+        item.updatedAt < 0 ||
+        !item.verified) {
+      throw ArgumentError('Invalid bill item details');
+    }
+  }
+
+  /// Saves a parent expense and all its verified line items atomically.
+  /// The parent amount must equal the sum of item amounts exactly.
+  Future<void> saveBillExpense(Entry entry, List<BillItemRecord> items) async {
+    _validateEntry(entry);
+    if (entry.isIncome || entry.billFile.isEmpty || items.isEmpty) {
+      throw ArgumentError('A bill expense requires a photo and at least one item');
+    }
+    final ids = <String>{};
+    var total = 0;
+    for (final item in items) {
+      _validateBillItem(item);
+      if (item.entryId != entry.id || !ids.add(item.id)) {
+        throw ArgumentError('Bill item IDs and parent references must be valid and unique');
+      }
+      total += item.amountCents;
+    }
+    if (total != entry.amountCents) {
+      throw ArgumentError('Bill item total must exactly match the expense amount');
+    }
+
+    await _db.transaction((txn) async {
+      final rows = await txn.query(
+        'entries',
+        columns: ['updated_at'],
+        where: 'id = ?',
+        whereArgs: [entry.id],
+        limit: 1,
+      );
+      final parent = entry.toMap();
+      if (rows.isNotEmpty) {
+        final previous = rows.first['updated_at'] as int;
+        if ((parent['updated_at'] as int) <= previous) {
+          parent['updated_at'] = previous + 1;
+        }
+      }
+      await txn.insert('entries', parent,
+          conflictAlgorithm: ConflictAlgorithm.replace);
+      await txn.delete('bill_items', where: 'entry_id = ?', whereArgs: [entry.id]);
+      for (final item in items) {
+        final row = item.toMap();
+        row['updated_at'] = parent['updated_at'];
+        await txn.insert('bill_items', row);
+      }
+    });
+  }
+
+  /// Verified item lines for an active parent expense.
+  Future<List<BillItemRecord>> billItems(String entryId) async {
+    if (entryId.trim().isEmpty) return [];
+    final rows = await _db.rawQuery(
+      'SELECT bi.* FROM bill_items bi '
+      'INNER JOIN entries e ON e.id = bi.entry_id '
+      'WHERE bi.entry_id = ? AND e.deleted = 0 '
+      'ORDER BY bi.rowid',
+      [entryId],
+    );
+    return rows
+        .map((row) => BillItemRecord.fromMap(Map<String, Object?>.from(row)))
+        .toList();
+  }
+
+  /// Records for one month, newest first. [month] must be YYYY-MM.
+  Future<List<Entry>> month(String month) async {
+    if (!RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(month)) {
+      throw ArgumentError.value(month, 'month', 'Expected a valid YYYY-MM month');
+    }
+    final rows = await _db.query(
+      'entries',
+      where: 'deleted = 0 AND date LIKE ?',
+      whereArgs: ['$month-%'],
+      orderBy: 'date DESC, updated_at DESC',
+    );
+    return rows.map((row) => Entry.fromMap(Map<String, Object?>.from(row))).toList();
+  }
+
+  Future<List<Entry>> all() async {
+    final rows = await _db.query(
+      'entries',
+      where: 'deleted = 0',
+      orderBy: 'date DESC, updated_at DESC',
+    );
+    return rows.map((row) => Entry.fromMap(Map<String, Object?>.from(row))).toList();
+  }
+
+  /// Includes deleted IDs so an imported SMS cannot resurrect a deleted item.
+  Future<Set<String>> allIds() async {
+    final rows = await _db.query('entries', columns: ['id']);
+    return rows.map((row) => row['id'] as String).toSet();
+  }
+
+  Future<void> save(Entry entry) async {
+    _validateEntry(entry);
+    await _db.transaction((txn) => _saveEntry(txn, entry));
+  }
+
+  Future<void> _saveEntry(Transaction txn, Entry entry) async {
+    final rows = await txn.query(
+      'entries',
+      columns: ['updated_at'],
+      where: 'id = ?',
+      whereArgs: [entry.id],
+      limit: 1,
+    );
+    final row = entry.toMap();
+    if (rows.isNotEmpty) {
+      final previous = rows.first['updated_at'] as int;
+      if ((row['updated_at'] as int) <= previous) {
+        row['updated_at'] = previous + 1;
+      }
+    }
+    final itemRows = await txn.query(
+      'bill_items',
+      columns: ['amount_cents'],
+      where: 'entry_id = ?',
+      whereArgs: [entry.id],
+    );
+    if (itemRows.isNotEmpty) {
+      final itemTotal = itemRows.fold<int>(
+        0,
+        (sum, item) => sum + (item['amount_cents'] as int),
+      );
+      if (itemTotal != entry.amountCents || entry.isIncome || entry.billFile.isEmpty) {
+        throw ArgumentError('Expense amount cannot differ from its verified bill item total');
+      }
+    }
+    await txn.insert('entries', row, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  /// Inserts a batch of new transactions atomically. Existing IDs are ignored,
+  /// so re-running the same SMS import is safe and does not duplicate records.
+  Future<int> saveNewEntries(List<Entry> entries) {
+    final ids = <String>{};
+    for (final entry in entries) {
+      _validateEntry(entry);
+      if (!ids.add(entry.id)) {
+        throw ArgumentError('Duplicate record ID in import batch');
+      }
+    }
+    return _db.transaction((txn) async {
+      var inserted = 0;
+      for (final entry in entries) {
+        final rowId = await txn.insert(
+          'entries',
+          entry.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+        if (rowId > 0) inserted++;
+      }
+      return inserted;
+    });
+  }
+
+  Future<void> delete(String id) async {
+    if (id.trim().isEmpty) throw ArgumentError('Record ID is required');
+    await _db.transaction((txn) async {
+      final rows = await txn.query(
+        'entries',
+        columns: ['updated_at', 'deleted'],
+        where: 'id = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+      if (rows.isEmpty || rows.first['deleted'] == 1) return;
+      final previous = rows.first['updated_at'] as int;
+      final now = DateTime.now().millisecondsSinceEpoch;
+      await txn.update(
+        'entries',
+        {'deleted': 1, 'updated_at': now > previous ? now : previous + 1},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+    });
+  }
+
+  File _billFile(String name) {
+    final end = String.fromCharCode(36);
+    if (name.isEmpty ||
+        p.basename(name) != name ||
+        name.contains('..') ||
+        name == BillAttachmentCipher.directoryMarkerFileName ||
+        !RegExp('^[A-Za-z0-9._-]{1,128}' + end).hasMatch(name)) {
+      throw ArgumentError('Invalid bill attachment name');
+    }
+    return File(p.join(billDir.path, name));
+  }
+
+  Future<Uint8List> readBillBytes(String name) async {
+    _ensureOpen();
+    final file = _billFile(name);
+    if (!await file.exists()) {
+      throw FileSystemException('Bill attachment is unavailable');
+    }
+    final stored = await file.readAsBytes();
+    final key = _databaseKey;
+    if (key == null) return Uint8List.fromList(stored);
+    return BillAttachmentCipher.decryptBytes(stored, key, fileName: name);
+  }
+
+  Future<Uint8List> encodeBillBytes(String name, List<int> plaintext) async {
+    _ensureOpen();
+    _billFile(name);
+    final key = _databaseKey;
+    if (key == null) return Uint8List.fromList(plaintext);
+    return BillAttachmentCipher.encryptBytes(plaintext, key, fileName: name);
+  }
+
+  Future<void> writeBillBytes(String name, List<int> plaintext) async {
+    final encoded = await encodeBillBytes(name, plaintext);
+    await _billFile(name).writeAsBytes(encoded, flush: true);
+    await refreshBillAttachmentManifest();
+  }
+
+  Future<void> refreshBillAttachmentManifest() async {
+    _ensureOpen();
+    final key = _databaseKey;
+    if (key == null) return;
+    try {
+      await BillAttachmentCipher.refreshDirectoryMarkerIfPresent(billDir, key);
+    } catch (_) {
+      // The marker is a startup optimisation, not the source of truth.
+      // Per-file AES-GCM authentication remains mandatory on every read.
+    }
+  }
+
+  Future<String> keepBillBytes(
+    List<int> bytes, {
+    String? extension,
+  }) async {
+    _ensureOpen();
+    final requestedExtension = (extension ?? '').toLowerCase();
+    final safeExtension =
+        RegExp(r'^\.[a-z0-9]{1,8}' + String.fromCharCode(36))
+                .hasMatch(requestedExtension)
+            ? requestedExtension
+            : '.img';
+    final name = newId() + safeExtension;
+    await writeBillBytes(name, bytes);
+    return name;
+  }
+
+  Future<String> keepBill(String sourcePath) async {
+    _ensureOpen();
+    final source = File(sourcePath);
+    if (!await source.exists()) {
+      throw FileSystemException('Selected bill photo no longer exists');
+    }
+    return keepBillBytes(
+      await source.readAsBytes(),
+      extension: p.extension(sourcePath),
+    );
+  }
+
+  Future<void> removeBill(String name) async {
+    _ensureOpen();
+    if (name.isEmpty) return;
+    final file = _billFile(name);
+    if (await file.exists()) {
+      await file.delete();
+      await refreshBillAttachmentManifest();
+    }
+  }
+
+  /// Reads a small app-private setting encrypted with a key derived from the
+  /// SQLCipher database key. This avoids plaintext preference files and does
+  /// not require a database schema migration.
+  Future<String?> readEncryptedPrivateSetting(String name) async {
+    _ensureOpen();
+    _validatePrivateSettingName(name);
+    final key = _databaseKey;
+    if (key == null || key.isEmpty) {
+      throw StateError('Encrypted private settings are unavailable in this store.');
+    }
+    final directory = Directory(p.join(billDir.parent.path, 'private-settings'));
+    final file = File(p.join(directory.path, '$name.enc'));
+    if (!await file.exists()) return null;
+    final encrypted = await file.readAsBytes();
+    final plaintext = await PrivateDataCipher.decryptBytes(
+      encrypted,
+      key,
+      settingName: name,
+    );
+    try {
+      return utf8.decode(plaintext);
+    } finally {
+      plaintext.fillRange(0, plaintext.length, 0);
+    }
+  }
+
+  /// Atomically writes a small app-private setting as authenticated ciphertext.
+  Future<void> writeEncryptedPrivateSetting(String name, String value) async {
+    _ensureOpen();
+    _validatePrivateSettingName(name);
+    final key = _databaseKey;
+    if (key == null || key.isEmpty) {
+      throw StateError('Encrypted private settings are unavailable in this store.');
+    }
+    final directory = Directory(p.join(billDir.parent.path, 'private-settings'));
+    await directory.create(recursive: true);
+    final file = File(p.join(directory.path, '$name.enc'));
+    final temporary = File('${file.path}.new');
+    final plaintext = Uint8List.fromList(utf8.encode(value));
+    try {
+      final encrypted = await PrivateDataCipher.encryptBytes(
+        plaintext,
+        key,
+        settingName: name,
+      );
+      await temporary.writeAsBytes(encrypted, flush: true);
+      await temporary.rename(file.path);
+    } finally {
+      plaintext.fillRange(0, plaintext.length, 0);
+      if (await temporary.exists()) {
+        await temporary.delete();
+      }
+    }
+  }
+
+  void _validatePrivateSettingName(String name) {
+    if (!RegExp(r'^[a-z0-9_-]{1,64}$').hasMatch(name)) {
+      throw ArgumentError.value(name, 'name', 'Invalid private setting name');
+    }
+  }
+
+  void _ensureOpen() {
+    if (_closed) throw StateError('The financial store is closed.');
+  }
+
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    _databaseKey = null;
+    await _db.close();
+  }
+}
+).hasMatch(id) ||
+        accountId.trim().isEmpty ||
+        sourceFingerprint.trim().isEmpty ||
+        !const {'cardRepayment', 'loanRepayment'}.contains(paymentKind) ||
+        amountCents <= 0 ||
+        principalCents < 0 ||
+        interestCents < 0 ||
+        principalCents + interestCents != amountCents ||
+        !isValidEntryDate(occurredOn)) {
+      throw ArgumentError('Invalid liability repayment details');
+    }
+    if (paymentKind == 'cardRepayment' &&
+        (principalCents != amountCents || interestCents != 0)) {
+      throw ArgumentError('A card repayment must reduce the card balance in full');
+    }
+
+    await _db.transaction((txn) async {
+      final duplicate = await txn.query(
+        'liability_payments',
+        where: 'id = ? OR source_fingerprint = ?',
+        whereArgs: [id, sourceFingerprint],
+        limit: 1,
+      );
+      if (duplicate.isNotEmpty) {
+        throw StateError('This liability repayment has already been recorded.');
+      }
+
+      final rows = await txn.query(
+        'financial_accounts',
+        where: 'id = ? AND active = 1',
+        whereArgs: [accountId],
+        limit: 1,
+      );
+      if (rows.isEmpty) throw StateError('The selected liability is no longer active.');
+      final account = Map<String, Object?>.from(rows.single);
+      final type = account['account_type'];
+      if ((paymentKind == 'cardRepayment' && type != 'creditCard') ||
+          (paymentKind == 'loanRepayment' && type != 'loan' && type != 'lease')) {
+        throw ArgumentError('The selected account does not match this repayment type');
+      }
+      final outstanding = account['outstanding_cents'];
+      if (outstanding is! int || principalCents > outstanding) {
+        throw ArgumentError('Principal repayment cannot exceed the outstanding balance');
+      }
+
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final oldUpdated = account['updated_at'] as int? ?? 0;
+      final updatedAt = now > oldUpdated ? now : oldUpdated + 1;
+      await txn.update(
+        'financial_accounts',
+        {
+          'outstanding_cents': outstanding - principalCents,
+          'updated_at': updatedAt,
+        },
+        where: 'id = ?',
+        whereArgs: [accountId],
+      );
+
+      String? interestEntryId;
+      if (interestCents > 0) {
+        interestEntryId = 'liability-interest-$id';
+        await txn.insert(
+          'entries',
+          Entry(
+            id: interestEntryId,
+            isIncome: false,
+            amountCents: interestCents,
+            category: 'Bank charges and interest',
+            date: occurredOn,
+            note: 'Loan interest: ${account['name']}',
+            updatedAt: updatedAt,
+          ).toMap(),
+          conflictAlgorithm: ConflictAlgorithm.abort,
+        );
+      }
+
+      await txn.insert('liability_payments', {
+        'id': id,
+        'account_id': accountId,
+        'source_fingerprint': sourceFingerprint,
+        'payment_kind': paymentKind,
+        'amount_cents': amountCents,
+        'principal_cents': principalCents,
+        'interest_cents': interestCents,
+        'occurred_on': occurredOn,
+        'interest_entry_id': interestEntryId,
+        'created_at': updatedAt,
+      }, conflictAlgorithm: ConflictAlgorithm.abort);
+    });
+  }
+
+  Future<bool> hasLiabilityPayment(String sourceFingerprint) async {
+    final rows = await _db.query(
+      'liability_payments',
+      columns: ['id'],
+      where: 'source_fingerprint = ?',
+      whereArgs: [sourceFingerprint],
+      limit: 1,
+    );
+    return rows.isNotEmpty;
+  }
+
+  Future<List<Map<String, Object?>>> liabilityPayments() async {
+    final rows = await _db.query(
+      'liability_payments',
+      orderBy: 'occurred_on DESC, created_at DESC',
+    );
+    return rows.map((row) => Map<String, Object?>.from(row)).toList();
   }
 
   Future<void> archiveFinancialAccount(String id) async {
