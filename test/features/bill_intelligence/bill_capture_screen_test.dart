@@ -55,7 +55,7 @@ void main() {
           savedSources.add(sourcePath);
           return 'private-receipt.jpg';
         },
-        billPathForName: (_) => savedPhoto.path,
+        readPhoto: (_) async => savedPhoto.readAsBytes(),
         photoPreviewBuilder: (_) => const SizedBox(width: 100, height: 100),
         ocrEngine: engine,
         pickImage: (source) async {
@@ -72,10 +72,10 @@ void main() {
 
     expect(pickedSources, [ImageSource.gallery]);
     expect(savedSources, [sourcePhoto.path]);
-    expect(engine.imagePath, savedPhoto.path);
+    expect(engine.imagePath, isNot(savedPhoto.path));
     expect(engine.language, BillOcrLanguage.englishAndSinhala);
     final savedPhotoExists = await tester.runAsync(() => File(engine.imagePath!).exists());
-    expect(savedPhotoExists, isTrue);
+    expect(savedPhotoExists, isFalse);
     expect(find.text('Bill photo saved privately'), findsOneWidget);
     expect(find.text('Review extracted items'), findsOneWidget);
 
@@ -96,7 +96,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: BillCaptureScreen(
         keepPhoto: (_) async => 'private-receipt.jpg',
-        billPathForName: (_) => savedPhoto.path,
+        readPhoto: (_) async => savedPhoto.readAsBytes(),
         ocrEngine: engine,
         pickImage: (source) async {
           selectedSource = source;
