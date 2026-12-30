@@ -376,11 +376,12 @@ class Backup {
           throw bad;
         }
         if (interest > 0) {
-          final interestEntry = entries
+          final matchingEntries = entries
               .where((entry) => entry.id == interestEntryId)
-              .firstOrNull;
-          if (interestEntry == null ||
-              interestEntry.isIncome ||
+              .toList();
+          if (matchingEntries.length != 1) throw bad;
+          final interestEntry = matchingEntries.single;
+          if (interestEntry.isIncome ||
               interestEntry.amountCents != interest ||
               interestEntry.category != 'Bank charges and interest' ||
               interestEntry.date != date) {
