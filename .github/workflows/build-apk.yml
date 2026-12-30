@@ -10,7 +10,9 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches:
+      - main
+      - chatgpt/encryption-mainline-integration
   workflow_dispatch:
     inputs:
       publish_release:
@@ -42,13 +44,14 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # See AGENTS.md: a feature branch may only add to its own folders.
-      - name: Check the boundaries of a feature branch
+      - name: Enforce isolated feature branch scope
         if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'feature/')
         run: |
-          outside=$(git diff --name-only origin/main...HEAD | grep -vE '^(lib|test)/features/' || true)
+          BASE_REF="${GITHUB_BASE_REF:-main}"
+          git fetch origin "$BASE_REF"
+          outside=$(git diff --name-only "origin/$BASE_REF"...HEAD | grep -vE '^(lib|test)/features/' || true)
           if [ -n "$outside" ]; then
-            echo "These files belong to the main builder:"
+            echo "Feature branches may only change lib/features and test/features:"
             echo "$outside"
             exit 1
           fi
