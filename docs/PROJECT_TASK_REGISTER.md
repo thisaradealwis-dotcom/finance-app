@@ -1,53 +1,114 @@
-# Finance App — Project Task and PR Register
+# Finance App — Current Remaining Work and Ownership Register
 
-**Snapshot:** 28 December 2026, 19:30 Sri Lanka time  
+**Snapshot:** 30 December 2026, 17:45 Sri Lanka time  
 **Repository:** `thisaradealwis-dotcom/finance-app`  
-**Product Owner:** Thisara  
-**Authority:** This register tracks work; it does not authorise a merge, ownership transfer, destructive migration, production data change or release.
+**Product Owner:** Thisara De Alwis  
+**Development partners:** Claude and ChatGPT only  
+**Purpose:** Current source of truth for remaining work, accountable ownership, dependencies, evidence and next actions.
 
-Statuses below are based on the GitHub repository and workflow evidence checked at the snapshot time. In-progress CI must be refreshed before acceptance.
+This register is a planning and accountability document. It does not authorise a PR merge, production database/schema migration, destructive data operation, release, publishing, deployment, signing-key change or repository-settings change. Those remain subject to explicit Product Owner approval.
 
-## Active work register
+## 1. Ownership rules applied
 
-| Task / deliverable | Accountable owner | Branch / PR | Dependencies | Status and evidence | Blocker / next action |
-|---|---|---|---|---|---|
-| Responsibility agreement and working rules | ChatGPT (document preparation); Claude implementation partner | `docs/approved-responsibility-agreement-2026-12-28` / [PR #14](https://github.com/thisaradealwis-dotcom/finance-app/pull/14) | Product Owner approval recorded in Issue #13 comment 8148931693 | Merged to main after successful CI. The approved two-developer allocation is now the repository baseline. | Claude retains assigned implementation work; no third developer is part of the approved model. |
-| Phase 1 repository audit and architecture decisions | ChatGPT | `docs/phase-1-completion-architecture-decisions` / [PR #15](https://github.com/thisaradealwis-dotcom/finance-app/pull/15) | PR #14 ownership agreement; Claude confirmation of shared interfaces | Documentation-only Phase 1 audit, target architecture, risk register and Phase 2 gates. Latest documentation update removes the rejected third-developer proposal and aligns the task register with the approved two-developer model. CI run #52306415694 is validating this revision. | Merge only after the current CI run passes and the documented owner split is consistent with the approved agreement. Production migration remains prohibited. |
-| Urgent startup lock and PR CI permissions | ChatGPT | `fix/startup-lock-and-pr-ci-permissions` / [PR #16](https://github.com/thisaradealwis-dotcom/finance-app/pull/16) | Existing `LockGate`, current build/publish workflow | Normal startup now checks app lock before opening the store; lock widget regression test added. Build job is read-only; a separate main-only publish job has `contents: write`. Run #634 at head `ac87cb8caf3072f973abf19b9a97917b84e366ee` passed Flutter tests and was building the release APK. Latest run #642 validates the additional `persist-credentials: false` checkout hardening and was in progress at snapshot. | Complete release APK, upgrade and emulator smoke checks; verify PR job cannot publish. Product Owner review and merge approval required. |
-| Debt payoff planner (Avalanche/Snowball) | ChatGPT — retained existing PR ownership | `feature/debt_payoff` / [PR #6](https://github.com/thisaradealwis-dotcom/finance-app/pull/6) | Existing financial-account schema; later coordinated menu/store integration | Existing shortfall-allocation findings addressed. Non-amortising plans are rejected and misleading aggregate totals withheld; first-month minimum total is reported. Card minimum is explicitly disclosed as a fixed monthly assumption. Run #631 failed because the Calculate button was outside the widget test viewport after helper text was added. Tests now dismiss the keyboard and scroll the button into view. Latest run #639 at head `7c682b77801960c7c17a6b9b4093b363192530bb` passed Flutter analysis and tests and was building the release APK at snapshot. | Refresh run #620. Claude independent review remains outstanding. Stored-debt mapping, navigation and persistence integration are not delivered. Product Owner validation and merge approval required. |
-| Sri Lankan individual tax reporting | ChatGPT — retained existing PR ownership | `feature/tax_reporting` / [PR #12](https://github.com/thisaradealwis-dotcom/finance-app/pull/12) | Official IRD rule references; later separate store/navigation integration | Integer-cent calculation, user-confirmed inputs, relief eligibility guard and CGT date split retained. Added qualifying foreign-service and foreign-source income classification with the IRD special-rate band (6% first LKR 1m, 15% balance), explicit post-relief taxable allocation and validation. Official IRD Act, notice and guide references are recorded in PR comments. Run #641 at head `17fdad152a76862a89dcc2735fe1848b63e33836` passed Flutter analysis and tests and was building the release APK at snapshot. A final source-comment-only commit is now queued as run #643. | Refresh run #621. Claude independent tax-rule review remains outstanding. Store/navigation integration is not delivered. Product Owner validation and merge approval required. |
-| Bill intelligence / item extraction and manual verification | Claude — existing PR ownership per Issue #13 addendum | `feature/bill_intelligence` / [PR #7](https://github.com/thisaradealwis-dotcom/finance-app/pull/7) | Merged PRs #8 and #9; shared integration PR #10 | PR remains open. Latest check at head `0035998b5eea384d118062547ddd21fa38675298` failed because `bill_capture_screen_test.dart` timed out after 10 minutes; 88 other tests passed. PR description still says "ChatGPT feature scope", which conflicts with the current accountable-owner record; clarification requested in PR comment 8149638021. | Claude to clarify owner vs original contributor, resolve failing test or confirm supersession by #10, and document safe replacement sequence. Do not close until replacement path and CI are verified. |
-| Bill OCR app navigation and expense integration | Shared; accountable lead to be confirmed in the PR | `shared/bill_app_integration` / [PR #10](https://github.com/thisaradealwis-dotcom/finance-app/pull/10) | PR #7, merged PRs #8 and #9 | Draft PR; currently targets `feature/bill_intelligence`, not `main`. No current check run reported for this draft. | Reconcile base/branch and dependency sequence; retarget/rebase only after agreed integration plan; run full CI. Keep draft until ready. |
-| Data accuracy: duplicate-payment warning, SMS history batching, atomic statement answer | Claude | `shared/data-accuracy` / [PR #11](https://github.com/thisaradeawis-dotcom/finance-app/pull/11) | Existing Store/statement/SMS behaviour | Merged to main after successful CI and ChatGPT review. | Continue validating SMS/statement ingestion with synthetic and user-confirmed real-world cases; no raw message content in logs. |
-| Phase 1 closeout and Phase 2 entry decision | ChatGPT coordinates; Claude confirms shared interfaces; Product Owner authorises | [Issue #13](https://github.com/thisaradealwis-dotcom/finance-app/issues/13), PRs #14 and #15 | Partner reviews; successful CI; agreed ownership and contracts | Audit/design planning is complete. PR #14 run #616 passed; PR #15 latest run #633 was in progress. ChatGPT reviews and the SMS staging design are recorded. | Formal closeout remains blocked by Claude's independent review/acknowledgement and shared-contract confirmation, final CI, then Product Owner approval. No Phase 2 production migration or implementation is authorised by this register. |
+The approved two-developer responsibility agreement remains the baseline. The Product Owner's later explicit transfer of the **complete Email Integration** and **Family Workspaces / multi-device sharing** workstreams to ChatGPT is recorded as a specific override to the older allocation. That transfer does not add a third developer.
 
-## Merged baseline — preserve, do not recreate
+| Owner | Accountable areas |
+|---|---|
+| **ChatGPT** | SQLCipher/database architecture; Android Keystore and local app security; app-lock security; recovery-key and data-access contracts; Email Integration (Product Owner transfer); Family Workspaces/multi-device sharing (Product Owner transfer); integration architecture; QA/CI coordination; project register and dependency management. |
+| **Claude** | SMS and bank-statement ingestion; bill/receipt capture and OCR feature implementation; on-device transaction AI/intelligence; transaction parsing, classification and reconciliation; financial intelligence and planning features; UX/UI; Android platform/background operations; backup/restore and Drive file workflows; technical/user documentation. |
+| **Joint, one accountable lead named below** | Shared interfaces, cross-workstream integration, security review, regression testing and handover. A joint task must still have one accountable lead. |
+| **Product Owner** | Product decisions, real-world acceptance, approval of ownership/scope/security changes, production migrations, PR merges and releases. Not assigned developer implementation work. |
 
-- PR #5 — shared debt minimum-payment work.
-- PR #8 — bundled offline OCR runtime.
-- PR #9 — verified bill line-item persistence.
+Existing PR ownership is not silently changed. Where a current PR is a replacement or consolidation, the owner listed below applies to the remaining deliverable, not to an unapproved merge or transfer of the old PR.
 
-These changes are part of the current main-branch baseline.
+## 2. Active remaining-work register
 
-## Ownership interpretation
+Priority: **P0** = blocks safe integration or real financial-data use; **P1** = required for the committed product scope; **P2** = follow-on completion and polish.
 
-The later Product Owner-approved responsibility agreement, explicitly approved in Issue #13 comment 8148931693, governs new work. The existing-work addendum in Issue #13 comment 8147464089 preserves existing open PR ownership. Therefore:
+| ID | Remaining deliverable | Priority | Accountable owner | Current PR / evidence | Dependencies | Status and next action |
+|---|---|---:|---|---|---|---|
+| R01 | Production SQLCipher Store, Android Keystore-wrapped database key, fail-closed access, plaintext DB migration with preservation and rollback | P0 | **ChatGPT** | [PR #31](https://github.com/thisaradealwis-dotcom/finance-app/pull/31) | Current `main`; agreed worker/storage interface | Open draft. Exact-head CI run 52706421910 failed at emulator Flutter VM-service startup; analysis, tests, release APK compilation, manifest audit and SMS containment audit had passed in the inspected logs. Fix/diagnose emulator smoke test, rerun exact-head CI, prove migration/rollback and no plaintext DB path. No real-user DB migration. |
+| R02 | Recovery passphrase, versioned KDF/key envelope, key rotation/recovery behaviour and authenticated restore-key contract | P0 | **ChatGPT** | Security/key work is partly represented in [PR #31](https://github.com/thisaradealwis-dotcom/finance-app/pull/31); earlier [PR #24](https://github.com/thisaradealwis-dotcom/finance-app/pull/24) is closed unmerged/superseded | R01; Android Keystore; agreed backup format | Not release-ready. Complete and test first-device setup, recovery phrase, wrong-phrase/tamper handling, recovery rotation on an authenticated old device, and unrecoverability if both device and phrase are lost. Never store plaintext keys/passphrases. |
+| R03 | Encrypted backup package, user-visible Google Drive/document-provider file workflow, attachment/settings coverage, integrity verification, restore preview and non-destructive new-device restore | P0 | **Claude** (backup/restore lead); ChatGPT owns key and database interface | Backup foundation is present in [PR #31](https://github.com/thisaradealwis-dotcom/finance-app/pull/31); [PR #24](https://github.com/thisaradealwis-dotcom/finance-app/pull/24) is closed unmerged | R01, R02; agreed backup manifest and key envelope | End-to-end restore is not yet verified. Confirm exactly what is backed up (including bill photos and essential settings), what is excluded, compatibility, tamper rejection, conflict preview, interrupted restore rollback and Google Drive stores ciphertext only. |
+| R04 | SMS ingestion safety, durable per-source checkpoints, idempotency, manual/user-scheduled scanning and safe retry/resume | P0 | **Claude**; ChatGPT owns encrypted storage boundary | SMS worker containment is in [PR #31](https://github.com/thisaradealwis-dotcom/finance-app/pull/31); design: `docs/ENCRYPTED_SMS_STAGING_DESIGN.md` | R01 and an agreed encrypted staging interface | Background SMS worker is deliberately disabled/no-op; foreground user-initiated reading remains. Do not re-enable background scanning until encrypted staging is implemented and tested. Implement durable checkpoints, historical/incremental separation, retries and no arrival-triggered scans. |
+| R05 | Bill/receipt capture, offline OCR, editable line-item review, arithmetic validation, explicit save and encrypted attachment lifecycle | P1 | **Claude** | Canonical candidate: [PR #51](https://github.com/thisaradealwis-dotcom/finance-app/pull/51). [PR #49](https://github.com/thisaradealwis-dotcom/finance-app/pull/49) and [PR #50](https://github.com/thisaradealwis-dotcom/finance-app/pull/50) are earlier/superseded stages. [PR #7](https://github.com/thisaradealwis-dotcom/finance-app/pull/7) is closed unmerged. | R01; merged OCR/runtime and bill-line persistence baseline (#8/#9) | Rebase #51 onto current encryption head. Verify Android 11 physical device, English/Sinhala OCR, low-quality receipts, manual correction, totals/discounts, duplicates against imported transactions, cancellation and temporary-file cleanup. Exact-head CI/device validation remains outstanding. |
+| R06 | Bill OCR navigation/expense-ledger integration and reconciliation of any unique work in older integration PR | P1 | **ChatGPT** integration lead; Claude owns OCR feature behaviour | [PR #10](https://github.com/thisaradealwis-dotcom/finance-app/pull/10) remains open; its base is the encryption branch and it overlaps the newer #51 path | R05 and R01 | Audit changed files against #51. Keep only unique integration work; avoid duplicate capture/review flows. Agree the canonical branch and rebase before testing. Do not merge both implementations. |
+| R07 | On-device Advisor runtime/model bridge and offline-only transaction/financial Q&A foundation | P1 | **Claude** | [PR #36](https://github.com/thisaradealwis-dotcom/finance-app/pull/36) | R01; on-device-only architecture | Open draft; exact-head workflow was cancelled. Rebase onto current #31 head, verify core build has no cloud/network AI dependency, and run unit, integration and device tests. |
+| R08 | Financial Intelligence V2: recurring income/payments, cash-flow forecasts, budgets, debt/bill insights, confidence/provenance and explainable recommendations | P1 | **Claude** | [PR #40](https://github.com/thisaradealwis-dotcom/finance-app/pull/40) | R07 then R01 | Open draft; exact-head workflow was cancelled. Rebase after #36, verify calculations with synthetic scenarios, distinguish confirmed data from inference, and test ambiguous/insufficient-history cases. |
+| R09 | Advisor UI, navigation, dashboard and usability/accessibility integration | P1 | **Claude** | Canonical candidate [PR #47](https://github.com/thisaradealwis-dotcom/finance-app/pull/47); older [PR #42](https://github.com/thisaradealwis-dotcom/finance-app/pull/42) is superseded | R08 → R07 → R01 | Rebase sequentially after parent PRs. #47 exact-head workflow was cancelled; #42 is not the canonical path. Complete Android 11/14, font scaling, TalkBack, Sinhala/Tamil and narrow-screen acceptance. Retire #42 only after unique changes are checked. |
+| R10 | Email Integration: Google Apps Script/Drive import plus Android Share-to-App, local extraction, sender rules, sensitive-content rejection, duplicate detection and explicit user approval | P1 | **ChatGPT** (Product Owner ownership transfer) | Consolidation candidate [PR #53](https://github.com/thisaradealwis-dotcom/finance-app/pull/53); older [PR #45](https://github.com/thisaradealwis-dotcom/finance-app/pull/45) is superseded. Existing merged baseline: [PR #48](https://github.com/thisaradealwis-dotcom/finance-app/pull/48) and [PR #34](https://github.com/thisaradealwis-dotcom/finance-app/pull/34). | R01/R02 for encrypted local settings; preserve merged #48 and #34 behaviour | #53 exact-head CI run 52718966594 failed at emulator Flutter VM-service startup; analysis, tests, APK compilation and manifest audit passed in inspected logs. Rebase onto current main plus current encryption foundation. Reuse #48 Apps Script importer and #34 pasted-receipt parser; retain only genuinely new Share-to-App and security work. Do not reimplement or merge duplicate importers. Drive exports remain ordinary user Drive files, not app-level E2E ciphertext; keep synthetic data until approved. |
+| R11 | Family Workspaces / multi-device sharing: authenticated device identity, workspace keys, verified invitations, roles/account visibility, scoped persistence, encrypted Drive delta sync, conflicts, revocation, key rotation and audit | P1 | **ChatGPT** (Product Owner ownership transfer) | Merged prototypes: [PR #20](https://github.com/thisaradealwis-dotcom/finance-app/pull/20) access policy and [PR #22](https://github.com/thisaradealwis-dotcom/finance-app/pull/22) schema POC. Design: `docs/WORKSPACE_ACCESS_DOMAIN.md`, `docs/WORKSPACE_REPOSITORY_BOUNDARY.md`, `docs/WORKSPACE_REPOSITORY_POC.md` | R01/R02/R03; trusted device identity; Product Owner-approved schema/migration plan | Prototype only, not production sharing. Complete trusted session resolver, workspace-scoped repository for every read/write/import/attachment/reminder/AI/export path, data-isolation tests, key envelopes, invitations, encrypted sync, conflict resolution, revocation and rotation. Keep sharing disabled until every gate passes. |
+| R12 | App-lock lifecycle, screenshot/recent-app privacy, safe error handling and sensitive-data/log exclusion | P0 | **ChatGPT** | Startup/CI hardening [PR #16](https://github.com/thisaradealwis-dotcom/finance-app/pull/16) is merged | R01/R02; Android lifecycle | Normal startup lock path was corrected in main. Remaining audit work includes Android `FLAG_SECURE` when lock is enabled, recent-task privacy across supported APIs, regression after device credential removal, resume/re-lock behaviour and tests proving sensitive markers do not appear in logs, crash details or UI errors. |
+| R13 | Release/CI quality gates: exact APK permission audit artifact, merged manifest allowlist, emulator/install/upgrade checks, synthetic stress/low-storage/interrupted-write tests and regression matrix | P0 | **ChatGPT** QA lead; Claude tests own features | CI and security findings in [Issue #17](https://github.com/thisaradealwis-dotcom/finance-app/issues/17) | R01–R12 as applicable | Add permission/manifest evidence to every candidate build, not only signed production builds. Diagnose emulator VM-service timeout. Test realistic/upper-bound synthetic data, Sinhala/mixed-language flows, low storage, interrupted writes and recovery. Obtain physical-device evidence before acceptance. |
+| R14 | Technical/user documentation, setup, privacy disclosures, backup/recovery guide, feature limitations and handover notes | P2 | **Claude** | Current docs under `docs/`; several feature PRs contain partial documentation | Feature implementations and agreed interfaces | Keep documentation aligned with actual delivered behaviour; explicitly document disabled SMS background scanning, Drive export limitations, backup omissions and workspace-not-ready status. |
+| R15 | Project coordination: dependency order, one canonical PR per deliverable, status/CI evidence, blocker reporting and partner review | P0 | **ChatGPT** | This register; [Issue #13](https://github.com/thisaradealwis-dotcom/finance-app) | All active work | Maintain exact owner, branch, PR, dependencies, CI head and next action. One active implementation task/branch per partner. No duplicate feature branches or silent abandonment. |
 
-- PR #6 and PR #12 remain ChatGPT's existing assignments until completed or explicitly transferred.
-- PR #7 and PR #11 remain Claude's existing assignments.
-- PR #10 remains shared integration.
-- New financial-intelligence work follows the later approved allocation; this does not silently transfer existing PRs.
+## 3. Current open PR reconciliation
 
-### Approved two-developer model
+The repository currently has these 11 open PRs. They are not 11 independent deliverables.
 
-There are exactly two development partners: Claude and ChatGPT. Do not introduce, invite, or assign work to a third developer. Claude retains the approved implementation workstreams, including backup/restore, data collection/intelligence, financial features, UX and Android operations. ChatGPT retains database/security architecture, integration, family workspaces, QA, testing coordination and release-readiness assessment. The Product Owner retains final approval and merge authority.
+| PR | Current treatment | Accountable owner for remaining work |
+|---|---|---|
+| #31 — SQLCipher/encrypted recovery | Foundational integration candidate; fix exact-head CI and complete security gates | ChatGPT (backup workflow coordination with Claude) |
+| #36 — on-device Advisor | Keep as first Advisor dependency; rebase and validate | Claude |
+| #40 — Financial Intelligence V2 | Keep stacked after #36; rebase and validate | Claude |
+| #42 — older Advisor UI | Superseded by #47; inspect unique changes, then close when safe | Claude |
+| #45 — older Share-to-App email | Superseded/consolidated by #53; inspect unique changes, then close when safe | ChatGPT |
+| #47 — Advisor UI/UX | Canonical UI candidate after #40 | Claude |
+| #49 — bill intelligence rebase | Superseded stage; compare unique changes against #50/#51 | Claude |
+| #50 — bill parser/capture core | Intermediate stage incorporated into #51; compare and avoid duplicate merge | Claude |
+| #51 — encrypted bill OCR integration | Canonical bill OCR candidate; rebase and device-test | Claude |
+| #10 — older bill app integration | Audit against #51; retain only unique integration work | ChatGPT lead; Claude feature counterpart |
+| #53 — email import/share consolidation | Canonical email candidate; reconcile with merged #48/#34 and current #31 | ChatGPT |
 
-## Phase 1 / Phase 2 boundary
+Do not close a superseded PR until its unique changes have been compared and either carried forward or explicitly discarded. Do not merge stacked PRs out of dependency order.
 
-Phase 1 audit and design documentation are complete. Partner review and formal closeout remain pending.
+## 4. Completed/merged baseline — do not recreate
 
-Phase 2 disposable SQLCipher/Android Keystore proof-of-concept work was separately authorised by the Product Owner on 28 December 2026 and is tracked in PR #18. This authorisation does not permit production database migration, key conversion, backup conversion or release. Those remain blocked until technical proof, rollback/data-integrity evidence, backup/recovery path, shared worker contract and separate Product Owner approval are in place.
+| PR | Delivered baseline | Remaining caveat |
+|---|---|---|
+| #6 | Debt payoff planner | Re-run regression and confirm its navigation/persistence integration against current main. |
+| #8 | Bundled offline OCR runtime | Reuse; do not create another OCR runtime. |
+| #9 | Verified bill line-item persistence | Reuse; validate current bill capture integration. |
+| #11 | Data accuracy / duplicate-payment and statement-answer fixes | Continue regression against current SMS/statement work. |
+| #12 | Sri Lankan individual tax reporting | Re-run regression and validate rule references when tax year/rules change. |
+| #14 | Approved responsibility agreement | This register records later Product Owner overrides. |
+| #15 | Phase 1 architecture and risk documentation | Update documentation as implementation evidence changes. |
+| #18 | Disposable SQLCipher/Keystore POC | POC is not production migration approval. |
+| #20 | Workspace access-control domain prototype | Not authenticated or integrated into production Store. |
+| #22 | Workspace schema migration prototype | Not an approved production schema migration. |
+| #34 | Pasted PickMe/iPay receipt parsing | Reuse in email/manual receipt flows; avoid duplicate parsing. |
+| #48 | Google Apps Script → Drive email export/import | Preserve as the source of truth for that import path. |
+| #54 | Direct APK release-link and Email/SMS navigation fixes | Does not itself deliver email ingestion or release approval. |
 
-## Register maintenance rule
+## 5. Cross-workstream release blockers and Product Owner gates
 
-Update this file whenever a task's owner, branch/PR, dependency, status, CI evidence, blocker or next action materially changes. Use exact commit SHAs and workflow links. Do not mark work complete based only on an open PR, a code commit, or a green sub-check. A feature is not delivered until it is integrated, tested end-to-end, accepted and included in an approved release.
+The app must not be treated as ready for real financial data or public release until all applicable gates are evidenced:
+
+- SQLCipher is the only production financial database path; no plaintext SQLite sidecar, legacy worker or fallback path can access financial data.
+- Existing data migration has preservation, interruption and rollback evidence before any production migration is considered.
+- Device key and recovery passphrase are separate; authenticated encryption, key-envelope versioning, wrong-key/tamper rejection and recovery behaviour are tested.
+- Backup/restore is end-to-end tested on a second device; Drive receives ciphertext only for backup files; coverage and omissions are disclosed.
+- SMS/email scanning is manual or user-scheduled, never arrival-triggered; checkpoints and retries are durable and safe.
+- No OTPs, passwords, full card/account numbers, raw message bodies or encryption secrets enter logs, backups, AI learning or GitHub/CI artifacts.
+- Workspace access is enforced at the trusted repository/database boundary, not only in the UI; sharing remains disabled until identity, isolation, keys, revocation and sync are complete.
+- Candidate APK permissions and merged manifest are audited and archived for every build.
+- Android physical-device checks cover lock/unlock, app resume, screenshots/recent-apps, OCR, Sinhala/Tamil text, installation/update and low-storage/failure recovery.
+- GitHub branch protection and release-environment restrictions must be checked in repository settings by the Product Owner; the connected integration could not verify all settings.
+- Product Owner approval is required before production schema/data migration, PR merges, release/publishing/deployment, signing-key changes or repository-settings changes.
+
+## 6. Immediate execution order
+
+1. **ChatGPT:** diagnose and recover #31 exact-head CI; finish the encrypted Store/key boundary and record the worker contract.
+2. **Claude:** continue bill OCR #51 on a current base, and prepare SMS checkpoint/staging work without re-enabling unsafe background access.
+3. **ChatGPT:** reconcile #53 with merged #48/#34 and current #31; preserve only the unique Share-to-App capability.
+4. **Claude:** rebase and validate #36 → #40 → #47 in dependency order.
+5. **ChatGPT:** advance Family Workspaces from POC to a reviewed, staged implementation plan; do not enable production sharing before the security gates.
+6. **Both:** run cross-workstream regression and device acceptance; document evidence and unresolved limitations.
+7. **Product Owner:** review acceptance evidence and make explicit merge/release decisions.
+
+## 7. Definition of done and register maintenance
+
+A task is not complete because code exists, a PR is open, or a sub-check passed. Completion requires agreed acceptance criteria, implementation, tests, static analysis, exact-head CI, integration, relevant device validation, documentation, independent review, known limitations and Product Owner acceptance where required.
+
+Update this register whenever ownership, branch/PR, dependency, status, CI evidence, blocker or next action materially changes. Never report a feature as delivered until it is integrated, tested end-to-end, accepted and included in an approved release.
