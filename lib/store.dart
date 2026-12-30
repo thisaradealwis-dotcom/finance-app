@@ -1246,6 +1246,72 @@ class Store {
         throw ArgumentError('Backup contains invalid SMS offer metadata');
       }
     }
+    final accountsById = <String, Map<String, Object?>>{};
+    for (final account in backup.accounts) {
+      final accountId = account['id'];
+      if (accountId is String) accountsById[accountId] = account;
+    }
+    final entriesById = <String, Entry>{};
+    for (final entry in backup.entries) {
+      entriesById[entry.id] = entry;
+    }
+    final liabilityIds = <String>{};
+    final liabilityFingerprints = <String>{};
+    for (final row in backup.liabilityPayments) {
+      final id = row['id'];
+      final accountId = row['account_id'];
+      final fingerprint = row['source_fingerprint'];
+      final kind = row['payment_kind'];
+      final amount = row['amount_cents'];
+      final principal = row['principal_cents'];
+      final interest = row['interest_cents'];
+      final date = row['occurred_on'];
+      final interestEntryId = row['interest_entry_id'];
+      final created = row['created_at'];
+      if (!onlyKeys(row, const {
+            'id', 'account_id', 'source_fingerprint', 'payment_kind',
+            'amount_cents', 'principal_cents', 'interest_cents',
+            'occurred_on', 'interest_entry_id', 'created_at',
+          }) ||
+          id is! String || id.trim().isEmpty ||
+          accountId is! String || accountId.trim().isEmpty ||
+          fingerprint is! String || fingerprint.trim().isEmpty ||
+          !const {'cardRepayment', 'loanRepayment'}.contains(kind) ||
+          amount is! int || amount <= 0 ||
+          principal is! int || principal < 0 ||
+          interest is! int || interest < 0 ||
+          principal + interest != amount ||
+          date is! String || !isValidEntryDate(date) ||
+          (interestEntryId != null && interestEntryId is! String) ||
+          created is! int || created < 0 ||
+          !liabilityIds.add(id) ||
+          !liabilityFingerprints.add(fingerprint)) {
+        throw ArgumentError('Backup contains invalid liability repayment metadata');
+      }
+      final account = accountsById[accountId];
+      if (account == null) {
+        throw ArgumentError('Liability repayment references a missing account');
+      }
+      final accountType = account['account_type'];
+      if ((kind == 'cardRepayment' &&
+              (accountType != 'creditCard' || principal != amount || interest != 0)) ||
+          (kind == 'loanRepayment' &&
+              accountType != 'loan' && accountType != 'lease')) {
+        throw ArgumentError('Liability repayment does not match its account type');
+      }
+      if (interest > 0) {
+        final interestEntry = entriesById[interestEntryId];
+        if (interestEntry == null ||
+            interestEntry.isIncome ||
+            interestEntry.amountCents != interest ||
+            interestEntry.category != 'Bank charges and interest' ||
+            interestEntry.date != date) {
+          throw ArgumentError('Liability repayment has no matching interest expense');
+        }
+      } else if (interestEntryId != null) {
+        throw ArgumentError('Unexpected interest expense reference');
+      }
+    }
   }
 
   void _validateBillItem(BillItemRecord item) {
