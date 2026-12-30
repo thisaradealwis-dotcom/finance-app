@@ -1,0 +1,51 @@
+{
+ "app": "my-finance-email",
+ "version": 1,
+ "created": "2026-03-05 20:00",
+ "messages": [
+  {
+   "id": "a",
+   "kind": "receipt",
+   "from": "support@pickme.lk",
+   "subject": "Receipt",
+   "date": "2026-03-05",
+   "verified": true,
+   "text": "PickMe Trip Receipt\nTrip ID - 1000000001\nMarch 5, 2026\nRIDES\nPaid Amount LKR 240.50\nCash LKR 240.50"
+  },
+  {
+   "id": "b",
+   "kind": "bank",
+   "from": "e-statements@sampath.lk",
+   "subject": "Statement",
+   "date": "2026-03-01",
+   "verified": true,
+   "text": "Your statement is attached."
+  },
+  {
+   "id": "c",
+   "kind": "offer",
+   "from": "cardpromo@combank.net",
+   "subject": "Made-up card offer",
+   "date": "2026-03-02",
+   "verified": true,
+   "text": "Offer"
+  },
+  {
+   "id": "d",
+   "kind": "new",
+   "from": "bills@shop.example",
+   "subject": "Your receipt",
+   "date": "2026-03-04",
+   "verified": true,
+   "text": "Thank you.\nTotal paid LKR 750.00"
+  }
+ ],
+ "rules": {
+  "bills@shop.example": {
+   "amountLabel": "Total paid",
+   "dateLabel": "",
+   "moneyIn": false,
+   "shop": "Made-up shop"
+  }
+ }
+}
