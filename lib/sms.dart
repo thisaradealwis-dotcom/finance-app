@@ -64,7 +64,7 @@ final _cardRepayment = RegExp(
   caseSensitive: false,
 );
 final _loanRepayment = RegExp(
-  r'\\b(loan instalment|loan installment|loan repayment|lease instalment|lease installment|lease repayment|hire purchase payment|monthly instalment|monthly installment)\\b',
+  r'\b(loan instalment|loan installment|loan repayment|lease instalment|lease installment|lease repayment|hire purchase payment|monthly instalment|monthly installment)\b',
   caseSensitive: false,
 );
 final _incomingTransfer = RegExp(
