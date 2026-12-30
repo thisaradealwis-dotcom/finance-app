@@ -45,6 +45,8 @@ class MainActivity : FlutterActivity() {
     private var saving: MethodChannel.Result? = null
     private var savingText = ""
     private var opening: MethodChannel.Result? = null
+    private var pendingSharedEmail: String? = null
+    private var shareChannel: MethodChannel? = null
     private val databaseKeyCode = 4107
     private var databaseKeyResult: MethodChannel.Result? = null
     private var pendingDatabaseKeyManager: DatabaseKeyManager? = null
@@ -59,6 +61,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        captureSharedEmail(intent)
         super.onCreate(savedInstanceState)
         // Retire legacy periodic/manual SMS jobs after upgrade. The worker is inert as a second safety layer.
         disableBackgroundSmsScan()
@@ -72,11 +75,56 @@ class MainActivity : FlutterActivity() {
     override fun onResume() {
         super.onResume()
         hideInRecents()
+        deliverPendingSharedEmail()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureSharedEmail(intent)
+        deliverPendingSharedEmail()
+    }
+
+
+    private fun deliverPendingSharedEmail() {
+        val shared = pendingSharedEmail ?: return
+        shareChannel?.invokeMethod("sharedEmail", shared)
+    }
+
+    private fun captureSharedEmail(source: Intent?) {
+        if (source?.action != Intent.ACTION_SEND) return
+        val mime = source.type?.lowercase() ?: return
+        if (mime != "text/plain" && mime != "text/html") return
+        val shared = source.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+            ?: source.getCharSequenceExtra(Intent.EXTRA_HTML_TEXT)?.toString()
+            ?: return
+        if (shared.isBlank() || shared.length > 100_000) return
+        val text = if (mime == "text/html") {
+            android.text.Html.fromHtml(shared, android.text.Html.FROM_HTML_MODE_COMPACT).toString()
+        } else shared
+        if (text.isBlank() || text.length > 100_000) return
+        pendingSharedEmail = text
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         PDFBoxResourceLoader.init(applicationContext)
+        shareChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/share")
+        shareChannel?.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "takeInitial" -> {
+                    val value = pendingSharedEmail
+                    pendingSharedEmail = null
+                    result.success(value)
+                }
+                "acknowledge" -> {
+                    pendingSharedEmail = null
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+        deliverPendingSharedEmail()
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/lock")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
