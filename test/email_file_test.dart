@@ -23,6 +23,16 @@ void main() {
     expect(file.unread['e-statements@sampath.lk'], 1);
   });
 
+  test('discards sensitive email subjects before retaining message metadata', () {
+    final data = jsonDecode(File('tool/made-up-email.json').readAsStringSync()) as Map;
+    final messages = data['messages'] as List;
+    final bank = messages.firstWhere((m) => m['kind'] == 'bank') as Map;
+    bank['subject'] = 'Your OTP is 123456';
+    final file = parseEmailFile(jsonEncode(data))!;
+    expect(file.messages.any((m) => m.subject.contains('OTP')), isFalse);
+    expect(file.unread['e-statements@sampath.lk'], greaterThanOrEqualTo(1));
+  });
+
   test('refuses other files and unknown senders', () {
     expect(parseEmailFile('not json'), isNull);
     expect(parseEmailFile('{"app":"other"}'), isNull);
