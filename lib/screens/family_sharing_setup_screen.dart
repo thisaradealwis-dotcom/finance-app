@@ -260,7 +260,7 @@ class _InfoCard extends StatelessWidget {
       SizedBox(height: 8),
       Text('Share with family. Keep control of your data.', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
       SizedBox(height: 8),
-      Text('No Finance App server is used. Create an encrypted backup here, share it using Quick Share, Bluetooth or USB, then the other person scans your QR, selects the matching file and enters the recovery passphrase you share separately.', style: TextStyle(height: 1.45)),
+      Text('No Finance App server is used. Create an encrypted backup here, share it using Quick Share, Bluetooth or USB, then the other person scans your QR, selects the matching file and enters the recovery passphrase you share separately. Each bill photo can be up to 5 MB, and the complete encrypted transfer is limited to 12 MB.', style: TextStyle(height: 1.45)),
     ])),
   );
 }
