@@ -717,7 +717,7 @@ class Store {
               table: [
                 for (final row in await txn.query(table)) Map<String, Object?>.from(row)
               ],
-          }..removeWhere((_, rows) => rows.isEmpty),
+          }..removeWhere((_, rows) => (rows as List).isEmpty),
         );
       });
 
