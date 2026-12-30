@@ -136,7 +136,9 @@ EmailFile? parseEmailFile(String text) {
 
     // Re-check the content locally. Unsafe messages are discarded, not shown
     // to the review UI and never eligible for transaction creation.
-    if (!isSafeReceiptEmailText(body)) {
+    // Subjects are user-visible metadata too. Reject credential or account
+    // details there just as strictly as in the message body.
+    if (!isSafeReceiptEmailText(subject) || !isSafeReceiptEmailText(body)) {
       markUnread(from);
       continue;
     }
