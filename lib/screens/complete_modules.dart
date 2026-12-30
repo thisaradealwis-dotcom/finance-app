@@ -426,7 +426,7 @@ class MoreScreen extends StatelessWidget {
           onTap: () => _open(context, TaxReportingScreen(store: store))),
         _MoreTile(icon: Icons.flag_rounded, title: 'Financial freedom', detail: 'Savings rate and long-term milestones',
           onTap: () => _open(context, FreedomScreen(store: store))),
-        _MoreTile(icon: Icons.lightbulb_outline_rounded, title: 'Spending observations', detail: 'Simple totals from your records. No AI yet.',
+        _MoreTile(icon: Icons.lightbulb_outline_rounded, title: 'Spending observations', detail: 'Private on-device trends, recurring payments, unusual spending and debt insights.',
           onTap: () => _open(context, FinancialAdvisorScreen(store: store))),
         _MoreTile(icon: Icons.local_offer_outlined, title: 'Offers & promotions', detail: 'Review saved promotional messages separately from transactions',
           onTap: () => _open(context, SmsScreen(store: store))),
