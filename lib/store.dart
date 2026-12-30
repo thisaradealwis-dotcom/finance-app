@@ -1338,14 +1338,30 @@ class Store {
   Future<void> _saveEntry(Transaction txn, Entry entry) async {
     final rows = await txn.query(
       'entries',
-      columns: ['updated_at'],
       where: 'id = ?',
       whereArgs: [entry.id],
       limit: 1,
     );
     final row = entry.toMap();
     if (rows.isNotEmpty) {
-      final previous = rows.first['updated_at'] as int;
+      final previousRow = Map<String, Object?>.from(rows.first);
+      final linkedInterest = await txn.query(
+        'liability_payments',
+        columns: ['id'],
+        where: 'interest_entry_id = ?',
+        whereArgs: [entry.id],
+        limit: 1,
+      );
+      if (linkedInterest.isNotEmpty &&
+          (previousRow['amount_cents'] != entry.amountCents ||
+              previousRow['category'] != entry.category ||
+              previousRow['date'] != entry.date ||
+              previousRow['is_income'] != (entry.isIncome ? 1 : 0) ||
+              previousRow['tax_cents'] != entry.taxCents ||
+              previousRow['bill_file'] != entry.billFile)) {
+        throw StateError('This interest expense is linked to a confirmed loan repayment. Its accounting fields cannot be changed separately.');
+      }
+      final previous = previousRow['updated_at'] as int;
       if ((row['updated_at'] as int) <= previous) {
         row['updated_at'] = previous + 1;
       }
@@ -1403,6 +1419,16 @@ class Store {
         limit: 1,
       );
       if (rows.isEmpty || rows.first['deleted'] == 1) return;
+      final linkedInterest = await txn.query(
+        'liability_payments',
+        columns: ['id'],
+        where: 'interest_entry_id = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+      if (linkedInterest.isNotEmpty) {
+        throw StateError('This interest expense is part of a confirmed loan repayment and cannot be deleted separately.');
+      }
       final previous = rows.first['updated_at'] as int;
       final now = DateTime.now().millisecondsSinceEpoch;
       await txn.update(
