@@ -18,6 +18,7 @@ class FakeBillOcrEngine implements BillOcrEngine {
   }) async {
     this.imagePath = imagePath;
     this.language = language;
+    if (shouldFail) throw StateError('OCR failed');
     return 'Rice 123.45\nGrand Total 123.45';
   }
 }
@@ -70,7 +71,10 @@ void main() {
 
     await tester.tap(find.text('Choose photo'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 20));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pump();
 
     expect(pickedSources, [ImageSource.gallery]);
     expect(savedSources, [sourcePhoto.path]);
@@ -107,7 +111,10 @@ void main() {
 
     await tester.tap(find.text('Choose photo'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 20));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pump();
 
     expect(find.textContaining('OCR failed'), findsOneWidget);
     expect(engine.imagePath, isNotNull);
@@ -141,7 +148,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Take photo'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 20));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pump();
 
     expect(selectedSource, ImageSource.camera);
     expect(engine.language, BillOcrLanguage.sinhala);
