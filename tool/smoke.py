@@ -90,10 +90,21 @@ def import_statement():
         tap('Downloads', 'Downloads folder')
     tap('made-up-statement', 'picking the statement')
     see('Statement password', 'password question')
+    tap('Remember on this phone', 'asking to keep the password')
     type_in('test123')
     see('Check before saving', 'preview before saving')
     tap('Save', 'saving the statement')
     see('Sampath card: totals checked', 'statement saved')
+    # The kept password must open the same file without asking.
+    tap('Choose statement PDF', 'choosing the file again')
+    if not find('made-up-statement'):
+        tap('Show roots', 'file places again')
+        tap('Downloads', 'Downloads folder again')
+    tap('made-up-statement', 'picking the statement again')
+    see('Check before saving', 'opened with the saved password')
+    tap('Cancel', 'leaving it unsaved')
+    tap('Forget saved passwords', 'forgetting the password')
+    see('Saved passwords removed', 'password removed')
     adb('shell', 'input', 'keyevent', '4')
 
 
