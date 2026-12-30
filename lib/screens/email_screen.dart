@@ -286,7 +286,7 @@ class _EmailScreenState extends State<EmailScreen> {
   Widget build(BuildContext context) {
     final file = _file;
     final rows = <Widget>[
-      const Text('Google Apps Script runs in your Google account, reads the selected Gmail messages and writes an email export to Drive. Finance App does not provide end-to-end encryption for that Drive export. Do not share the export. The optional Gemini feature is disabled; sender rules are configured locally.'),
+      const Text('Google Apps Script runs in your Google account and requests mailbox-wide Gmail read-only permission, but its queries are limited to configured senders and finance-related subjects. It writes an email export to Drive. Finance App does not provide end-to-end encryption for that export. Do not share it. Cloud Gemini is disabled; sender rules are configured locally.'),
       CheckboxListTile(
         contentPadding: EdgeInsets.zero,
         value: _driveExportAcknowledged,
