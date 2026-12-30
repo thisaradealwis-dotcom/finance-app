@@ -203,15 +203,16 @@ jobs:
 
       # A build that crashes on a phone must never be published.
       - name: Start the app on an emulator
+        timeout-minutes: 20
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 34
           arch: x86_64
           profile: pixel_6
           script: |
-            flutter test integration_test/legacy_database_migration_test.dart -d emulator-5554
+            timeout 300s flutter test integration_test/legacy_database_migration_test.dart -d emulator-5554
             # Reconnect after Flutter's integration test without killing the emulator's ADB server.
-            adb start-server
+            timeout 15s adb start-server
             for attempt in $(seq 1 60); do
               devices="$(adb devices)"
               if printf '%s\n' "$devices" | grep -q 'emulator-5554.*device'; then
@@ -223,7 +224,7 @@ jobs:
             test "$(timeout 5 adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = "1"
             # SQLCipher key release requires a secure credential from first launch.
             adb -s emulator-5554 shell locksettings set-pin 1234
-            python3 tool/smoke.py "$(ls finance-app.apk 2>/dev/null || echo build/app/outputs/flutter-apk/app-release.apk)" $(ls older-*.apk 2>/dev/null)
+            timeout 300s python3 tool/smoke.py "$(ls finance-app.apk 2>/dev/null || echo build/app/outputs/flutter-apk/app-release.apk)" $(ls older-*.apk 2>/dev/null)
 
       - name: Preserve the PR smoke-test APK
         if: github.event_name == 'pull_request'
