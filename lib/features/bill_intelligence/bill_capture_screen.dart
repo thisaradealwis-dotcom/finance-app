@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -235,7 +236,7 @@ class _BillCaptureScreenState extends State<BillCaptureScreen> {
   void dispose() {
     final fileName = _billFileName;
     if (fileName != null && !_attachmentRetained) {
-      widget.deletePhoto(fileName).catchError((_) {});
+      unawaited(widget.deletePhoto(fileName).catchError((_) {}));
     }
     super.dispose();
   }
