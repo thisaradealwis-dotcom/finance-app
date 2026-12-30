@@ -477,7 +477,7 @@ class SettingsScreen extends StatelessWidget {
         AppLockSwitch(),
         _SettingsSection(title: 'Storage & privacy', items: [
           _SettingsItem(icon: Icons.phone_android_rounded, title: 'Local-first storage',
-            detail: 'Your current records are stored on this phone. Cloud backup and multi-device sync are not connected.'),
+            detail: 'Your current records are stored on this phone. Encrypted backup export/import is available. Automatic cloud backup and live multi-device sync are not connected.'),
           _SettingsItem(icon: Icons.lock_outline_rounded, title: 'Encryption status',
             detail: 'Financial records and bill photos are encrypted on this device. App access uses your phone credential. Keep your recovery passphrase safe; it is required to restore an encrypted backup.'),
           _SettingsItem(icon: Icons.backup_outlined, title: 'Backup and restore',
@@ -486,9 +486,9 @@ class SettingsScreen extends StatelessWidget {
         SizedBox(height: 18),
         _SettingsSection(title: 'Automation & integrations', items: [
           _SettingsItem(icon: Icons.sms_outlined, title: 'SMS permissions',
-            detail: 'Off unless you turn it on in SMS import. Once a week, messages that mention an amount are copied for your review, with long numbers hidden. OTP messages are skipped. Nothing is added by itself. Android may delay the run.'),
+            detail: 'SMS import is user-initiated and requires permission. Eligible messages are screened and shown for your review; OTPs and sensitive number sequences are excluded. Background automatic scanning is currently disabled. Nothing is saved without your confirmation.'),
           _SettingsItem(icon: Icons.cloud_outlined, title: 'Cloud and email',
-            detail: 'Google Drive sync and email import are not connected yet. The app cannot use the internet.'),
+            detail: 'No direct Google account connection or automatic cloud sync is active. You can manually import an email export created by your Google Apps Script, or share/paste a receipt. Drive exports are not end-to-end encrypted; do not share them.'),
           _SettingsItem(icon: Icons.auto_awesome_outlined, title: 'AI assistant',
             detail: 'Current observations are calculated locally from saved records. No external AI service is connected.'),
         ]),
