@@ -22,6 +22,7 @@ class Receipt {
     required this.category,
     this.kind = ReceiptKind.spend,
     this.cash = false,
+    this.moneyIn = false,
   });
 
   /// The same receipt always gives the same id, so it is never added twice.
@@ -33,15 +34,40 @@ class Receipt {
   final ReceiptKind kind;
   final bool cash;
 
+  /// Money received, rather than spent.
+  final bool moneyIn;
+
   Entry toEntry() => Entry(
         id: id,
-        isIncome: false,
+        isIncome: moneyIn,
         amountCents: amountCents,
         category: category,
         date: formatDate(date),
         note: shop,
         updatedAt: DateTime.now().millisecondsSinceEpoch,
       );
+}
+
+/// Reject shared content that looks like a credential or security message.
+/// This is a local safety gate; it never logs or stores the original text.
+bool isSafeReceiptEmailText(String text) {
+  if (text.isEmpty || text.length > 100000) return false;
+  final lower = text.toLowerCase();
+  final sensitive = RegExp(
+    r'\b(otp|one[- ]time( password| code)?|verification( code| number)?|security( code| token)?|authentication code|passcode|password|passphrase|cvv|cvc|pin( number| code)?)\b',
+  );
+  if (sensitive.hasMatch(lower)) return false;
+  if (RegExp(
+    r'\b(card|credit card|account|a/c)\s*(number|no\.?|#|ending)\b',
+  ).hasMatch(lower)) {
+    return false;
+  }
+  // Reject an unlabelled full card number as well. Receipt IDs in the
+  // supported templates are shorter and remain eligible for parsing.
+  if (RegExp(r'(?<!\d)(?:\d[ -]?){13,19}(?!\d)').hasMatch(text)) {
+    return false;
+  }
+  return true;
 }
 
 /// The only addresses whose mail is trusted as a receipt.
@@ -59,6 +85,7 @@ final _transactionId = RegExp(r'Transaction ID\s*:?\s*(\d+)', caseSensitive: fal
 /// The receipt in this email, or null if it is not one that can be read for
 /// certain. [sender] is given for real mail; pasted text has none.
 Receipt? readReceipt(String text, {String? sender}) {
+  if (!isSafeReceiptEmailText(text)) return null;
   final body = text.replaceAll(RegExp(r'[|*]'), ' ').replaceAll(RegExp(r'\s+'), ' ');
   final from = sender?.trim().toLowerCase();
   final trips = _tripId.allMatches(body).map((m) => m.group(1)!).toSet();
