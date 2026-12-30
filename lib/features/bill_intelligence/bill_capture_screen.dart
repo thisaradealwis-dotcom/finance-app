@@ -27,6 +27,48 @@ abstract interface class BillOcrEngine {
   });
 }
 
+abstract interface class BillTemporaryPhotoRunner {
+  Future<String> run({
+    required String fileName,
+    required Future<String> Function(String imagePath) recognize,
+  });
+}
+
+class PrivateBillTemporaryPhotoRunner implements BillTemporaryPhotoRunner {
+  const PrivateBillTemporaryPhotoRunner({
+    required this.readPhoto,
+    required this.temporaryDirectoryProvider,
+  });
+
+  final Future<Uint8List> Function(String fileName) readPhoto;
+  final Future<Directory> Function() temporaryDirectoryProvider;
+
+  @override
+  Future<String> run({
+    required String fileName,
+    required Future<String> Function(String imagePath) recognize,
+  }) async {
+    final bytes = await readPhoto(fileName);
+    final temporary = await temporaryDirectoryProvider();
+    final directory = Directory('${temporary.path}/finance-bill-ocr');
+    if (await directory.exists()) {
+      await directory.delete(recursive: true);
+    }
+    await directory.create(recursive: true);
+    final image = File(
+      '${directory.path}/bill-${DateTime.now().microsecondsSinceEpoch}.jpg',
+    );
+    try {
+      await image.writeAsBytes(bytes, flush: true);
+      return await recognize(image.path);
+    } finally {
+      if (await directory.exists()) {
+        await directory.delete(recursive: true);
+      }
+    }
+  }
+}
+
 class BillIntelligenceResult {
   const BillIntelligenceResult({
     required this.draft,
@@ -51,7 +93,7 @@ class BillCaptureScreen extends StatefulWidget {
     this.pickImage,
     this.photoPreviewBuilder,
     this.temporaryDirectoryProvider,
-    this.onPreparationErrorType,
+    this.temporaryPhotoRunner,
   });
 
   final Future<String> Function(String sourcePath) keepPhoto;
@@ -61,7 +103,7 @@ class BillCaptureScreen extends StatefulWidget {
   final BillImagePicker? pickImage;
   final Widget Function(Uint8List bytes)? photoPreviewBuilder;
   final Future<Directory> Function()? temporaryDirectoryProvider;
-  final ValueChanged<String>? onPreparationErrorType;
+  final BillTemporaryPhotoRunner? temporaryPhotoRunner;
 
   @override
   State<BillCaptureScreen> createState() => _BillCaptureScreenState();
@@ -86,28 +128,14 @@ class _BillCaptureScreenState extends State<BillCaptureScreen> {
   Future<String> _withTemporaryPhoto(
     String fileName,
     Future<String> Function(String imagePath) recognize,
-  ) async {
-    final bytes = await widget.readPhoto(fileName);
-    final temporary = await (widget.temporaryDirectoryProvider ?? getTemporaryDirectory)();
-    final directory = Directory('${temporary.path}/finance-bill-ocr');
-
-    // Remove any plaintext OCR image left behind by an interrupted previous
-    // session before creating a fresh, app-private temporary copy.
-    if (await directory.exists()) {
-      await directory.delete(recursive: true);
-    }
-    await directory.create(recursive: true);
-    final image = File(
-      '${directory.path}/bill-${DateTime.now().microsecondsSinceEpoch}.jpg',
-    );
-    try {
-      await image.writeAsBytes(bytes, flush: true);
-      return await recognize(image.path);
-    } finally {
-      if (await directory.exists()) {
-        await directory.delete(recursive: true);
-      }
-    }
+  ) {
+    final runner = widget.temporaryPhotoRunner ??
+        PrivateBillTemporaryPhotoRunner(
+          readPhoto: widget.readPhoto,
+          temporaryDirectoryProvider:
+              widget.temporaryDirectoryProvider ?? getTemporaryDirectory,
+        );
+    return runner.run(fileName: fileName, recognize: recognize);
   }
 
   Future<void> _capture(ImageSource source) async {
@@ -154,7 +182,6 @@ class _BillCaptureScreenState extends State<BillCaptureScreen> {
         });
       }
     } catch (error) {
-      widget.onPreparationErrorType?.call(error.runtimeType.toString());
       if (!mounted) return;
       setState(() {
         _busy = false;
