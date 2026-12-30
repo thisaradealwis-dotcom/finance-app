@@ -58,7 +58,7 @@ class _FamilySharingSetupScreenState extends State<FamilySharingSetupScreen> {
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             Text(exporting
               ? 'Create a passphrase with at least 12 characters. Share it separately from the QR and file.'
-              : 'Enter the passphrase provided by the person who created this backup. This file contains the owner's full backup and its records will be merged into this phone.'),
+              : 'Enter the passphrase provided by the person who created this backup. This file contains the owner’s full backup and its records will be merged into this phone.'),
             const SizedBox(height: 12),
             TextField(controller: input, obscureText: true, autocorrect: false,
               enableSuggestions: false, decoration: const InputDecoration(labelText: 'Recovery passphrase')),
