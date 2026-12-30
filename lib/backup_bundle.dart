@@ -38,34 +38,34 @@ class EncryptedBackupBundle {
     var totalAttachmentBytes = 0;
     try {
       for (final name in referenced) {
-      _validateFilename(name);
-      final bytes = await readAttachment(name).catchError((_) {
-        throw const FormatException(
-          'A bill attachment is missing; backup was not created.',
-        );
-      });
-      try {
-        if (bytes.isEmpty || bytes.length > _maxAttachmentBytes) {
+        _validateFilename(name);
+        final bytes = await readAttachment(name).catchError((_) {
           throw const FormatException(
-            'A bill attachment is outside the supported size range.',
+            'A bill attachment is missing; backup was not created.',
           );
-        }
-        totalAttachmentBytes += bytes.length;
-        if (totalAttachmentBytes > _maxBundleBytes) {
-          throw const FormatException(
-            'Backup attachments exceed the supported total size.',
-          );
-        }
-        final digest = await _sha256.hash(bytes);
-        attachments.add({
-          'name': name,
-          'size': bytes.length,
-          'sha256': base64Encode(digest.bytes),
-          'content': base64Encode(bytes),
         });
-      } finally {
-        if (bytes is Uint8List) bytes.fillRange(0, bytes.length, 0);
-      }
+        try {
+          if (bytes.isEmpty || bytes.length > _maxAttachmentBytes) {
+            throw const FormatException(
+              'A bill attachment is outside the supported size range.',
+            );
+          }
+          totalAttachmentBytes += bytes.length;
+          if (totalAttachmentBytes > _maxBundleBytes) {
+            throw const FormatException(
+              'Backup attachments exceed the supported total size.',
+            );
+          }
+          final digest = await _sha256.hash(bytes);
+          attachments.add({
+            'name': name,
+            'size': bytes.length,
+            'sha256': base64Encode(digest.bytes),
+            'content': base64Encode(bytes),
+          });
+        } finally {
+          if (bytes is Uint8List) bytes.fillRange(0, bytes.length, 0);
+        }
       }
     } catch (_) {
       attachments.clear();
