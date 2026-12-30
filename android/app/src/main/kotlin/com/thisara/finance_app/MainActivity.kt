@@ -319,7 +319,10 @@ class MainActivity : FlutterActivity() {
         manager: DatabaseKeyManager = DatabaseKeyManager(applicationContext),
     ) {
         try {
-            result.success(manager.openKey(databaseExists))
+            val key = manager.openKey(databaseExists)
+            // Count database-key authentication only after Keystore successfully unwraps the key.
+            lastDeviceAuthenticationAt = System.currentTimeMillis()
+            result.success(key)
         } catch (error: DatabaseKeyException) {
             result.error(
                 error.errorCode,
