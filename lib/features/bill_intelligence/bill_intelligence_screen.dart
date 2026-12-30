@@ -287,9 +287,11 @@ class _BillIntelligenceScreenState extends State<BillIntelligenceScreen> {
             ),
             const SizedBox(height: 8),
             TextFormField(
-              initialValue: item.amountCents > 0
-                  ? formatCents(item.amountCents)
-                  : '',
+              initialValue: item.amountCents == 0
+                  ? ''
+                  : item.amountCents < 0
+                      ? '-${formatCents(-item.amountCents)}'
+                      : formatCents(item.amountCents),
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: InputDecoration(
                 labelText: item.isAdjustment
