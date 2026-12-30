@@ -86,7 +86,7 @@ class FamilyTransferQr {
       return FamilyTransferQr._(
         token: token,
         fingerprint: hashes.single,
-        expiresAt: DateTime.fromMillisecondsSinceEpoch(expiryMillis),
+        expiresAt: DateTime.fromMillisecondsSinceEpoch(expiryMillis, isUtc: true),
       );
     } on FormatException {
       return null;
