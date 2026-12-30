@@ -392,7 +392,7 @@ def main():
         tap('Downloads', 'Downloads folder for synthetic email export')
     tap('made-up-email', 'selecting synthetic email export')
     see('File made on', 'Google Script email export imported')
-    tap('Senders awaiting approval: 1', 'reviewing new email sender')
+    tap('Senders awaiting approval: 2', 'reviewing new email sender')
     tap('Approve', 'approving synthetic sender')
     tap('Words just before the amount', 'entering a local sender reading rule')
     type_in('Total paid')
