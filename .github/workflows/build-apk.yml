@@ -41,17 +41,6 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # See AGENTS.md: a feature branch may only add to its own folders.
-      - name: Check the boundaries of a feature branch
-        if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'feature/')
-        run: |
-          outside=$(git diff --name-only origin/main...HEAD | grep -vE '^(lib|test)/features/' || true)
-          if [ -n "$outside" ]; then
-            echo "These files belong to the main builder:"
-            echo "$outside"
-            exit 1
-          fi
-
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -64,6 +53,18 @@ jobs:
 
       # Generates the android/ folder. Existing files are not overwritten.
       - run: flutter create --platforms=android --org com.thisara --project-name finance_app .
+
+      - name: Enforce isolated feature branch scope
+        if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'feature/')
+        run: |
+          BASE_REF="${GITHUB_BASE_REF:-main}"
+          git fetch origin "$BASE_REF"
+          outside=$(git diff --name-only "origin/$BASE_REF"...HEAD | grep -vE '^(lib|test)/features/' || true)
+          if [ -n "$outside" ]; then
+            echo "Feature branches may only change lib/features and test/features:"
+            echo "$outside"
+            exit 1
+          fi
 
       - name: Audit the SMS worker security boundary
         run: python3 tool/audit_sms_worker.py
@@ -256,6 +257,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           script: |
+            flutter build apk --debug --flavor core --build-number=${{ github.run_number }}
             flutter test --flavor core integration_test/legacy_database_migration_test.dart -d emulator-5554
             # Reconnect after Flutter's integration test without killing the emulator's ADB server.
             adb start-server
