@@ -46,6 +46,7 @@ class BillCaptureScreen extends StatefulWidget {
     super.key,
     required this.keepPhoto,
     required this.readPhotoBytes,
+    required this.deletePhoto,
     required this.ocrEngine,
     required this.onConfirm,
     this.pickImage,
@@ -54,6 +55,7 @@ class BillCaptureScreen extends StatefulWidget {
 
   final Future<String> Function(String sourcePath) keepPhoto;
   final Future<Uint8List> Function(String fileName) readPhotoBytes;
+  final Future<void> Function(String fileName) deletePhoto;
   final BillOcrEngine ocrEngine;
   final ValueChanged<BillIntelligenceResult> onConfirm;
   final BillImagePicker? pickImage;
@@ -68,6 +70,7 @@ class _BillCaptureScreenState extends State<BillCaptureScreen> {
   bool _busy = false;
   String? _billFileName;
   Uint8List? _photoBytes;
+  bool _attachmentRetained = false;
   String? _error;
   String? _recognizedText;
 
@@ -82,7 +85,14 @@ class _BillCaptureScreenState extends State<BillCaptureScreen> {
 
   Future<void> _capture(ImageSource source) async {
     if (_busy) return;
+    final previousFile = _billFileName;
+    if (previousFile != null && !_attachmentRetained) {
+      try { await widget.deletePhoto(previousFile); } catch (_) {}
+    }
+    _attachmentRetained = false;
     setState(() {
+      _billFileName = null;
+      _photoBytes = null;
       _busy = true;
       _error = null;
       _recognizedText = null;
@@ -209,6 +219,7 @@ class _BillCaptureScreenState extends State<BillCaptureScreen> {
           photoPreviewBuilder: widget.photoPreviewBuilder,
           onConfirm: (draft) {
             Navigator.of(reviewContext).pop();
+            _attachmentRetained = true;
             widget.onConfirm(BillIntelligenceResult(
               draft: draft,
               billFileName: fileName,
@@ -217,6 +228,15 @@ class _BillCaptureScreenState extends State<BillCaptureScreen> {
         ),
       ),
     );
+  }
+
+  @override
+  void dispose() {
+    final fileName = _billFileName;
+    if (fileName != null && !_attachmentRetained) {
+      widget.deletePhoto(fileName).catchError((_) {});
+    }
+    super.dispose();
   }
 
   @override
