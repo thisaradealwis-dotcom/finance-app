@@ -79,6 +79,8 @@ void main() {
       180,
       scrollable: find.byType(Scrollable).first,
     );
+    expect(savedEntry, isNull);
+    expect(savedItems, isNull);
     await tester.tap(find.text('Save verified expense'));
     await tester.pumpAndSettle();
 
