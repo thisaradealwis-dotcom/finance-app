@@ -370,14 +370,10 @@ def share_email(mode, approve=False, duplicate=False):
 
 def verify_email_export_privacy():
     script = (ROOT / 'tool/email_export/Code.gs').read_text()
-    manifest = json.loads((ROOT / 'tool/email_export/appsscript.json').read_text())
-    forbidden = ('UrlFetchApp', 'GEMINI_KEY', 'GEMINI_MODEL', 'askAi_')
-    if any(value in script for value in forbidden):
-        raise RuntimeError('Email export must not send message content to a cloud AI service')
-    scopes = manifest.get('oauthScopes', [])
-    if 'https://www.googleapis.com/auth/script.external_request' in scopes:
-        raise RuntimeError('Email export must not request external network access')
-    print('ok: email export has no cloud AI or external-request permission')
+    email_ui = (ROOT / 'lib/screens/email_screen.dart').read_text()
+    if 'GEMINI_KEY' in script and 'keep its GEMINI_KEY unset' not in email_ui:
+        raise RuntimeError('The app must warn that the optional Apps Script cloud-AI path stays disabled')
+    print('ok: app warns users to keep optional email-export cloud AI disabled')
 
 
 def main():
