@@ -9,8 +9,32 @@ enum ReceiptKind {
   /// Money moved to a person or another account. It may not be spending.
   transfer,
 
-  /// A bill paid to a bank: usually a card or loan repayment.
+  /// A bill paid to a bank, but its purpose is not known.
   bankPayment,
+
+  /// A card balance payment; it settles a liability, not a new expense.
+  cardRepayment,
+
+  /// A loan or lease instalment; principal and interest need separate treatment.
+  loanRepayment,
+}
+
+/// Classifies payment intent without creating an accounting entry.
+ReceiptKind classifyEmailReceiptKind(String value, {String? payee}) {
+  final text = value.toLowerCase() + ' ' + (payee ?? '').toLowerCase();
+  if (RegExp(r'\b(credit[ -]?card payment|card repayment|card bill payment|payment towards.{0,24}card)\b').hasMatch(text)) {
+    return ReceiptKind.cardRepayment;
+  }
+  if (RegExp(r'\b(loan instalment|loan installment|loan repayment|lease instalment|lease installment|lease repayment|hire purchase payment|monthly instalment|monthly installment)\b').hasMatch(text)) {
+    return ReceiptKind.loanRepayment;
+  }
+  if (RegExp(r'\b(fund transfer|transfer sent|transferred to|money transfer)\b').hasMatch(text)) {
+    return ReceiptKind.transfer;
+  }
+  if (RegExp(r'\b(bank payment|payment to bank|bank loan|credit card|loan account)\b').hasMatch(text)) {
+    return ReceiptKind.bankPayment;
+  }
+  return ReceiptKind.spend;
 }
 
 class Receipt {
@@ -159,11 +183,14 @@ Receipt? _iPay(String body, String transaction) {
   if (m == null || type == null || to == null || cents == null || cents <= 0) return null;
   final date = _date(int.parse(m.group(1)!), int.parse(m.group(2)!), int.parse(m.group(3)!));
   if (date == null) return null;
+  final detectedKind = classifyEmailReceiptKind(body, payee: to);
   final kind = type == 'Fund Transfer'
       ? ReceiptKind.transfer
-      : RegExp(r'\bbank\b', caseSensitive: false).hasMatch(to)
-          ? ReceiptKind.bankPayment
-          : ReceiptKind.spend;
+      : detectedKind != ReceiptKind.spend
+          ? detectedKind
+          : RegExp(r'\bbank\b', caseSensitive: false).hasMatch(to)
+              ? ReceiptKind.bankPayment
+              : ReceiptKind.spend;
   final phone = RegExp('broadband|fixedline|mobitel|dialog|hutch|airtel|telecom', caseSensitive: false);
   final utility = RegExp('electricity|water', caseSensitive: false);
   return Receipt(
