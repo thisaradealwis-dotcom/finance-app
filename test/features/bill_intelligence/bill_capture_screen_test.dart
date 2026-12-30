@@ -24,13 +24,21 @@ class FakeBillOcrEngine implements BillOcrEngine {
   }
 }
 
-Future<void> waitForOcr(WidgetTester tester, FakeBillOcrEngine engine) async {
+Future<void> waitForOcr(
+  WidgetTester tester,
+  FakeBillOcrEngine engine,
+  String? Function() preparationError,
+) async {
   await tester.runAsync(() async {
-    for (var attempt = 0; attempt < 30 && engine.imagePath == null; attempt++) {
+    // File-system work is asynchronous on CI. Wait for either the OCR engine
+    // to be invoked or the screen to report a preparation error.
+    for (var attempt = 0;
+        attempt < 150 &&
+            engine.imagePath == null &&
+            preparationError() == null;
+        attempt++) {
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
-    // Allow the OCR Future and its UI state update to complete after the
-    // engine records the temporary image path.
     await Future<void>.delayed(const Duration(milliseconds: 200));
   });
   await tester.pump();
@@ -89,7 +97,7 @@ void main() {
 
     await tester.tap(find.text('Choose photo'));
     await tester.pump();
-    await waitForOcr(tester, engine);
+    await waitForOcr(tester, engine, () => preparationErrorType);
 
     expect(pickedSources, [ImageSource.gallery]);
     expect(savedSources, [sourcePhoto.path]);
@@ -129,7 +137,7 @@ void main() {
 
     await tester.tap(find.text('Choose photo'));
     await tester.pump();
-    await waitForOcr(tester, engine);
+    await waitForOcr(tester, engine, () => preparationErrorType);
 
     expect(preparationErrorType, isNull, reason: 'Bill preparation must reach the failing OCR engine');
     expect(find.textContaining('The photo was saved privately, but OCR failed'), findsOneWidget);
@@ -166,7 +174,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Take photo'));
     await tester.pump();
-    await waitForOcr(tester, engine);
+    await waitForOcr(tester, engine, () => preparationErrorType);
 
     expect(selectedSource, ImageSource.camera);
     expect(preparationErrorType, isNull, reason: 'Bill preparation must reach OCR');
