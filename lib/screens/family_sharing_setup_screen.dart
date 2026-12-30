@@ -58,7 +58,7 @@ class _FamilySharingSetupScreenState extends State<FamilySharingSetupScreen> {
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             Text(exporting
               ? 'Create a passphrase with at least 12 characters. Share it separately from the QR and file.'
-              : 'Enter the passphrase provided by the person who created this backup.'),
+              : 'Enter the passphrase provided by the person who created this backup. This file contains the owner's full backup and its records will be merged into this phone.'),
             const SizedBox(height: 12),
             TextField(controller: input, obscureText: true, autocorrect: false,
               enableSuggestions: false, decoration: const InputDecoration(labelText: 'Recovery passphrase')),
@@ -229,7 +229,7 @@ class _FamilySharingSetupScreenState extends State<FamilySharingSetupScreen> {
         subtitle: Text('Requested only when you tap Scan family transfer QR.')),
       const ListTile(leading: Icon(Icons.folder_open_outlined), title: Text('File picker'),
         subtitle: Text('Opens only when you create or import a transfer. No broad storage permission is needed.')),
-      const Text('Important: this is encrypted file exchange, not a shared live ledger. The QR does not verify identity or grant access by itself. Share the file and passphrase only with people you trust.',
+      const Text('Important: this is encrypted whole-backup exchange, not a shared live ledger. It currently has no per-account sharing roles or remote revocation. The QR does not verify identity or grant access by itself. Share the file and passphrase only with people you trust.',
         style: TextStyle(color: Color(0xFF758398), height: 1.45, fontSize: 12)),
     ]),
   );
