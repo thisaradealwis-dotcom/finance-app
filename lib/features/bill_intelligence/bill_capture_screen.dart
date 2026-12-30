@@ -226,7 +226,10 @@ class _BillCaptureScreenState extends State<BillCaptureScreen> {
               draft: draft,
               billFileName: fileName,
             ));
-            if (saved) _attachmentRetained = true;
+            if (saved) {
+              _attachmentRetained = true;
+              if (mounted) Navigator.of(context).pop();
+            }
             return saved;
           },
         ),
