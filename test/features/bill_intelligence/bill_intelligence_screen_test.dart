@@ -24,11 +24,10 @@ void main() {
     ));
 
     final amountField = tester.widget<TextFormField>(
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is TextFormField &&
-            widget.decoration?.labelText == 'Adjustment amount (LKR)',
-      ),
+      find.ancestor(
+        of: find.text('Adjustment amount (LKR)'),
+        matching: find.byType(TextFormField),
+      ).first,
     );
     expect(amountField.initialValue, '-10.00');
   });
