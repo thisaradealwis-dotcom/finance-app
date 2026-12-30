@@ -37,14 +37,22 @@ class _EmailScreenState extends State<EmailScreen> {
   @override
   void initState() {
     super.initState();
-    if (initialText.isNotEmpty && initialText.length <= 100000) {
-      _text.text = initialText;
+    if (widget.initialText.isNotEmpty && widget.initialText.length <= 100000) {
+      _text.text = widget.initialText;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _read();
       });
     }
-    SenderChoices.load(widget.store).then((c) {
-      if (mounted) setState(() => _choices = c);
+    SenderChoices.load(widget.store).then((c) async {
+      if (!mounted) return;
+      setState(() {
+        _choices = c;
+        _sort();
+      });
+      if (_file != null) {
+        await _check();
+        if (mounted) setState(() {});
+      }
     });
   }
 
