@@ -1,9 +1,12 @@
 """Starts the app on an emulator and opens its screens. Fails on a crash."""
+import json
 import re
 import subprocess
 import sys
 import time
+from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[1]
 PKG = 'com.thisara.finance_app'
 
 
@@ -365,7 +368,20 @@ def share_email(mode, approve=False, duplicate=False):
     tap('Home', 'returning Home after share verification')
 
 
+def verify_email_export_privacy():
+    script = (ROOT / 'tool/email_export/Code.gs').read_text()
+    manifest = json.loads((ROOT / 'tool/email_export/appsscript.json').read_text())
+    forbidden = ('UrlFetchApp', 'GEMINI_KEY', 'GEMINI_MODEL', 'askAi_')
+    if any(value in script for value in forbidden):
+        raise RuntimeError('Email export must not send message content to a cloud AI service')
+    scopes = manifest.get('oauthScopes', [])
+    if 'https://www.googleapis.com/auth/script.external_request' in scopes:
+        raise RuntimeError('Email export must not request external network access')
+    print('ok: email export has no cloud AI or external-request permission')
+
+
 def main():
+    verify_email_export_privacy()
     apk, older = sys.argv[1], sys.argv[2:]
     # The app requires a secure device credential even when optional app lock
     # is disabled, because Android Keystore protects the database key.
@@ -418,6 +434,14 @@ def main():
     adb('shell', 'input', 'keyevent', '4')
     tap('Debt payoff plan', 'debt plan')
     see('Testcard', 'debt plan shows the saved card')
+    adb('shell', 'input', 'keyevent', '4')
+    tap('More', 'More tab after debt plan')
+    tap('Spending observations', 'offline financial advisor')
+    see('Private, on-device analysis', 'advisor uses local financial data')
+    adb('shell', 'input', 'keyevent', '4')
+    tap('More', 'More tab for bill matching')
+    tap('Bills to match', 'bill matching review')
+    see('Bills to match', 'bill matching screen opens')
     adb('shell', 'input', 'keyevent', '4')
     tap('Tax report', 'tax report')
     see('Tax report', 'tax screen')
