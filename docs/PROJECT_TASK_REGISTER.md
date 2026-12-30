@@ -45,7 +45,7 @@ Priority: **P0** = blocks safe integration or real financial-data use; **P1** = 
 
 ## 3. Current open PR reconciliation
 
-The repository currently has these 11 open PRs. They are not 11 independent deliverables.
+At the audit snapshot, the repository had 11 open implementation PRs, excluding this documentation-only register PR #55. They are not 11 independent deliverables.
 
 | PR | Current treatment | Accountable owner for remaining work |
 |---|---|---|
