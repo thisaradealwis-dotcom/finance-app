@@ -227,6 +227,10 @@ jobs:
             timeout 15s adb start-server
             timeout 120s adb -s emulator-5554 wait-for-device
             timeout 120s adb -s emulator-5554 shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done'
+            # SQLCipher key release requires a secure credential before first app launch.
+            # Use a disposable PIN only on this CI emulator.
+            adb -s emulator-5554 shell locksettings set-pin 1234
+            adb -s emulator-5554 shell locksettings verify --old 1234
             adb devices -l
             # First verify that Android can start the real Flutter activity outside
             # the test harness. This separates native app-start failures from test
@@ -274,8 +278,6 @@ jobs:
             timeout 15s adb start-server
             timeout 120s adb -s emulator-5554 wait-for-device
             timeout 120s adb -s emulator-5554 shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done'
-            # SQLCipher key release requires a secure credential from first launch.
-            adb -s emulator-5554 shell locksettings set-pin 1234
             timeout 300s python3 tool/smoke.py "$(ls finance-app.apk 2>/dev/null || echo build/app/outputs/flutter-apk/app-release.apk)" $(ls older-*.apk 2>/dev/null)
 
       - name: Preserve the PR smoke-test APK
