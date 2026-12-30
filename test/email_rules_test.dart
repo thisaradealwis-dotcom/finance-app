@@ -80,6 +80,19 @@ void main() {
     expect(sortEmail(fileOf([bank]), SenderChoices()).waiting, {'bank@example.test': 1});
   });
 
+  test('bank card and loan repayments are classified and not treated as expenses', () {
+    final card = applyRule(rule, mail(
+      'Total paid: LKR 1,000.00\\nPaid on 5 March 2026\\nCredit card payment received',
+    ))!;
+    expect(card.kind, ReceiptKind.cardRepayment);
+    expect(card.category, 'Card repayment');
+    final loan = applyRule(rule, mail(
+      'Total paid: LKR 12,500.00\\nPaid on 5 March 2026\\nMonthly loan instalment received',
+    ))!;
+    expect(loan.kind, ReceiptKind.loanRepayment);
+    expect(loan.category, 'Loan or lease payment');
+  });
+
   test('choices survive being saved', () {
     final choices = SenderChoices(status: {'a@b.example': approved}, rules: {'a@b.example': rule});
     final back = SenderChoices.decode(choices.encode());
