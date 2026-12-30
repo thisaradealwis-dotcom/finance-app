@@ -23,6 +23,7 @@ class _SmsScreenState extends State<SmsScreen> {
   List<Sms> _unread = [];
   List<Map<String, Object?>> _promotions = [];
   List<Payment> _payments = [];
+  List<LiabilityPayment> _liabilityPayments = [];
   List<Entry> _existing = [];
   List<Link> _links = [];
   String _status = 'Choose a period, then tap Read SMS.';
@@ -90,6 +91,7 @@ class _SmsScreenState extends State<SmsScreen> {
       _busy = true;
       _status = 'Reading messages…';
       _payments = [];
+      _liabilityPayments = [];
       _unread = [];
       _promotions = [];
       _existing = [];
@@ -140,6 +142,7 @@ class _SmsScreenState extends State<SmsScreen> {
         }
       }
       final payments = <Payment>[];
+      final liabilityPayments = <LiabilityPayment>[];
       final dues = <String, Due>{};
       final unread = <Sms>[];
       final discoveredSenders = <String>{};
@@ -211,6 +214,15 @@ class _SmsScreenState extends State<SmsScreen> {
             occurredAt: sms.date.millisecondsSinceEpoch));
           continue;
         }
+        final liabilityPayment = readLiabilityPayment(sms);
+        if (liabilityPayment != null) {
+          liabilityPayments.add(liabilityPayment);
+          decisions.add(SmsDecision(sender: sms.sender, fingerprint: fingerprint,
+            kind: kind.name, decision: 'awaiting_liability_match',
+            reason: 'Detected repayment; must be matched to a liability, not booked as an expense',
+            occurredAt: sms.date.millisecondsSinceEpoch));
+          continue;
+        }
         final payment = readPayment(sms);
         final due = readDue(sms);
         if (payment != null) {
@@ -245,6 +257,7 @@ class _SmsScreenState extends State<SmsScreen> {
       if (!mounted) return;
       setState(() {
         _payments = payments;
+        _liabilityPayments = liabilityPayments;
         _unread = unread;
         _promotions = savedOffers;
         _existing = existing;
@@ -288,6 +301,7 @@ class _SmsScreenState extends State<SmsScreen> {
                 DropdownMenuItem(value: SmsKind.outgoingTransfer, child: Text('Transfer sent')),
                 DropdownMenuItem(value: SmsKind.refundOrReversal, child: Text('Refund / reversal')),
                 DropdownMenuItem(value: SmsKind.cardRepayment, child: Text('Card repayment')),
+                DropdownMenuItem(value: SmsKind.loanRepayment, child: Text('Loan / lease repayment')),
                 DropdownMenuItem(value: SmsKind.billNotice, child: Text('Bill notice')),
               ],
               onChanged: (value) {
@@ -436,6 +450,7 @@ class _SmsScreenState extends State<SmsScreen> {
                                   ('outgoingTransfer', 'Transfers sent'),
                                   ('refundOrReversal', 'Refunds / reversals'),
                                   ('cardRepayment', 'Card repayments'),
+                                  ('loanRepayment', 'Loan / lease repayments'),
                                   ('billNotice', 'Bill and due notices'),
                                   ('unknown', 'Unrecognised messages'),
                                 ];
@@ -613,6 +628,17 @@ class _SmsScreenState extends State<SmsScreen> {
               'Use Read SMS to scan manually; messages are reviewed before anything is saved.',
             ),
           ),
+          if (_liabilityPayments.isNotEmpty) ...[
+            _heading('Loan and card repayments detected (${_liabilityPayments.length})'),
+            const Text('These are detected payments, not new expenses. Match each one to the correct card, loan or lease before updating its balance. No liability balance is changed automatically.', style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
+            for (final p in _liabilityPayments)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.account_balance_wallet_outlined),
+                title: Text('LKR ${formatCents(p.amountCents)}'),
+                subtitle: Text('${smsKindLabel(p.kind)} · ${formatDate(p.sms.date)} · ${p.sms.sender}'),
+              ),
+          ],
           if (_payments.isNotEmpty) _heading('Payments found'),
           if (fresh.isNotEmpty)
             OutlinedButton(
