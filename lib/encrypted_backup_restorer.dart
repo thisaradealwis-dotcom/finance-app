@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
-import 'backup.dart';
 import 'backup_bundle.dart';
 import 'bill_attachment_cipher.dart';
 import 'entry.dart';
