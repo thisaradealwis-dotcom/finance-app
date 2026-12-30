@@ -263,7 +263,10 @@ class _EmailScreenState extends State<EmailScreen> {
       });
 
   Future<void> _matchLiabilityReceipt(Receipt receipt) async {
-    final matchingAccounts = _liabilityAccounts.where((account) {
+    final freshAccounts = await widget.store.financialAccounts();
+    if (!mounted) return;
+    setState(() => _liabilityAccounts = freshAccounts);
+    final matchingAccounts = freshAccounts.where((account) {
       final type = account['account_type'];
       return receipt.kind == ReceiptKind.cardRepayment
           ? type == 'creditCard'
@@ -375,7 +378,7 @@ class _EmailScreenState extends State<EmailScreen> {
       ),
     );
 
-    if (confirmed != true || selectedAccountId == null) {
+    if (!mounted || confirmed != true || selectedAccountId == null) {
       principalController.dispose();
       interestController.dispose();
       return;
