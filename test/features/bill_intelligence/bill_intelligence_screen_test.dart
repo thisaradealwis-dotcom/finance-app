@@ -15,6 +15,23 @@ Future<void> revealConfirmation(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('shows a parsed negative discount amount for review', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: BillIntelligenceScreen(
+        ocrText: 'Tea 180.00\nSubtotal 180.00\nDiscount 10.00\nGrand Total 170.00',
+        onConfirm: (_) {},
+      ),
+    ));
+
+    final amountField = tester.widget<TextFormField>(
+      find.ancestor(
+        of: find.text('Adjustment amount (LKR)'),
+        matching: find.byType(TextFormField),
+      ).first,
+    );
+    expect(amountField.initialValue, '-10.00');
+  });
+
   testWidgets('requires review and total match before confirmation', (tester) async {
     BillOcrDraft? confirmed;
     await tester.pumpWidget(MaterialApp(
