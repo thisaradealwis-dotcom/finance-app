@@ -375,7 +375,7 @@ def main():
     tap('More', 'More tab')
     tap('Email receipts', 'email receipts')
     see('Read receipt', 'email receipt screen')
-    adb('shell', 'input', 'tap', '350', '520')
+    tap('I understand the Google Drive export is not end-to-end encrypted.', 'acknowledging Drive export warning')
     adb('push', 'tool/made-up-email.json', '/sdcard/Download/made-up-email.json')
     tap('Import email file', 'importing the synthetic Google Script export')
     if not find('made-up-email'):
