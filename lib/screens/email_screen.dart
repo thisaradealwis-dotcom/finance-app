@@ -133,7 +133,18 @@ class _EmailScreenState extends State<EmailScreen> {
     );
     final cents = parseCents(typed);
     final date = DateTime.tryParse(m.date);
+    final paymentKind = classifyEmailReceiptKind(m.text);
     if (ok != true) return;
+    if (paymentKind != ReceiptKind.spend) {
+      setState(() => _status = paymentKind == ReceiptKind.cardRepayment
+          ? 'This is a credit-card repayment. It must settle the card balance, not be recorded as a second expense.'
+          : paymentKind == ReceiptKind.loanRepayment
+              ? 'This is a loan or lease repayment. Review the loan balance and split principal and interest before recording.'
+              : paymentKind == ReceiptKind.transfer
+                  ? 'This is a transfer. Confirm whether it moved money between your own accounts before recording it.'
+                  : 'This is a bank payment. Confirm the account and payment purpose before recording it.');
+      return;
+    }
     if (cents == null || cents <= 0 || date == null || m.id.isEmpty) {
       setState(() => _status = 'Not saved. Enter a valid amount.');
       return;
@@ -248,8 +259,14 @@ class _EmailScreenState extends State<EmailScreen> {
     final r = item.receipt;
     if (_added.contains(r.id)) return 'This receipt was already added.';
     if (!item.verified) return 'Gmail could not confirm who sent this. Check it before adding.';
+    if (r.kind == ReceiptKind.cardRepayment) {
+      return 'Credit-card repayment. Do not add it as a second expense; match it to the card liability.';
+    }
+    if (r.kind == ReceiptKind.loanRepayment) {
+      return 'Loan or lease repayment. Review the liability and split principal from interest before recording.';
+    }
     if (r.kind == ReceiptKind.bankPayment) {
-      return 'Paid to a bank. If it paid a credit card, do not add it: the card purchases are already spending.';
+      return 'Paid to a bank. Confirm the destination account and payment purpose before recording.';
     }
     if (r.kind == ReceiptKind.transfer) {
       return 'A transfer. Add it only if it was real spending, not money sent to your own account.';
