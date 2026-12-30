@@ -58,8 +58,19 @@ bool isSafeReceiptEmailText(String text) {
   );
   if (sensitive.hasMatch(lower)) return false;
   if (RegExp(
-    r'\b(card|credit card|account|a/c)\s*(number|no\.?|#|ending)\b',
-  ).hasMatch(lower)) {
+    r'\b(card|credit card|account|a/c|acct)\s*(number|no\.?|#|ending)\b',
+  ).hasMatch(lower) ||
+      RegExp(
+        r'\b(a/c|acct|account)\s*[:#-]\s*\d{6,}\b',
+      ).hasMatch(lower) ||
+      RegExp(
+        r'\b(account|card)\s+(?:is\s+)?\d{6,}\b',
+      ).hasMatch(lower)) {
+    return false;
+  }
+  // IBANs and bank account identifiers can appear without the words
+  // "account number"; reject labelled international account identifiers.
+  if (RegExp(r'\b(iban|swift\s+account|bank\s+account\s+id)\b').hasMatch(lower)) {
     return false;
   }
   // Reject an unlabelled full card number as well. Receipt IDs in the
