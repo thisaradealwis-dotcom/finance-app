@@ -91,7 +91,7 @@ EmailFile? parseEmailFile(String text) {
   final kept = <EmailMessage>[];
 
   bool validDate(String value) {
-    if (!RegExp(r'^\\d{4}-\\d{2}-\\d{2}$').hasMatch(value)) return false;
+    if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value)) return false;
     final parsed = DateTime.tryParse(value);
     return parsed != null && formatDate(parsed) == value;
   }
@@ -113,7 +113,7 @@ EmailFile? parseEmailFile(String text) {
         !{'receipt', 'bank', 'offer', 'new'}.contains(kind) ||
         from is! String ||
         from.length > 254 ||
-        !RegExp(r'^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$').hasMatch(from) ||
+        !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(from) ||
         subject is! String ||
         subject.length > 200 ||
         date is! String ||
