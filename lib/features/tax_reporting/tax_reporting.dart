@@ -229,7 +229,8 @@ class SriLankanTaxCalculator {
     }
     final normalTaxable = taxable - specialTaxable;
     final normalIncomeTax = calculateProgressiveIncomeTaxCents(normalTaxable);
-    final specialIncomeTax = calculateForeignIncomeTaxCents(specialTaxable);
+    final specialIncomeTax = calculateForeignIncomeTaxCents(specialTaxable,
+        normalTaxableCents: normalTaxable);
     final incomeTax = normalIncomeTax + specialIncomeTax;
 
     var gainsBefore = 0;
@@ -279,17 +280,22 @@ class SriLankanTaxCalculator {
     );
   }
 
-  /// IRD special rate for qualifying foreign service and foreign-source income:
-  /// first LKR 1,000,000 at 6%, balance at 15% (maximum rate).
-  /// The two qualifying categories share this taxable-income band.
-  static int calculateForeignIncomeTaxCents(int taxableIncomeCents) {
+  /// IRD rate for qualifying foreign service and foreign-source income: 15% at
+  /// most. There is only one LKR 1,000,000 band at 6% for a taxpayer. Local
+  /// income uses it first (IRD return guide 2025/2026, examples 3 and 6), so
+  /// foreign income gets 6% only on what local income leaves unused.
+  static int calculateForeignIncomeTaxCents(
+    int taxableIncomeCents, {
+    int normalTaxableCents = 0,
+  }) {
     if (taxableIncomeCents < 0) {
       throw ArgumentError.value(taxableIncomeCents, 'taxableIncomeCents');
     }
     const firstBandCents = 100000000; // LKR 1,000,000
-    final first = taxableIncomeCents < firstBandCents
-        ? taxableIncomeCents
-        : firstBandCents;
+    final unused = normalTaxableCents >= firstBandCents
+        ? 0
+        : firstBandCents - normalTaxableCents;
+    final first = taxableIncomeCents < unused ? taxableIncomeCents : unused;
     final balance = taxableIncomeCents - first;
     return _percentageHalfUp(first, 600) + _percentageHalfUp(balance, 1500);
   }
