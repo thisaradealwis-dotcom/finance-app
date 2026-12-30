@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../../bill_item.dart';
@@ -21,7 +23,7 @@ class BillExpenseDetailsScreen extends StatelessWidget {
         body: FutureBuilder<List<Object>>(
           future: Future.wait<Object>([
             store.billItems(entry.id),
-            store.billFile(entry.billFile).exists(),
+            store.readBillBytes(entry.billFile).catchError((_) => Uint8List(0)),
           ]),
           builder: (context, snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting) {
@@ -31,7 +33,7 @@ class BillExpenseDetailsScreen extends StatelessWidget {
               return Center(child: Text('Could not load bill details: ${snapshot.error}'));
             }
             final items = snapshot.data![0] as List<BillItemRecord>;
-            final photoExists = snapshot.data![1] as bool;
+            final photoBytes = snapshot.data![1] as Uint8List;
             return ListView(
               padding: const EdgeInsets.all(16),
               children: [
@@ -39,11 +41,11 @@ class BillExpenseDetailsScreen extends StatelessWidget {
                     style: Theme.of(context).textTheme.titleLarge),
                 Text('${entry.date}${entry.note.isEmpty ? '' : ' · ${entry.note}'}'),
                 const SizedBox(height: 12),
-                if (photoExists)
+                if (photoBytes.isNotEmpty)
                   ClipRRect(
                     borderRadius: BorderRadius.circular(12),
-                    child: Image.file(
-                      store.billFile(entry.billFile),
+                    child: Image.memory(
+                      photoBytes,
                       fit: BoxFit.contain,
                       errorBuilder: (_, __, ___) => const ListTile(
                         leading: Icon(Icons.broken_image_outlined),
