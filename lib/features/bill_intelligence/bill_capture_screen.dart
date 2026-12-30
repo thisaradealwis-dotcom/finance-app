@@ -17,7 +17,9 @@ enum BillOcrLanguage {
 }
 
 /// OCR is injected so the capture/review flow can be tested without invoking
-/// native code. Implementations receive decrypted bytes in memory only.
+/// native code. Implementations receive decrypted bytes; if a native engine
+/// requires a path, it must use short-lived app-private temporary storage and
+/// delete that temporary file in a finally block.
 abstract interface class BillOcrEngine {
   Future<String> recognize({
     required Uint8List imageBytes,
