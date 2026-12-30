@@ -7,7 +7,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../backup_bundle.dart';
 import '../store.dart';
-import '../workspaces/workspace_invite_payload.dart';
+import '../workspaces/family_transfer_qr.dart';
 
 /// Offline encrypted backup exchange. QR matches a file; it is not identity
 /// authentication and does not provide live multi-device synchronisation.
@@ -23,6 +23,7 @@ class _FamilySharingSetupScreenState extends State<FamilySharingSetupScreen> {
   bool _enabled = false, _loading = true, _busy = false;
   String? _error, _qr, _fingerprint;
   DateTime? _expires;
+  FamilyTransferQr? _transferQr;
 
   @override
   void initState() { super.initState(); _load(); }
@@ -41,7 +42,7 @@ class _FamilySharingSetupScreenState extends State<FamilySharingSetupScreen> {
     try {
       await widget.store.writeEncryptedPrivateSetting('family_sharing_enabled', value ? 'true' : 'false');
       if (mounted) setState(() {
-        _enabled = value; _busy = false; _qr = null; _fingerprint = null; _expires = null;
+        _enabled = value; _busy = false; _qr = null; _fingerprint = null; _expires = null; _transferQr = null;
       });
     } catch (_) {
       if (mounted) setState(() { _busy = false; _error = 'Could not save this setting.'; });
@@ -92,13 +93,11 @@ class _FamilySharingSetupScreenState extends State<FamilySharingSetupScreen> {
         readAttachment: widget.store.readBillBytes,
         recoveryPassphrase: pass,
       );
-      final hash = base64UrlEncode((await Sha256().hash(data)).bytes).replaceAll('=', '');
-      final invite = await WorkspaceInvitePayload.create(
-        now: DateTime.now(), validity: const Duration(hours: 24));
-      final qr = Uri(scheme: 'financeapp', host: 'invite', queryParameters: {
-        'token': invite.token, 'sha256': hash,
-        'expires': invite.expiresAt.millisecondsSinceEpoch.toString(),
-      }).toString();
+      final transferQr = await FamilyTransferQr.create(
+        encryptedFile: data,
+        now: DateTime.now(),
+      );
+      final qr = transferQr.toUri().toString();
       final saved = await _files.invokeMethod<bool>('save', {
         'name': 'finance-family-transfer.json', 'text': utf8.decode(data),
       });
@@ -114,32 +113,27 @@ class _FamilySharingSetupScreenState extends State<FamilySharingSetupScreen> {
 
   Future<void> _scan() async {
     if (!_enabled || _busy) return;
+    setState(() { _transferQr = null; _fingerprint = null; _expires = null; });
     final uri = await Navigator.of(context).push<Uri>(
       MaterialPageRoute(builder: (_) => const _InviteScanner()));
     if (!mounted || uri == null) return;
-    final token = WorkspaceInvitePayload.tokenFromUri(uri);
-    final hashes = uri.queryParametersAll['sha256'];
-    final expiryValues = uri.queryParametersAll['expires'];
-    if (token == null || hashes == null || hashes.length != 1 ||
-        !RegExp(r'^[A-Za-z0-9_-]{43}$').hasMatch(hashes.single) ||
-        expiryValues == null || expiryValues.length != 1) {
-      _message('This is not a valid Finance App transfer QR.'); return;
+    final transferQr = FamilyTransferQr.parse(uri, now: DateTime.now());
+    if (transferQr == null) {
+      _message('This transfer QR is expired or invalid.'); return;
     }
-    try {
-      final exp = int.parse(expiryValues.single);
-      if (base64Url.decode(base64Url.normalize(hashes.single)).length != 32 ||
-          DateTime.now().millisecondsSinceEpoch >= exp) {
-        _message('This transfer QR is expired or invalid.'); return;
-      }
-      setState(() { _fingerprint = hashes.single; _expires = DateTime.fromMillisecondsSinceEpoch(exp); });
-      _message('QR recognised. Choose the encrypted file shared by the owner.');
-    } catch (_) { _message('This transfer QR is invalid.'); }
+    setState(() {
+      _transferQr = transferQr;
+      _fingerprint = transferQr.fingerprint;
+      _expires = transferQr.expiresAt;
+    });
+    _message('QR recognised. Choose the encrypted file shared by the owner.');
   }
 
   Future<void> _import() async {
     if (!_enabled || _busy || _fingerprint == null) return;
-    if (_expires == null || DateTime.now().isAfter(_expires!)) {
-      setState(() { _fingerprint = null; _expires = null; });
+    final transferQr = _transferQr;
+    if (transferQr == null || transferQr.isExpired(DateTime.now())) {
+      setState(() { _transferQr = null; _fingerprint = null; _expires = null; });
       _message('Invitation expired. Ask the owner for a new QR.'); return;
     }
     final pass = await _passphrase(false);
@@ -150,8 +144,9 @@ class _FamilySharingSetupScreenState extends State<FamilySharingSetupScreen> {
       final text = await _files.invokeMethod<String>('open');
       if (text == null) { if (mounted) setState(() => _busy = false); return; }
       final bytes = utf8.encode(text);
-      final hash = base64UrlEncode((await Sha256().hash(bytes)).bytes).replaceAll('=', '');
-      if (hash != _fingerprint) throw const FormatException('This file does not match the scanned QR code.');
+      if (!await transferQr.matchesFile(bytes)) {
+        throw const FormatException('This file does not match the scanned QR code.');
+      }
       final decoded = await EncryptedBackupBundle.open(encryptedBundle: bytes, recoveryPassphrase: pass);
       for (final item in decoded.attachments.entries) {
         var exists = false;
@@ -166,7 +161,7 @@ class _FamilySharingSetupScreenState extends State<FamilySharingSetupScreen> {
         }
       }
       final count = await widget.store.restore(decoded.backup);
-      if (mounted) setState(() { _busy = false; _fingerprint = null; _expires = null; });
+      if (mounted) setState(() { _busy = false; _transferQr = null; _fingerprint = null; _expires = null; });
       _message('Import complete. ' + count.toString() + ' records added or updated.');
     } on FormatException catch (e) {
       await _cleanup(addedFiles); _fail(e.message);
