@@ -106,10 +106,11 @@ jobs:
         run: bash tool/prepare_ocr_assets.sh
 
       - name: Validate Sinhala and mixed-language OCR
+        timeout-minutes: 12
         run: |
-          sudo apt-get update
-          sudo apt-get install -y tesseract-ocr fonts-noto-core python3-pil
-          bash tool/test_sinhala_ocr.sh
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y tesseract-ocr fonts-noto-core python3-pil
+          timeout 300s bash tool/test_sinhala_ocr.sh
 
       - run: flutter pub get
 
