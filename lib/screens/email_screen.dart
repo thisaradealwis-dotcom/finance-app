@@ -1,15 +1,21 @@
 import 'package:flutter/material.dart';
 
 import '../email.dart';
+import '../email_file.dart';
+import '../email_rules.dart';
 import '../entry.dart';
+import '../files.dart';
 import '../matching.dart';
 import '../sms.dart';
 import '../store.dart';
+import 'senders_screen.dart';
 
-/// Reads a receipt email the user pastes. Nothing is saved without a tap.
+/// Reads receipt emails, pasted or from the file the Google script makes.
+/// Nothing is saved without a tap.
 class EmailScreen extends StatefulWidget {
-  const EmailScreen({super.key, required this.store});
+  const EmailScreen({super.key, required this.store, this.initialText = ''});
   final Store store;
+  final String initialText;
 
   @override
   State<EmailScreen> createState() => _EmailScreenState();
@@ -17,11 +23,127 @@ class EmailScreen extends StatefulWidget {
 
 class _EmailScreenState extends State<EmailScreen> {
   final _text = TextEditingController();
-  Receipt? _receipt;
-  var _added = false;
-  var _repeated = false;
+  List<FileReceipt> _receipts = [];
+  EmailFile? _file;
+  var _choices = SenderChoices();
+  var _manual = <EmailMessage>[];
+  var _waiting = 0;
+  var _added = <String>{};
+  var _repeated = <String>{};
   var _busy = false;
   var _status = '';
+  var _driveExportAcknowledged = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (initialText.isNotEmpty && initialText.length <= 100000) {
+      _text.text = initialText;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _read();
+      });
+    }
+    SenderChoices.load(widget.store).then((c) {
+      if (mounted) setState(() => _choices = c);
+    });
+  }
+
+  /// Applies the sender choices to the imported file.
+  void _sort() {
+    final file = _file;
+    if (file == null) return;
+    final sorted = sortEmail(file, _choices);
+    _receipts = sorted.receipts;
+    _manual = sorted.manual;
+    _waiting = sorted.waiting.length;
+  }
+
+  Future<void> _senders() => _run(() async {
+        await Navigator.push(context,
+            MaterialPageRoute(builder: (_) => SendersScreen(choices: _choices, store: widget.store, file: _file)));
+        _sort();
+        await _check();
+      });
+
+  Future<void> _addSafe() => _run(() async {
+        final safe = [
+          for (final r in _receipts)
+            if (_warning(r) == null) r.receipt.toEntry()
+        ];
+        final added = await widget.store.saveNewEntries(safe);
+        _status = 'Added $added records.';
+        await _check();
+      });
+
+  /// An approved sender no rule reads: the user types the amount.
+  Future<void> _typeAmount(EmailMessage m) async {
+    var typed = '';
+    var moneyIn = false;
+    var senderConfirmed = m.verified;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, redraw) => AlertDialog(
+          title: Text(m.from),
+          content: SingleChildScrollView(
+            child: Column(
+              children: [
+                TextField(
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(labelText: 'Amount (LKR)'),
+                  onChanged: (v) => typed = v,
+                ),
+                if (!m.verified) ...[
+                  const Text('Gmail could not verify this sender. Check the original email before recording it.'),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: senderConfirmed,
+                    onChanged: (value) => redraw(() => senderConfirmed = value == true),
+                    title: const Text('I checked the original email and trust this sender.'),
+                  ),
+                ],
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: moneyIn,
+                  onChanged: (v) => redraw(() => moneyIn = v),
+                  title: const Text('Money received'),
+                ),
+                Text(m.text.length > 1200 ? m.text.substring(0, 1200) : m.text,
+                    style: const TextStyle(fontSize: 12)),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+            FilledButton(
+              onPressed: (!m.verified && !senderConfirmed) ? null : () => Navigator.pop(context, true),
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final cents = parseCents(typed);
+    final date = DateTime.tryParse(m.date);
+    if (ok != true) return;
+    if (cents == null || cents <= 0 || date == null || m.id.isEmpty) {
+      setState(() => _status = 'Not saved. Enter a valid amount.');
+      return;
+    }
+    await _run(() async {
+      final added = await widget.store.saveNewEntries([
+        Receipt(
+          id: 'email-msg-${m.id}',
+          amountCents: cents,
+          date: date,
+          shop: m.from,
+          category: moneyIn ? 'Other income' : 'Other',
+          moneyIn: moneyIn,
+        ).toEntry()
+      ]);
+      _status = added == 1 ? 'Added to your records.' : 'This email was already added.';
+    });
+  }
 
   @override
   void dispose() {
@@ -29,117 +151,202 @@ class _EmailScreenState extends State<EmailScreen> {
     super.dispose();
   }
 
-  Future<void> _read() async {
-    if (_busy) return;
-    final receipt = readReceipt(_text.text);
-    if (receipt == null) {
-      setState(() {
-        _receipt = null;
-        _status = 'Cannot read this. Only PickMe and iPay receipts are read so far. '
-            'Copy the whole email and paste one at a time.';
-      });
-      return;
-    }
-    setState(() => _busy = true);
-    try {
-      final ids = await widget.store.allIds();
-      final records = await widget.store.all();
-      final links = await widget.store.links();
-      if (!mounted) return;
-      setState(() {
-        _receipt = receipt;
-        _added = ids.contains(receipt.id);
-        _repeated = looksRepeated(receipt.amountCents, receipt.date, receipt.shop, records) ||
-            fromStatement(links, receipt.amountCents, receipt.date);
-        _status = '';
-      });
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+  /// Finds which receipts are already recorded.
+  Future<void> _check() async {
+    final ids = await widget.store.allIds();
+    final records = await widget.store.all();
+    final links = await widget.store.links();
+    _added = {
+      for (final r in _receipts)
+        if (ids.contains(r.receipt.id)) r.receipt.id,
+      for (final m in _manual)
+        if (ids.contains('email-msg-${m.id}')) 'email-msg-${m.id}'
+    };
+    _repeated = {
+      for (final r in _receipts)
+        if (looksRepeated(r.receipt.amountCents, r.receipt.date, r.receipt.shop, records) ||
+            fromStatement(links, r.receipt.amountCents, r.receipt.date))
+          r.receipt.id
+    };
   }
 
-  Future<void> _add(Receipt receipt) async {
+  /// Runs one step at a time and shows what went wrong.
+  Future<void> _run(Future<void> Function() step) async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final added = await widget.store.saveNewEntries([receipt.toEntry()]);
-      if (!mounted) return;
-      setState(() {
-        _receipt = null;
-        _text.clear();
-        _status = added == 1 ? 'Added to your records.' : 'This receipt was already added.';
-      });
+      await step();
     } catch (error) {
-      if (mounted) setState(() => _status = 'Not saved. Try again: $error');
+      _status = 'Something went wrong: $error';
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  String? _warning(Receipt r) {
-    if (_added) return 'This receipt was already added.';
+  Future<void> _read() => _run(() async {
+        if (!isSafeReceiptEmailText(_text.text)) {
+          _file = null;
+          _receipts = [];
+          _manual = [];
+          _status = 'This content may contain credentials or sensitive account details. It was not imported.';
+          _text.clear();
+          return;
+        }
+        final receipt = readReceipt(_text.text);
+        _file = null;
+        _manual = [];
+        _waiting = 0;
+        _receipts = receipt == null ? [] : [FileReceipt(receipt, verified: true)];
+        _status = receipt == null
+            ? 'Cannot read this. Only PickMe and iPay receipts are read so far. '
+                'Copy the whole email and paste one at a time.'
+            : '';
+        await _check();
+      });
+
+  Future<void> _import() => _run(() async {
+        if (!_driveExportAcknowledged) {
+          _status = 'Confirm the Google Drive privacy warning before importing.';
+          return;
+        }
+        final text = await openTextFile();
+        if (text == null) return;
+        final file = parseEmailFile(text);
+        _file = file;
+        _receipts = [];
+        _manual = [];
+        _waiting = 0;
+        _sort();
+        _text.clear();
+        _status = file == null
+            ? 'This file is invalid or contains unsupported content. Choose a finance-email export.'
+            : 'File made on ${file.created}. Receipts: ${_receipts.length}, '
+                'offers: ${file.offers.length}.';
+        await _check();
+      });
+
+  Future<void> _add(Receipt receipt) => _run(() async {
+        final added = await widget.store.saveNewEntries([receipt.toEntry()]);
+        _status = added == 1 ? 'Added to your records.' : 'This receipt was already added.';
+        if (_file == null) {
+          _receipts = [];
+          _text.clear();
+        }
+        await _check();
+      });
+
+  String? _warning(FileReceipt item) {
+    final r = item.receipt;
+    if (_added.contains(r.id)) return 'This receipt was already added.';
+    if (!item.verified) return 'Gmail could not confirm who sent this. Check it before adding.';
     if (r.kind == ReceiptKind.bankPayment) {
       return 'Paid to a bank. If it paid a credit card, do not add it: the card purchases are already spending.';
     }
     if (r.kind == ReceiptKind.transfer) {
       return 'A transfer. Add it only if it was real spending, not money sent to your own account.';
     }
-    if (_repeated) return 'The same amount is already recorded near this date. It may be this payment.';
+    if (_repeated.contains(r.id)) return 'The same amount is already recorded near this date. It may be this payment.';
     return null;
+  }
+
+  Widget _card(FileReceipt item) {
+    final receipt = item.receipt;
+    final warning = _warning(item);
+    return Card(
+      margin: const EdgeInsets.only(top: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(receipt.shop, style: const TextStyle(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 4),
+            Text('LKR ${formatCents(receipt.amountCents)}  •  ${formatDate(receipt.date)}'),
+            Text('${receipt.moneyIn ? 'Money received  •  ' : ''}${receipt.category}'
+                '${receipt.cash ? '  •  Paid by cash' : ''}'),
+            if (warning != null) ...[
+              const SizedBox(height: 8),
+              Text(warning, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            ],
+            if (!_added.contains(receipt.id) && warning == null) ...[
+              const SizedBox(height: 12),
+              OutlinedButton(
+                onPressed: _busy ? null : () => _add(receipt),
+                child: Text(receipt.moneyIn ? 'Add income' : 'Add expense'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final receipt = _receipt;
-    final warning = receipt == null ? null : _warning(receipt);
+    final file = _file;
+    final rows = <Widget>[
+      const Text('Google Apps Script runs in your Google account, reads the selected Gmail messages and writes an email export to Drive. Finance App does not provide end-to-end encryption for that Drive export. Do not share the export. The optional Gemini feature is disabled; sender rules are configured locally.'),
+      CheckboxListTile(
+        contentPadding: EdgeInsets.zero,
+        value: _driveExportAcknowledged,
+        onChanged: _busy ? null : (value) => setState(() => _driveExportAcknowledged = value == true),
+        title: const Text('I understand the Google Drive export is not end-to-end encrypted.'),
+      ),
+      const SizedBox(height: 8),
+      const Text('Import the file from Drive (folder Finance Email), or share/paste one PickMe or iPay receipt.'),
+      const SizedBox(height: 12),
+      FilledButton(onPressed: _busy || !_driveExportAcknowledged ? null : _import, child: const Text('Import email file')),
+      const SizedBox(height: 12),
+      TextField(
+        controller: _text,
+        minLines: 2,
+        maxLines: 8,
+        decoration: const InputDecoration(labelText: 'Paste a receipt', border: OutlineInputBorder()),
+        onChanged: (_) {
+          if (_receipts.isNotEmpty && _file == null) setState(() => _receipts = []);
+        },
+      ),
+      const SizedBox(height: 8),
+      OutlinedButton(onPressed: _busy ? null : _read, child: const Text('Read receipt')),
+      if (_status.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_status)),
+      const SizedBox(height: 8),
+      TextButton(
+          onPressed: _busy ? null : _senders,
+          child: Text(_waiting > 0 ? 'Senders awaiting approval: $_waiting. Review' : 'Email senders')),
+      if (file != null && _receipts.any((r) => _warning(r) == null))
+        FilledButton.tonal(
+            onPressed: _busy ? null : _addSafe, child: const Text('Add all safe receipts')),
+      for (final r in _receipts) _card(r),
+      for (final m in _manual)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(m.subject),
+          subtitle: Text('${m.date}  ·  ${m.from}'),
+          trailing: _added.contains('email-msg-${m.id}') ? const Icon(Icons.check) : null,
+          onTap: _busy || _added.contains('email-msg-${m.id}') ? null : () => _typeAmount(m),
+        ),
+      if (file != null && file.unread.isNotEmpty) ...[
+        const SizedBox(height: 16),
+        const Text('Not read yet (check these in your email):'),
+        for (final e in file.unread.entries) Text('${e.key}: ${e.value}'),
+      ],
+      if (file != null && file.offers.isNotEmpty) ...[
+        const SizedBox(height: 16),
+        Text('Offers', style: Theme.of(context).textTheme.titleMedium),
+        for (final o in file.offers)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(o.subject),
+            subtitle: Text('${o.date}  ·  ${o.from}'),
+          ),
+      ],
+    ];
     return Scaffold(
       appBar: AppBar(title: const Text('Email receipts')),
-      body: ListView(
+      body: ListView.builder(
         padding: const EdgeInsets.all(16),
-        children: [
-          const Text('Open a PickMe or iPay receipt in your email, copy all of it and paste it here. '
-              'The app cannot open your email yet.'),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _text,
-            minLines: 4,
-            maxLines: 8,
-            decoration: const InputDecoration(labelText: 'Paste a receipt', border: OutlineInputBorder()),
-            onChanged: (_) {
-              if (_receipt != null) setState(() => _receipt = null);
-            },
-          ),
-          const SizedBox(height: 8),
-          FilledButton(onPressed: _busy ? null : _read, child: const Text('Read receipt')),
-          if (_status.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_status)),
-          if (receipt != null)
-            Card(
-              margin: const EdgeInsets.only(top: 12),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(receipt.shop, style: const TextStyle(fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 4),
-                    Text('LKR ${formatCents(receipt.amountCents)}  •  ${formatDate(receipt.date)}'),
-                    Text('${receipt.category}${receipt.cash ? '  •  Paid by cash' : ''}'),
-                    if (warning != null) ...[
-                      const SizedBox(height: 8),
-                      Text(warning, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-                    ],
-                    if (!_added) ...[
-                      const SizedBox(height: 12),
-                      OutlinedButton(
-                        onPressed: _busy ? null : () => _add(receipt),
-                        child: Text(warning == null ? 'Add expense' : 'Add anyway'),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-        ],
+        itemCount: rows.length,
+        itemBuilder: (_, i) => rows[i],
       ),
     );
   }
