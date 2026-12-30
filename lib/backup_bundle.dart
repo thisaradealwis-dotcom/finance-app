@@ -36,7 +36,8 @@ class EncryptedBackupBundle {
 
     final attachments = <Map<String, Object?>>[];
     var totalAttachmentBytes = 0;
-    for (final name in referenced) {
+    try {
+      for (final name in referenced) {
       _validateFilename(name);
       final bytes = await readAttachment(name).catchError((_) {
         throw const FormatException(
@@ -65,6 +66,9 @@ class EncryptedBackupBundle {
       } finally {
         if (bytes is Uint8List) bytes.fillRange(0, bytes.length, 0);
       }
+    } catch (_) {
+      attachments.clear();
+      rethrow;
     }
 
     final payload = Uint8List.fromList(utf8.encode(jsonEncode({
