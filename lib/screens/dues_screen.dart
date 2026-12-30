@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../due.dart';
+import '../design.dart';
 import '../entry.dart';
 import '../reminders.dart';
 import '../store.dart';
@@ -137,6 +138,25 @@ class _DuesScreenState extends State<DuesScreen> {
     return 'Due ${formatDate(d.date)} ($days days)';
   }
 
+  Future<void> _confirmDelete(Due d) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete this bill?'),
+        content: Text(d.title),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false), child: const Text('Keep bill')),
+          TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text('Delete bill',
+                  style: TextStyle(color: Theme.of(context).colorScheme.error))),
+        ],
+      ),
+    );
+    if (yes == true && mounted) await _change(d, deleted: true);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -161,7 +181,7 @@ class _DuesScreenState extends State<DuesScreen> {
                 trailing: TextButton(onPressed: _turnOn, child: const Text('Turn on')),
               ),
             ),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: _dues.isEmpty ? null : FloatingActionButton.extended(
         onPressed: _loading ? null : () => _edit(),
         icon: const Icon(Icons.add),
         label: const Text('Add bill'),
@@ -183,7 +203,15 @@ class _DuesScreenState extends State<DuesScreen> {
                   ),
                 )
               : _dues.isEmpty
-                  ? const Center(child: Text('Nothing to pay. Add a bill or read SMS.'))
+                  ? ListView(children: [
+                      EmptyState(
+                        icon: Icons.event_available_rounded,
+                        title: 'Nothing to pay',
+                        message: 'Add a bill to be reminded before it is due. Bills found in SMS also appear here.',
+                        action: 'Add bill',
+                        onAction: () => _edit(),
+                      ),
+                    ])
                   : ListView(
                       padding: const EdgeInsets.only(bottom: 96),
                       children: [
@@ -201,7 +229,7 @@ class _DuesScreenState extends State<DuesScreen> {
                                 if (choice == 'edit') _edit(d);
                                 if (choice == 'calendar') _addCalendarEvent(d);
                                 if (choice == 'paid') _change(d, paid: true);
-                                if (choice == 'delete') _change(d, deleted: true);
+                                if (choice == 'delete') _confirmDelete(d);
                               },
                               itemBuilder: (_) => const [
                                 PopupMenuItem(value: 'edit', child: Text('Edit bill')),
@@ -310,11 +338,13 @@ class _DueDialogState extends State<_DueDialog> {
               textCapitalization: TextCapitalization.sentences,
               decoration: const InputDecoration(labelText: 'Name, e.g. Bike lease'),
             ),
+            const SizedBox(height: 14),
             TextField(
               controller: _amount,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: const InputDecoration(labelText: 'Total amount (LKR)'),
             ),
+            const SizedBox(height: 14),
             TextField(
               controller: _minimum,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -336,7 +366,7 @@ class _DueDialogState extends State<_DueDialog> {
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        TextButton(onPressed: _save, child: const Text('Save')),
+        FilledButton(onPressed: _save, child: const Text('Save bill')),
       ],
     );
   }

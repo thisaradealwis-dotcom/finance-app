@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../design.dart';
 import '../entry.dart';
 import '../features/debt_payoff/debt_payoff.dart';
 import '../features/debt_payoff/debt_payoff_screen.dart';
@@ -15,8 +16,7 @@ import 'sms_screen.dart';
 import '../lock.dart';
 import 'statement_screen.dart';
 
-const _ink = Color(0xFF172B4D);
-const _muted = Color(0xFF758398);
+const _muted = Color(0xFF6B7C93);
 const _teal = Color(0xFF087F8C);
 
 String _money(int cents) => 'LKR ${formatCents(cents)}';
@@ -113,6 +113,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
           child: TextField(
             onChanged: (v) => setState(() => _query = v.trim()),
             decoration: const InputDecoration(
+              labelText: 'Search',
               prefixIcon: Icon(Icons.search_rounded),
               hintText: 'Search category, note or date',
             ),
@@ -136,34 +137,49 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
               : RefreshIndicator(
                   onRefresh: _load,
                   child: rows.isEmpty
-                      ? ListView(physics: const AlwaysScrollableScrollPhysics(), children: const [
-                          SizedBox(height: 100),
-                          Icon(Icons.receipt_long_outlined, size: 42, color: _muted),
-                          SizedBox(height: 12),
-                          Center(child: Text('No matching transactions')),
+                      ? ListView(physics: const AlwaysScrollableScrollPhysics(), children: [
+                          EmptyState(
+                            icon: Icons.receipt_long_outlined,
+                            title: _entries.isEmpty ? 'No records yet' : 'Nothing matches',
+                            message: _entries.isEmpty
+                                ? 'Every income and expense you save is listed here.'
+                                : 'Try another word, or choose All.',
+                            action: _entries.isEmpty ? 'Add your first record' : null,
+                            onAction: () async {
+                              await Navigator.of(context).push(MaterialPageRoute(
+                                  builder: (_) => EntryForm(store: widget.store)));
+                              if (mounted) _load();
+                            },
+                          ),
                         ])
                       : ListView.separated(
-                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
                           itemCount: rows.length,
                           separatorBuilder: (_, __) => const SizedBox(height: 8),
                           itemBuilder: (context, i) {
                             final e = rows[i];
                             return Card(child: ListTile(
                               leading: CircleAvatar(
-                                backgroundColor: e.isIncome ? const Color(0xFFE6F4ED) : const Color(0xFFFFEEEE),
+                                backgroundColor: e.isIncome ? const Color(0x1F2E9E6B) : const Color(0x1FB57A24),
                                 child: Icon(e.isIncome ? Icons.south_west_rounded : Icons.north_east_rounded,
-                                  color: e.isIncome ? const Color(0xFF16845B) : const Color(0xFFC45151)),
+                                  color: e.isIncome ? const Color(0xFF2E9E6B) : const Color(0xFFB57A24)),
                               ),
                               title: Text(e.category, style: const TextStyle(fontWeight: FontWeight.w700)),
                               subtitle: Text('${e.date}${e.note.isEmpty ? '' : ' · ${e.note}'}',
                                 maxLines: 2, overflow: TextOverflow.ellipsis),
-                              trailing: PopupMenuButton<String>(
-                                onSelected: (v) => v == 'edit' ? _edit(e) : _delete(e),
-                                itemBuilder: (_) => const [
-                                  PopupMenuItem(value: 'edit', child: Text('Edit')),
-                                  PopupMenuItem(value: 'delete', child: Text('Delete')),
-                                ],
-                              ),
+                              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                                RowAmount(e),
+                                PopupMenuButton<String>(
+                                  tooltip: 'Record options',
+                                  onSelected: (v) => v == 'edit' ? _edit(e) : _delete(e),
+                                  itemBuilder: (context) => [
+                                    const PopupMenuItem(value: 'edit', child: Text('Edit record')),
+                                    const PopupMenuDivider(),
+                                    PopupMenuItem(value: 'delete', child: Text('Delete record',
+                                        style: TextStyle(color: Theme.of(context).colorScheme.error))),
+                                  ],
+                                ),
+                              ]),
                               isThreeLine: e.note.isNotEmpty,
                               titleAlignment: ListTileTitleAlignment.center,
                               dense: false,
@@ -246,7 +262,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
             Row(children: [
               IconButton(tooltip: 'Previous month', onPressed: () => _move(-1), icon: const Icon(Icons.chevron_left_rounded)),
               Expanded(child: Text(key, textAlign: TextAlign.center,
-                style: const TextStyle(fontWeight: FontWeight.w800, color: _ink))),
+                style: const TextStyle(fontWeight: FontWeight.w800))),
               IconButton(tooltip: 'Next month', onPressed: () => _move(1), icon: const Icon(Icons.chevron_right_rounded)),
             ]),
             Container(
@@ -256,9 +272,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 borderRadius: BorderRadius.circular(22),
               ),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(current ? 'THIS MONTH' : 'MONTH $key', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+                Text(current ? 'This month' : 'Month $key', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w500)),
                 const SizedBox(height: 8),
-                Text(_money(income - expenses), style: const TextStyle(color: Colors.white, fontSize: 27, fontWeight: FontWeight.w800)),
+                Money(income - expenses, size: 32, color: Colors.white),
                 const Text('Recorded net cash flow', style: TextStyle(color: Colors.white70)),
                 const SizedBox(height: 16),
                 Row(children: [
@@ -275,7 +291,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   : 'Income ${change(income - earlierIncome)}, spending ${change(expenses - earlierExpenses)}'),
             )),
             const SizedBox(height: 18),
-            const Text('Expense breakdown', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: _ink)),
+            const Text('Expense breakdown', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
             const SizedBox(height: 8),
             if (sorted.isEmpty)
               const Card(child: Padding(padding: EdgeInsets.all(18), child: Text('No expenses recorded for this month.')))
@@ -296,7 +312,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                         child: LinearProgressIndicator(
                           value: item.value / maxValue,
                           minHeight: 9,
-                          backgroundColor: const Color(0xFFEAF0F4),
+                          backgroundColor: const Color(0x1F6B7C93),
                         ),
                       ),
                     ]),
@@ -357,30 +373,31 @@ class MoreScreen extends StatelessWidget {
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text('Manage your financial life', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: _ink)),
-        const SizedBox(height: 6),
-        const Text('Bills, long-term planning, statement matching and app controls.', style: TextStyle(color: _muted)),
-        const SizedBox(height: 16),
+        const SectionTitle('Bills and debts'),
+        _MoreTile(icon: Icons.event_note_rounded, title: 'Bills & due dates', detail: 'Upcoming bills, card payments and reminders',
+          onTap: () => _open(context, DuesScreen(store: store))),
         _MoreTile(icon: Icons.credit_card_rounded, title: 'Credit cards, loans & leases', detail: 'Outstanding balances and monthly commitments',
           onTap: () => _open(context, FinancialAccountsScreen(store: store))),
         _MoreTile(icon: Icons.trending_down_rounded, title: 'Debt payoff plan', detail: 'What to pay each month, using your saved cards and loans',
           onTap: () => _openDebtPlan(context)),
+        const SectionTitle('Tax and records'),
         _MoreTile(icon: Icons.request_quote_outlined, title: 'Tax report', detail: 'Estimate from your records. Check before filing.',
           onTap: () => _open(context, TaxReportingScreen(store: store))),
         _MoreTile(icon: Icons.receipt_long_rounded, title: 'Bills to match', detail: 'Add a bill photo or a reason to each expense',
           onTap: () => _open(context, BillsToMatchScreen(store: store))),
-        _MoreTile(icon: Icons.event_note_rounded, title: 'Bills & due dates', detail: 'Upcoming bills, card payments and reminders',
-          onTap: () => _open(context, DuesScreen(store: store))),
-        _MoreTile(icon: Icons.flag_rounded, title: 'Financial freedom', detail: 'Savings rate and long-term milestones',
-          onTap: () => _open(context, FreedomScreen(store: store))),
-        _MoreTile(icon: Icons.lightbulb_outline_rounded, title: 'Spending observations', detail: 'Simple totals from your records. No AI yet.',
-          onTap: () => _open(context, AdvisorScreen(store: store))),
-        _MoreTile(icon: Icons.local_offer_outlined, title: 'Offers & promotions', detail: 'Review saved promotional messages separately from transactions',
-          onTap: () => _open(context, SmsScreen(store: store))),
+        const SectionTitle('Bring in payments'),
         _MoreTile(icon: Icons.compare_arrows_rounded, title: 'Bank statements', detail: 'Import a PDF and match it with your records',
           onTap: () => _open(context, StatementScreen(store: store))),
         _MoreTile(icon: Icons.mail_outline_rounded, title: 'Email receipts', detail: 'Paste a PickMe or iPay receipt',
           onTap: () => _open(context, EmailScreen(store: store))),
+        _MoreTile(icon: Icons.local_offer_outlined, title: 'Offers & promotions', detail: 'Review saved promotional messages separately from transactions',
+          onTap: () => _open(context, SmsScreen(store: store))),
+        const SectionTitle('Planning'),
+        _MoreTile(icon: Icons.lightbulb_outline_rounded, title: 'Spending observations', detail: 'Simple totals from your records. No AI yet.',
+          onTap: () => _open(context, AdvisorScreen(store: store))),
+        _MoreTile(icon: Icons.flag_rounded, title: 'Financial freedom', detail: 'Savings rate and long-term milestones',
+          onTap: () => _open(context, FreedomScreen(store: store))),
+        const SectionTitle('App'),
         _MoreTile(icon: Icons.settings_rounded, title: 'Settings & security', detail: 'Data handling, backup status and feature readiness',
           onTap: () => _open(context, SettingsScreen(store: store))),
       ],
@@ -398,7 +415,7 @@ class _MoreTile extends StatelessWidget {
   Widget build(BuildContext context) => Card(
     margin: const EdgeInsets.only(bottom: 10),
     child: ListTile(
-      leading: Container(width: 42, height: 42, decoration: BoxDecoration(color: const Color(0xFFEAF3F4), borderRadius: BorderRadius.circular(13)),
+      leading: Container(width: 42, height: 42, decoration: BoxDecoration(color: const Color(0x1F087F8C), borderRadius: BorderRadius.circular(13)),
         child: Icon(icon, color: _teal)),
       title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
       subtitle: Text(detail),
@@ -437,7 +454,7 @@ class SettingsScreen extends StatelessWidget {
             detail: 'Current observations are calculated locally from saved records. No external AI service is connected.'),
         ]),
         SizedBox(height: 18),
-        Text('Testing build', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: _ink)),
+        Text('Testing build', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
         SizedBox(height: 6),
         Text('This is a development build. Keep a backup, and check important totals against your bank.',
           style: TextStyle(color: _muted, height: 1.45)),
@@ -452,7 +469,7 @@ class _SettingsSection extends StatelessWidget {
   final List<Widget> items;
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-    Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: _ink)),
+    Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
     const SizedBox(height: 8),
     Card(child: Column(children: [
       for (var i = 0; i < items.length; i++) ...[

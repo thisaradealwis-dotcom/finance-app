@@ -39,6 +39,10 @@ def find(label):
         nodes.append((node, texts))
     hits = [n for n, texts in nodes if label in texts] or [
         n for n, texts in nodes if any(t.startswith(label) for t in texts)]
+    if not hits and label.isupper() and " " in label:
+        # Older builds wrote some headings in capitals.
+        low = label.lower()
+        hits = [n for n, texts in nodes if any(t.lower().startswith(low) for t in texts)]
     if not hits:
         return None
     x1, y1, x2, y2 = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', hits[0]).groups())
@@ -46,14 +50,17 @@ def find(label):
 
 
 def see(label, step):
-    for attempt in range(8):
+    for attempt in range(14):
         at = find(label)
         if at:
             print('ok:', step)
             return at
-        if attempt >= 2:
+        if 2 <= attempt < 8:
             # It may be further down the list.
             adb('shell', 'input', 'swipe', '500', '1600', '500', '900', '300')
+        elif attempt >= 8:
+            # Or further up.
+            adb('shell', 'input', 'swipe', '500', '900', '500', '1600', '300')
         time.sleep(2)
     print(screen()[:20000])
     fail(f'{step}: "{label}" is not on the screen')
@@ -237,7 +244,7 @@ def app_lock():
     start_app()
     # Wait for the PIN question itself: an empty screen proves nothing.
     see('Unlock to continue', 'PIN asked after a restart')
-    if 'MONTH OVERVIEW' in screen():
+    if 'month overview' in screen().lower():
         print(screen()[:20000])
         fail('records visible while locked')
     type_in('1234')
@@ -245,7 +252,7 @@ def app_lock():
     adb('shell', 'locksettings', 'clear', '--old', '1234')
     start_app()
     see('My Finance is locked', 'stays locked when the phone PIN is removed')
-    if 'MONTH OVERVIEW' in screen():
+    if 'month overview' in screen().lower():
         print(screen()[:20000])
         fail('records visible without a phone PIN')
 

@@ -272,6 +272,8 @@ class _EntryFormState extends State<EntryForm> {
         actions: [
           if (widget.entry != null)
             IconButton(
+              tooltip: 'Delete record',
+              color: Theme.of(context).colorScheme.error,
               onPressed: _saving || _deleting ? null : _delete,
               icon: const Icon(Icons.delete),
             ),
@@ -297,6 +299,7 @@ class _EntryFormState extends State<EntryForm> {
                           _category = (_isIncome ? incomeCategories : expenseCategories).first;
                         }),
               ),
+              const SizedBox(height: 14),
               TextFormField(
                 controller: _amount,
                 autofocus: widget.entry == null,
@@ -309,6 +312,7 @@ class _EntryFormState extends State<EntryForm> {
                       : null;
                 },
               ),
+              const SizedBox(height: 14),
               DropdownButtonFormField<String>(
                 key: ValueKey(_isIncome),
                 initialValue: _category,
@@ -321,10 +325,12 @@ class _EntryFormState extends State<EntryForm> {
                   if (v != null) setState(() => _category = v);
                 },
               ),
+              const SizedBox(height: 14),
               TextFormField(
                 controller: _note,
                 decoration: const InputDecoration(labelText: 'Reason or shop'),
               ),
+              if (_isIncome) const SizedBox(height: 14),
               if (_isIncome)
                 TextFormField(
                   controller: _tax,
@@ -381,7 +387,7 @@ class _EntryFormState extends State<EntryForm> {
               const SizedBox(height: 16),
               FilledButton(
                 onPressed: _saving || _deleting ? null : _save,
-                child: Text(_saving ? 'Saving…' : 'Save'),
+                child: Text(_saving ? 'Saving…' : 'Save record'),
               ),
             ],
           ),

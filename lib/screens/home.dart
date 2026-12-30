@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../backup.dart';
+import '../design.dart';
 import '../entry.dart';
 import '../lock.dart';
 import '../export.dart';
@@ -23,9 +24,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  static const _navy = Color(0xFF172B4D);
-  static const _teal = Color(0xFF087F8C);
-  static const _muted = Color(0xFF758398);
+  static const _muted = Color(0xFF6B7C93);
 
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
   List<Entry> _entries = [];
@@ -198,16 +197,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('My Finance'),
-            Text('PERSONAL MONEY MANAGER', style: TextStyle(
-              fontSize: 9, letterSpacing: 1.35, fontWeight: FontWeight.w700,
-              color: _muted,
-            )),
-          ],
-        ),
+        title: const Text('My Finance'),
         actions: [
           IconButton(tooltip: 'Bills and due dates', icon: const Icon(Icons.event_note_rounded), onPressed: _openDues),
           IconButton(tooltip: 'Bank statements', icon: const Icon(Icons.upload_file_outlined), onPressed: _openStatements),
@@ -260,14 +250,14 @@ class _HomeScreenState extends State<HomeScreen> {
                 children: [
                   Row(
                     children: [
-                      const Text('MONTH OVERVIEW', style: TextStyle(
-                        color: _muted, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.1,
+                      const Text('Month overview', style: TextStyle(
+                        color: _muted, fontSize: 13, fontWeight: FontWeight.w700,
                       )),
                       const Spacer(),
-                      IconButton(visualDensity: VisualDensity.compact, tooltip: 'Previous month',
+                      IconButton(tooltip: 'Previous month',
                         onPressed: () => _moveMonth(-1), icon: const Icon(Icons.chevron_left_rounded)),
-                      Text(_monthLabel, style: const TextStyle(fontWeight: FontWeight.w800, color: _navy)),
-                      IconButton(visualDensity: VisualDensity.compact, tooltip: 'Next month',
+                      Text(_monthLabel, style: const TextStyle(fontWeight: FontWeight.w800)),
+                      IconButton(tooltip: 'Next month',
                         onPressed: () => _moveMonth(1), icon: const Icon(Icons.chevron_right_rounded)),
                     ],
                   ),
@@ -288,14 +278,11 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('INCOME MINUS EXPENSES', style: TextStyle(
-                          color: Color(0xFFD6E9ED), fontSize: 10,
-                          fontWeight: FontWeight.w800, letterSpacing: 1.3,
+                        const Text('Income minus expenses', style: TextStyle(
+                          color: Color(0xFFD6E9ED), fontSize: 13, fontWeight: FontWeight.w500,
                         )),
                         const SizedBox(height: 8),
-                        Text('LKR ${formatCents(balance)}', maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: Colors.white, fontSize: 27, fontWeight: FontWeight.w800)),
+                        Money(balance, size: 32, color: Colors.white),
                         const SizedBox(height: 18),
                         Row(children: [
                           Expanded(child: _metric('Income', income, Icons.south_west_rounded)),
@@ -337,7 +324,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                   children: [
                                     Row(children: [
                                       const Text('Recent transactions', style: TextStyle(
-                                        fontSize: 17, fontWeight: FontWeight.w800, color: _navy,
+                                        fontSize: 17, fontWeight: FontWeight.w800,
                                       )),
                                       const Spacer(),
                                       Text('${_entries.length} records', style: const TextStyle(
@@ -379,7 +366,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _transactionTile(Entry e) {
     final positive = e.isIncome;
-    final color = positive ? const Color(0xFF16845B) : const Color(0xFFD45D55);
+    final color = positive ? const Color(0xFF2E9E6B) : const Color(0xFFB57A24);
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
       leading: Container(
@@ -387,7 +374,7 @@ class _HomeScreenState extends State<HomeScreen> {
         decoration: BoxDecoration(color: color.withOpacity(0.10), borderRadius: BorderRadius.circular(14)),
         child: Icon(positive ? Icons.south_west_rounded : Icons.north_east_rounded, color: color, size: 20),
       ),
-      title: Text(e.category, style: const TextStyle(fontWeight: FontWeight.w700, color: _navy)),
+      title: Text(e.category, style: const TextStyle(fontWeight: FontWeight.w700)),
       subtitle: Text([e.date, if (e.note.isNotEmpty) e.note].join('  ·  '),
         maxLines: 1, overflow: TextOverflow.ellipsis,
         style: const TextStyle(color: _muted, fontSize: 11)),
@@ -395,36 +382,26 @@ class _HomeScreenState extends State<HomeScreen> {
         if (e.billFile.isNotEmpty)
           const Padding(padding: EdgeInsets.only(right: 5),
             child: Icon(Icons.receipt_long_rounded, size: 17, color: _muted)),
-        Text('${positive ? '+' : '−'} ${formatCents(e.amountCents)}',
-          style: TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: 12)),
+        RowAmount(e),
       ]),
       onTap: () => _openForm(e),
     );
   }
 
   Widget _emptyState() => Card(
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(22, 28, 22, 24),
-      child: Column(children: [
-        Container(width: 68, height: 68,
-          decoration: BoxDecoration(color: const Color(0xFFE5F3F3), borderRadius: BorderRadius.circular(22)),
-          child: const Icon(Icons.account_balance_wallet_outlined, size: 34, color: _teal)),
-        const SizedBox(height: 16),
-        const Text('Your month starts here', style: TextStyle(
-          color: _navy, fontSize: 18, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 7),
-        const Text(
-          'Add your first income or expense to see your money clearly. You can also import eligible transactions from SMS.',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: _muted, height: 1.45, fontSize: 13),
-        ),
-        const SizedBox(height: 18),
-        FilledButton.icon(onPressed: _openForm, icon: const Icon(Icons.add_rounded),
-          label: const Text('Add your first record')),
-        const SizedBox(height: 8),
-        TextButton.icon(onPressed: _openSms, icon: const Icon(Icons.sms_outlined),
+    child: Column(children: [
+      EmptyState(
+        icon: Icons.account_balance_wallet_outlined,
+        title: 'Your month starts here',
+        message: 'Add your first income or expense, or bring in payments from SMS.',
+        action: 'Add your first record',
+        onAction: _openForm,
+      ),
+      Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: TextButton.icon(onPressed: _openSms, icon: const Icon(Icons.sms_outlined),
           label: const Text('Import from SMS')),
-      ]),
-    ),
+      ),
+    ]),
   );
 }
