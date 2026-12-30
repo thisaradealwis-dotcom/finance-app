@@ -122,7 +122,7 @@ Receipt? applyRule(SenderRule rule, EmailMessage message) {
   if (date == null) return null;
   final kind = rule.moneyIn
       ? ReceiptKind.spend
-      : classifyEmailReceiptKind(message.text);
+      : classifyEmailReceiptKind(message.text, payee: message.from + ' ' + rule.shop);
   final category = rule.moneyIn
       ? 'Other income'
       : kind == ReceiptKind.cardRepayment
