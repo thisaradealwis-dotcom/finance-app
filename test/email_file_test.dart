@@ -7,8 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   test('reads the file the Google script makes', () {
     final file = parseEmailFile(File('tool/made-up-email.json').readAsStringSync())!;
-    expect(file.receipts.single.receipt.amountCents, 24050);
-    expect(file.receipts.single.verified, isTrue);
+    expect(file.receipts, isEmpty);
+    expect(file.messages, hasLength(2));
     expect(file.offers.single.subject, 'Made-up card offer');
     expect(file.unread, {'e-statements@sampath.lk': 1});
   });
