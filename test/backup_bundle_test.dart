@@ -30,7 +30,15 @@ void main() {
           billFile: billFile,
           updatedAt: 100,
         ),
-      ], [], const [], const [], const [],
+      ], [], const [],
+      [
+        {
+          'id': 'synthetic-card-1',
+          'account_type': 'creditCard',
+          'updated_at': 100,
+        },
+      ],
+      const [],
       [
         {'sender_key': 'BANK', 'display_name': 'Sample Bank', 'status': 'approved', 'updated_at': 101},
       ],
@@ -49,6 +57,20 @@ void main() {
       [
         {'id': 'offer-1', 'sender_key': 'BANK', 'fingerprint': 'fp-offer',
          'received_at': 105, 'masked_body': 'Sample bank offer', 'dismissed': 1},
+      ],
+      [
+        {
+          'id': 'synthetic-payment-1',
+          'account_id': 'synthetic-card-1',
+          'source_fingerprint': 'synthetic-card-payment-1',
+          'payment_kind': 'cardRepayment',
+          'amount_cents': 12500,
+          'principal_cents': 12500,
+          'interest_cents': 0,
+          'occurred_on': '2026-12-28',
+          'interest_entry_id': null,
+          'created_at': 106,
+        },
       ]);
 
   test('round-trips records, SMS learning metadata and every referenced bill photo', () async {
@@ -73,6 +95,10 @@ void main() {
     expect(opened.backup.smsTemplates.single['fingerprint'], 'fp-1');
     expect(opened.backup.smsAudit.single['decision'], 'approved');
     expect(opened.backup.smsOffers.single['dismissed'], 1);
+    expect(
+      opened.backup.liabilityPayments.single['source_fingerprint'],
+      'synthetic-card-payment-1',
+    );
     expect(opened.attachments.keys.toSet(), {photoName});
     expect(opened.attachments[photoName], photo);
   });
