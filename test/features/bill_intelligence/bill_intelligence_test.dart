@@ -46,6 +46,25 @@ Grand Total 350.00
       expect(checked.canConfirm, isFalse);
     });
 
+    test('allows a verified manual item without a unit price', () {
+      final draft = BillOcrDraft(
+        rawText: 'manual entry',
+        items: [
+          const BillItemDraft(
+            id: 'manual-1',
+            description: 'Manual item',
+            amountCents: 12500,
+            verified: true,
+          ),
+        ],
+        unresolvedLines: const [],
+        billTotalCents: 12500,
+      );
+
+      expect(draft.items.single.lineTotalConsistent, isTrue);
+      expect(draft.canConfirm, isTrue);
+    });
+
     test('keeps tax and discount as adjustments, not purchased products', () {
       final draft = BillTextParser().parse('''
 Tea 180.00
