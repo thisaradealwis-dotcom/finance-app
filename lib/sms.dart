@@ -129,6 +129,42 @@ String smsTemplateFingerprint(Sms sms) {
   return _hash('${sms.sender.trim().toUpperCase()}|$template');
 }
 
+/// A card or loan payment detected from a message. It is deliberately
+/// not convertible to an expense: it must be matched to the liability first.
+class LiabilityPayment {
+  const LiabilityPayment({
+    required this.sms,
+    required this.kind,
+    required this.amountCents,
+  });
+
+  final Sms sms;
+  final SmsKind kind;
+  final int amountCents;
+}
+
+/// Returns a liability payment only when the message has exactly one distinct
+/// currency amount. Messages containing both payment and balance amounts are
+/// left for manual review rather than guessing which amount was paid.
+LiabilityPayment? readLiabilityPayment(Sms sms) {
+  final kind = classifySms(sms);
+  if (kind != SmsKind.cardRepayment && kind != SmsKind.loanRepayment) return null;
+  if (_otp.hasMatch(sms.body) ||
+      sms.date.isAfter(DateTime.now().add(const Duration(days: 1)))) {
+    return null;
+  }
+  final amounts = <int>{};
+  for (final match in _money.allMatches(sms.body)) {
+    final raw = match.group(0) ?? '';
+    final parsed = RegExp(r'[\d,]+(?:\.\d{1,2})?').firstMatch(raw);
+    if (parsed == null) continue;
+    final cents = parseCents(parsed.group(0)!);
+    if (cents != null && cents > 0) amounts.add(cents);
+  }
+  if (amounts.length != 1) return null;
+  return LiabilityPayment(sms: sms, kind: kind, amountCents: amounts.single);
+}
+
 /// A payment that has already happened, waiting for the user to confirm it.
 class Payment {
   Payment(this.sms, this.amountCents, this.shop, this.category);
