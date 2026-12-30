@@ -32,16 +32,22 @@ class BillAttachmentCipher {
   }) async {
     final rawKey = base64Decode(databaseKey);
     if (rawKey.length != 32) {
+      rawKey.fillRange(0, rawKey.length, 0);
       throw const FormatException('The database key has an invalid length.');
     }
-    return Hkdf(
-      hmac: Hmac.sha256(),
-      outputLength: 32,
-    ).deriveKey(
-      secretKey: SecretKey(rawKey),
-      nonce: const [],
-      info: utf8.encode(info),
-    );
+    try {
+      return await Hkdf(
+        hmac: Hmac.sha256(),
+        outputLength: 32,
+      ).deriveKey(
+        secretKey: SecretKey(rawKey),
+        nonce: const [],
+        info: utf8.encode(info),
+      );
+    } finally {
+      // Do not retain a decoded copy of the SQLCipher key after derivation.
+      rawKey.fillRange(0, rawKey.length, 0);
+    }
   }
 
   static Future<Uint8List> encryptBytes(
