@@ -5,6 +5,7 @@ import '../features/debt_payoff/debt_payoff.dart';
 import '../features/debt_payoff/debt_payoff_screen.dart';
 import '../features/tax_reporting/tax_reporting_screen.dart';
 import '../store.dart';
+import 'bills_screen.dart';
 import 'dues_screen.dart';
 import 'email_screen.dart';
 import 'financial_accounts_screen.dart';
@@ -366,6 +367,8 @@ class MoreScreen extends StatelessWidget {
           onTap: () => _openDebtPlan(context)),
         _MoreTile(icon: Icons.request_quote_outlined, title: 'Tax report', detail: 'Estimate from your records. Check before filing.',
           onTap: () => _open(context, TaxReportingScreen(store: store))),
+        _MoreTile(icon: Icons.receipt_long_rounded, title: 'Bills to match', detail: 'Add a bill photo or a reason to each expense',
+          onTap: () => _open(context, BillsToMatchScreen(store: store))),
         _MoreTile(icon: Icons.event_note_rounded, title: 'Bills & due dates', detail: 'Upcoming bills, card payments and reminders',
           onTap: () => _open(context, DuesScreen(store: store))),
         _MoreTile(icon: Icons.flag_rounded, title: 'Financial freedom', detail: 'Savings rate and long-term milestones',

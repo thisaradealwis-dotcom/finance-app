@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../bills.dart';
 import '../entry.dart';
 import '../matching.dart';
 import '../sms.dart';
@@ -109,10 +110,75 @@ class _EntryFormState extends State<EntryForm> {
     return yes == true;
   }
 
+  /// For a new bill photo, finds the payment that is already recorded. Returns
+  /// that record to attach to, null to add a new one, or false to stop.
+  Future<Object?> _billOwner() async {
+    final cents = parseCents(_amount.text);
+    if (cents == null) return null;
+    final found = billCandidates(await widget.store.all(), cents, _date);
+    if (found.isEmpty) return null;
+    if (!mounted) return false;
+    final answer = await showDialog<Object>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Is this bill for a recorded payment?'),
+        children: [
+          for (final e in found.take(5))
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, e),
+              child: Text('Attach to ${e.date}  •  ${e.note.isEmpty ? e.category : e.note}'),
+            ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('No, it is a different payment'),
+          ),
+        ],
+      ),
+    );
+    if (answer is Entry) return answer;
+    return answer == true ? 'new' : false;
+  }
+
+  /// Puts the photo on a payment already recorded, so it is not counted twice.
+  Future<void> _attach(Entry owner) async {
+    String? bill;
+    try {
+      bill = await widget.store.keepBill(_newPhoto!);
+      await widget.store.save(Entry(
+        id: owner.id,
+        isIncome: false,
+        amountCents: owner.amountCents,
+        category: owner.category,
+        date: owner.date,
+        note: owner.note.isEmpty ? _note.text.trim() : owner.note,
+        taxCents: owner.taxCents,
+        billFile: bill,
+        updatedAt: DateTime.now().millisecondsSinceEpoch,
+      ));
+      if (mounted) Navigator.of(context).pop();
+    } catch (error) {
+      if (bill != null) await widget.store.removeBill(bill);
+      if (!mounted) return;
+      setState(() => _saving = false);
+      _showError('Could not attach the bill: $error');
+    }
+  }
+
   Future<void> _save() async {
     if (_saving || !_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
-    if (widget.entry == null && !_isIncome && !await _confirmNotRepeated()) {
+    var checked = false;
+    if (widget.entry == null && !_isIncome && _newPhoto != null) {
+      final owner = await _billOwner();
+      if (owner is Entry) return _attach(owner);
+      if (owner == false) {
+        if (mounted) setState(() => _saving = false);
+        return;
+      }
+      // The user has already said it is a different payment.
+      checked = owner == 'new';
+    }
+    if (!checked && widget.entry == null && !_isIncome && !await _confirmNotRepeated()) {
       if (mounted) setState(() => _saving = false);
       return;
     }
