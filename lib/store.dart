@@ -15,6 +15,7 @@ import 'bill_item.dart';
 import 'due.dart';
 import 'entry.dart';
 import 'matching.dart';
+import 'private_data_cipher.dart';
 
 /// One line of the SMS processing history.
 class SmsDecision {
@@ -1357,6 +1358,78 @@ class Store {
     if (await file.exists()) {
       await file.delete();
       await refreshBillAttachmentManifest();
+    }
+  }
+
+  /// Reads a small app-private setting encrypted with a key derived from the
+  /// SQLCipher database key. This avoids plaintext preference files and does
+  /// not require a database schema migration.
+  Future<String?> readEncryptedPrivateSetting(String name) async {
+    _ensureOpen();
+    _validatePrivateSettingName(name);
+    final key = _databaseKey;
+    if (key == null || key.isEmpty) {
+      throw StateError('Encrypted private settings are unavailable in this store.');
+    }
+    final directory = Directory(p.join(billDir.parent.path, 'private-settings'));
+    final file = File(p.join(directory.path, '$name.enc'));
+    if (!await file.exists()) return null;
+    final encrypted = await file.readAsBytes();
+    final plaintext = await PrivateDataCipher.decryptBytes(
+      encrypted,
+      key,
+      settingName: name,
+    );
+    try {
+      return utf8.decode(plaintext);
+    } finally {
+      plaintext.fillRange(0, plaintext.length, 0);
+    }
+  }
+
+  /// Atomically writes a small app-private setting as authenticated ciphertext.
+  Future<void> writeEncryptedPrivateSetting(String name, String value) async {
+    _ensureOpen();
+    _validatePrivateSettingName(name);
+    final key = _databaseKey;
+    if (key == null || key.isEmpty) {
+      throw StateError('Encrypted private settings are unavailable in this store.');
+    }
+    final directory = Directory(p.join(billDir.parent.path, 'private-settings'));
+    await directory.create(recursive: true);
+    final file = File(p.join(directory.path, '$name.enc'));
+    final temporary = File('${file.path}.new');
+    final plaintext = Uint8List.fromList(utf8.encode(value));
+    try {
+      final encrypted = await PrivateDataCipher.encryptBytes(
+        plaintext,
+        key,
+        settingName: name,
+      );
+      await temporary.writeAsBytes(encrypted, flush: true);
+      await temporary.rename(file.path);
+    } finally {
+      plaintext.fillRange(0, plaintext.length, 0);
+      if (await temporary.exists()) {
+        await temporary.delete();
+      }
+    }
+  }
+
+  void _validatePrivateSettingName(String name) {
+    if (!RegExp(r'^[a-z0-9_-]{1,64}() {
+    if (_closed) throw StateError('The financial store is closed.');
+  }
+
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    _databaseKey = null;
+    await _db.close();
+  }
+}
+).hasMatch(name)) {
+      throw ArgumentError.value(name, 'name', 'Invalid private setting name');
     }
   }
 
