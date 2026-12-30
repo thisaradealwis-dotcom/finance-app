@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../features/bill_intelligence/bill_capture_screen.dart';
+import '../features/bill_intelligence/bill_expense_details_screen.dart';
+import '../features/bill_intelligence/bill_expense_save_screen.dart';
+import '../features/bill_intelligence/tesseract_bill_ocr_engine.dart';
+
 import '../entry.dart';
 import '../features/debt_payoff/debt_payoff.dart';
 import '../features/debt_payoff/debt_payoff_screen.dart';
@@ -62,6 +67,16 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   Future<void> _edit(Entry entry) async {
     await Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => EntryForm(store: widget.store, entry: entry),
+    ));
+    if (mounted) _load();
+  }
+
+  Future<void> _viewBill(Entry entry) async {
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => BillExpenseDetailsScreen(
+        store: widget.store,
+        entry: entry,
+      ),
     ));
     if (mounted) _load();
   }
@@ -165,7 +180,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                               isThreeLine: e.note.isNotEmpty,
                               titleAlignment: ListTileTitleAlignment.center,
                               dense: false,
-                              onTap: () => _edit(e),
+                              onTap: () => e.billFile.isNotEmpty ? _viewBill(e) : _edit(e),
                             ));
                           },
                         ),
@@ -350,6 +365,37 @@ class MoreScreen extends StatelessWidget {
     _open(context, DebtPayoffScreen(debts: debts, onConfirmDebts: (_) {}));
   }
 
+  void _scanBill(BuildContext context) {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => BillCaptureScreen(
+        keepPhoto: store.keepBill,
+        readPhotoBytes: store.readBillBytes,
+        ocrEngine: TesseractBillOcrEngine(),
+        onConfirm: (result) => _saveBill(context, result),
+      ),
+    ));
+  }
+
+  Future<void> _saveBill(
+    BuildContext context,
+    BillIntelligenceResult result,
+  ) async {
+    final saved = await Navigator.of(context).push<Entry>(
+      MaterialPageRoute(
+        builder: (_) => BillExpenseSaveScreen(
+          result: result,
+          saveBillExpense: store.saveBillExpense,
+        ),
+      ),
+    );
+    if (saved != null && context.mounted) {
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Verified bill expense saved.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('More')),
@@ -360,6 +406,8 @@ class MoreScreen extends StatelessWidget {
         const SizedBox(height: 6),
         const Text('Bills, long-term planning, statement matching and app controls.', style: TextStyle(color: _muted)),
         const SizedBox(height: 16),
+        _MoreTile(icon: Icons.document_scanner_outlined, title: 'Scan a bill', detail: 'Capture a photo, extract item lines and verify the total',
+          onTap: () => _scanBill(context)),
         _MoreTile(icon: Icons.credit_card_rounded, title: 'Credit cards, loans & leases', detail: 'Outstanding balances and monthly commitments',
           onTap: () => _open(context, FinancialAccountsScreen(store: store))),
         _MoreTile(icon: Icons.trending_down_rounded, title: 'Debt payoff plan', detail: 'What to pay each month, using your saved cards and loans',
