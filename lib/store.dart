@@ -1418,18 +1418,7 @@ class Store {
   }
 
   void _validatePrivateSettingName(String name) {
-    if (!RegExp(r'^[a-z0-9_-]{1,64}
-    if (_closed) throw StateError('The financial store is closed.');
-  }
-
-  Future<void> close() async {
-    if (_closed) return;
-    _closed = true;
-    _databaseKey = null;
-    await _db.close();
-  }
-}
-).hasMatch(name)) {
+    if (!RegExp(r'^[a-z0-9_-]{1,64}$').hasMatch(name)) {
       throw ArgumentError.value(name, 'name', 'Invalid private setting name');
     }
   }
