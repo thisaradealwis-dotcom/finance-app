@@ -36,7 +36,6 @@ class _EmailScreenState extends State<EmailScreen> {
   var _busy = false;
   var _status = '';
   var _driveExportAcknowledged = false;
-  List<Map<String, Object?>> _liabilityAccounts = [];
 
   @override
   void initState() {
@@ -47,9 +46,6 @@ class _EmailScreenState extends State<EmailScreen> {
         if (mounted) _read();
       });
     }
-    widget.store.financialAccounts().then((accounts) {
-      if (mounted) setState(() => _liabilityAccounts = accounts);
-    });
     SenderChoices.load(widget.store).then((c) async {
       if (!mounted) return;
       setState(() {
@@ -274,7 +270,6 @@ class _EmailScreenState extends State<EmailScreen> {
     }
     final freshAccounts = await widget.store.financialAccounts();
     if (!mounted) return;
-    setState(() => _liabilityAccounts = freshAccounts);
     final matchingAccounts = freshAccounts.where((account) {
       final type = account['account_type'];
       return receipt.kind == ReceiptKind.cardRepayment
@@ -423,8 +418,6 @@ class _EmailScreenState extends State<EmailScreen> {
             ? 'Card repayment matched. The card balance was reduced without adding a second expense.'
             : 'Loan repayment matched. Principal reduced the loan balance and interest was recorded as an expense.';
       });
-      final accounts = await widget.store.financialAccounts();
-      if (mounted) setState(() => _liabilityAccounts = accounts);
     } catch (error) {
       if (!mounted) return;
       setState(() => _busy = false);
