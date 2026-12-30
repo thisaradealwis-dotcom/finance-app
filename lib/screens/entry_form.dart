@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 
+import '../bills.dart';
 import '../entry.dart';
 import '../matching.dart';
 import '../sms.dart';
@@ -144,9 +145,100 @@ class _EntryFormState extends State<EntryForm> {
     return yes == true;
   }
 
+  /// If a new bill photo matches an expense already recorded, attach it to
+  /// that expense instead of creating a duplicate transaction.
+  Future<Object?> _billOwner(int cents) async {
+    final candidates = billCandidates(
+      await widget.store.all(),
+      cents,
+      _date,
+    );
+    if (candidates.isEmpty) return 'new';
+
+    return showDialog<Object>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Is this bill for a payment already recorded?'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              for (final candidate in candidates)
+                ListTile(
+                  title: Text(candidate.note.isEmpty
+                      ? candidate.category
+                      : candidate.note),
+                  subtitle: Text(
+                    '${candidate.date} · LKR ${formatCents(candidate.amountCents)}',
+                  ),
+                  onTap: () => Navigator.pop(context, candidate),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, 'new'),
+            child: const Text('Create new expense'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _attachBillToExisting(Entry owner) async {
+    String? bill;
+    try {
+      bill = await widget.store.keepBillBytes(
+        _newPhotoBytes!,
+        extension: _newPhotoExtension,
+      );
+      await widget.store.save(Entry(
+        id: owner.id,
+        isIncome: owner.isIncome,
+        amountCents: owner.amountCents,
+        category: owner.category,
+        date: owner.date,
+        note: owner.note,
+        taxCents: owner.taxCents,
+        billFile: bill,
+        updatedAt: DateTime.now().millisecondsSinceEpoch,
+        deleted: owner.deleted,
+      ));
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (_) {
+      if (bill != null) {
+        try {
+          await widget.store.removeBill(bill);
+        } catch (_) {
+          // Keep the original ledger record intact if cleanup fails.
+        }
+      }
+      if (!mounted) return;
+      setState(() => _saving = false);
+      _showError('Could not attach the bill to the recorded payment.');
+    }
+  }
+
   Future<void> _save() async {
     if (_saving || !_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
+    if (widget.entry == null && !_isIncome && _newPhotoBytes != null) {
+      final owner = await _billOwner(parseCents(_amount.text)!);
+      if (owner == null) {
+        if (mounted) setState(() => _saving = false);
+        return;
+      }
+      if (owner is Entry) {
+        await _attachBillToExisting(owner);
+        return;
+      }
+    }
     if (widget.entry == null && !_isIncome && !await _confirmNotRepeated()) {
       if (mounted) setState(() => _saving = false);
       return;
