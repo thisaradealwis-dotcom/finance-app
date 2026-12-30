@@ -34,11 +34,7 @@ void main() {
     final tokenA = List.filled(43, 'a').join();
     final tokenB = List.filled(43, 'b').join();
     final invalidToken = List.filled(43, '!').join();
-    final duplicate = Uri(
-      scheme: 'financeapp',
-      host: 'invite',
-      queryParametersAll: {'token': [tokenA, tokenB]},
-    );
+    final duplicate = Uri.parse('financeapp://invite?token=$tokenA&token=$tokenB');
     expect(WorkspaceInvitePayload.tokenFromUri(Uri.parse('financeapp://invite?token=short')), isNull);
     expect(WorkspaceInvitePayload.tokenFromUri(duplicate), isNull);
     expect(
