@@ -9,6 +9,7 @@ import 'package:image_picker/image_picker.dart';
 class FakeBillOcrEngine implements BillOcrEngine {
   String? imagePath;
   BillOcrLanguage? language;
+  bool shouldFail = false;
 
   @override
   Future<String> recognize({
@@ -87,6 +88,31 @@ void main() {
     expect(find.text('Review bill items'), findsOneWidget);
     expect(find.text('Original bill photo — pinch to zoom'), findsOneWidget);
     expect(find.byType(InteractiveViewer), findsOneWidget);
+  });
+
+  testWidgets('deletes decrypted temporary photo when OCR fails', (tester) async {
+    final engine = FakeBillOcrEngine()..shouldFail = true;
+
+    await tester.pumpWidget(MaterialApp(
+      home: BillCaptureScreen(
+        keepPhoto: (_) async => 'private-receipt.jpg',
+        readPhoto: (_) async => savedPhoto.readAsBytes(),
+        ocrEngine: engine,
+        pickImage: (_) async => XFile(sourcePhoto.path),
+        onConfirm: (_) {},
+      ),
+    ));
+
+    await tester.tap(find.text('Choose photo'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 20));
+
+    expect(find.textContaining('OCR failed'), findsOneWidget);
+    expect(engine.imagePath, isNotNull);
+    final temporaryExists = await tester.runAsync(
+      () => File(engine.imagePath!).exists(),
+    );
+    expect(temporaryExists, isFalse);
   });
 
   testWidgets('uses selected Sinhala OCR language', (tester) async {
