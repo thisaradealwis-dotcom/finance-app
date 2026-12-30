@@ -75,16 +75,21 @@ class MainActivity : FlutterActivity() {
     override fun onResume() {
         super.onResume()
         hideInRecents()
+        // Retry delivery after the Activity resumes. ACTION_SEND can arrive
+        // while the Flutter engine is still registering its Dart handler.
+        deliverPendingSharedEmail()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         captureSharedEmail(intent)
-        val shared = pendingSharedEmail
-        if (shared != null && shareChannel != null) {
-            shareChannel?.invokeMethod("sharedEmail", shared)
-        }
+        deliverPendingSharedEmail()
+    }
+
+    private fun deliverPendingSharedEmail() {
+        val shared = pendingSharedEmail ?: return
+        shareChannel?.invokeMethod("sharedEmail", shared)
     }
 
     private fun captureSharedEmail(source: Intent?) {
@@ -120,6 +125,8 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+        // A warm share may have arrived before the Dart handler was installed.
+        deliverPendingSharedEmail()
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/lock")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
