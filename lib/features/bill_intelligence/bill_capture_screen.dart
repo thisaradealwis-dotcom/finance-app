@@ -108,12 +108,14 @@ class _BillCaptureScreenState extends State<BillCaptureScreen> {
       // Persist the attachment through Store's encrypted write path first.
       // The temporary picker path is never retained by the application.
       final fileName = await widget.keepPhoto(image.path);
+      if (!mounted) {
+        try { await widget.deletePhoto(fileName); } catch (_) {}
+        return;
+      }
+      setState(() => _billFileName = fileName);
       final bytes = await widget.readPhotoBytes(fileName);
       if (!mounted) return;
-      setState(() {
-        _billFileName = fileName;
-        _photoBytes = bytes;
-      });
+      setState(() => _photoBytes = bytes);
 
       try {
         final text = await widget.ocrEngine.recognize(
