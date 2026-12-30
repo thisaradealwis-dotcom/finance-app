@@ -934,6 +934,23 @@ void main() {
     expect(expenses.single.note, 'Loan interest: Test loan');
     final backup = Backup.decode((await store.backup()).encode());
     expect(backup.liabilityPayments.single['interest_cents'], 2000);
+
+    await expectLater(
+      store.delete('liability-interest-sms-liability-loan-1'),
+      throwsStateError,
+    );
+    await expectLater(
+      store.save(Entry(
+        id: 'liability-interest-sms-liability-loan-1',
+        isIncome: false,
+        amountCents: 2100,
+        category: 'Bank charges and interest',
+        date: '2026-12-29',
+        note: 'Changed amount',
+        updatedAt: DateTime.now().millisecondsSinceEpoch,
+      )),
+      throwsStateError,
+    );
   });
 
 }
