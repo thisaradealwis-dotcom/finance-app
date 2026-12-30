@@ -434,7 +434,7 @@ class _TaxReportingScreenState extends State<TaxReportingScreen> {
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
           ),
           const Text(
-            'The IRD return calculates total taxable income after reliefs, then classifies the taxable portion under the applicable rate. Enter only the portion of each qualifying foreign-income category that remains taxable after allocating reliefs/qualifying payments. These amounts must not exceed the gross qualifying amounts above or total taxable income. If you cannot confirm the allocation, do not guess.',
+            'The IRD return calculates total taxable income after reliefs, then classifies the taxable portion under the applicable rate. Enter only the portion of each qualifying foreign-income category that remains taxable after allocating reliefs/qualifying payments. The estimate combines these categories into one special-rate pool; verify mixed-source treatment against current IRD instructions. These amounts must not exceed the gross qualifying amounts above or total taxable income. If you cannot confirm the allocation, do not guess.',
           ),
           const SizedBox(height: 12),
           _moneyField(
