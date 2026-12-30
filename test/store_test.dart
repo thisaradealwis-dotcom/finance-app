@@ -811,4 +811,29 @@ void main() {
     expect((await database.query('sms_offers')).single['dismissed'], 1);
   });
 
+  test('loan repayment learning rules and templates survive encrypted backup restore', () async {
+    await store.discoverSmsSources(['LOANBANK']);
+    await store.setSmsSourceStatus('LOANBANK', 'approved');
+    await store.setSmsSourceRule('LOANBANK', 'loanRepayment', 'allow');
+    await database.insert('sms_templates', {
+      'sender_key': 'LOANBANK',
+      'fingerprint': 'loan-fp-1',
+      'message_kind': 'loanRepayment',
+      'approved': 1,
+      'sample_masked': 'Loan instalment [AMOUNT] received',
+      'updated_at': 30,
+    });
+
+    final backup = await store.backup();
+    expect(backup.smsSourceRules.single['message_kind'], 'loanRepayment');
+    expect(backup.smsTemplates.single['message_kind'], 'loanRepayment');
+
+    await database.delete('sms_source_rules');
+    await database.delete('sms_templates');
+    await store.restore(backup);
+
+    expect(await store.smsSourceRule('LOANBANK', 'loanRepayment'), 'allow');
+    expect((await database.query('sms_templates')).single['message_kind'], 'loanRepayment');
+  });
+
 }
