@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
-import 'package:sqflite/sqflite.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'email.dart';
 import 'email_file.dart';
@@ -59,7 +59,7 @@ class SenderChoices {
         'rules': {for (final e in rules.entries) e.key: e.value.toJson()}
       });
 
-  static Future<File> _file() async => File(p.join(await getDatabasesPath(), 'email_senders.json'));
+  static Future<File> _file() async => File(p.join((await getApplicationSupportDirectory()).path, 'email_senders.json'));
 
   static Future<SenderChoices> load() async {
     try {
