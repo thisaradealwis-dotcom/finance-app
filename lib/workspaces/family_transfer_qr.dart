@@ -53,6 +53,16 @@ class FamilyTransferQr {
 
   /// Parses and validates structure and expiry. This does not verify identity.
   static FamilyTransferQr? parse(Uri uri, {required DateTime now}) {
+    // Accept only the exact transfer URI shape. Unknown fields, fragments,
+    // credentials or ports must not be silently ignored by the scanner.
+    const expectedKeys = {'token', 'sha256', 'expires'};
+    if (uri.userInfo.isNotEmpty ||
+        uri.hasPort ||
+        uri.hasFragment ||
+        !uri.queryParametersAll.keys.toSet().containsAll(expectedKeys) ||
+        uri.queryParametersAll.keys.toSet().difference(expectedKeys).isNotEmpty) {
+      return null;
+    }
     final token = WorkspaceInvitePayload.tokenFromUri(uri);
     final hashes = uri.queryParametersAll['sha256'];
     final expiries = uri.queryParametersAll['expires'];
