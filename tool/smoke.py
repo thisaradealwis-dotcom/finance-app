@@ -287,7 +287,7 @@ def main():
         tap('Show roots', 'file places for email')
         tap('Downloads', 'Downloads folder for email')
     tap('made-up-email', 'picking the email file')
-    see('1 receipts', 'email file read')
+    see('File made on', 'email file read')
     see('PickMe ride', 'receipt shown from the file')
     adb('shell', 'input', 'keyevent', '4')
     import_statement()

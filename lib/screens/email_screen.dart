@@ -80,8 +80,8 @@ class _EmailScreenState extends State<EmailScreen> {
         _text.clear();
         _status = file == null
             ? 'This is not the email file. Choose finance-email.json.'
-            : 'File made on ${file.created}: ${file.receipts.length} receipts, '
-                '${file.offers.length} offers.';
+            : 'File made on ${file.created}. Receipts: ${file.receipts.length}, '
+                'offers: ${file.offers.length}.';
         await _check();
       });
 
