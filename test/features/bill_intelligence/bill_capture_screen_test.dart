@@ -18,7 +18,7 @@ class FakeBillOcrEngine implements BillOcrEngine {
   }) async {
     this.imageBytes = imageBytes;
     this.language = language;
-    return 'Rice 123.45\\nGrand Total 123.45';
+    return 'Rice 123.45\nGrand Total 123.45';
   }
 }
 
