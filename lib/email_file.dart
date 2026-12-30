@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'email.dart';
+import 'entry.dart';
 
 /// Reads the file made by tool/email_export/Code.gs in the user's own Google
 /// account. Nothing here goes online.
