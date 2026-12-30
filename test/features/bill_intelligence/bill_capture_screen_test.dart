@@ -61,7 +61,7 @@ void main() {
           pickedSources.add(source);
           return XFile(sourcePhoto.path);
         },
-        onConfirm: (_) {},
+        onConfirm: (_) async => false,
       ),
     ));
 
@@ -100,7 +100,7 @@ void main() {
           selectedSource = source;
           return XFile(sourcePhoto.path);
         },
-        onConfirm: (_) {},
+        onConfirm: (_) async => false,
       ),
     ));
 
