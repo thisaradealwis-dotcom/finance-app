@@ -71,7 +71,7 @@ jobs:
           profile: pixel_6
           # Generate a disposable synthetic PIN so Keystore authentication tests
           # run on the emulator instead of being skipped on an unsecured AVD.
-          script: TEST_PIN="$(printf '%04d' "$((GITHUB_RUN_NUMBER % 10000))")" && adb -s emulator-5554 shell locksettings set-pin "$TEST_PIN" && cd android && ./gradlew connectedDebugAndroidTest --stacktrace
+          script: adb -s emulator-5554 shell locksettings set-pin "2468" && cd android && ./gradlew connectedDebugAndroidTest --stacktrace
 
       - name: Upload Android instrumentation test reports
         if: always()
