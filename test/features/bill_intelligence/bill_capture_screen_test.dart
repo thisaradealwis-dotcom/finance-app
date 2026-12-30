@@ -30,7 +30,7 @@ void main() {
     temporaryDirectory = await Directory.systemTemp.createTemp('bill-scan-test-');
     sourcePhoto = File('${temporaryDirectory.path}/receipt.png');
     savedPhoto = File('${temporaryDirectory.path}/private-receipt.png');
-    // Use a valid tiny PNG. Image.file decodes the photo during the review
+    // Use a valid tiny PNG. Image.memory decodes the photo during the review
     // screen test; arbitrary placeholder bytes can leave the image codec
     // unresolved and hang the widget test instead of testing the UI flow.
     final pixel = base64Decode(
@@ -44,7 +44,7 @@ void main() {
     await temporaryDirectory.delete(recursive: true);
   });
 
-  testWidgets('copies selected photo privately and sends saved path to OCR', (tester) async {
+  testWidgets('decrypts the attachment only for OCR and deletes the temporary file', (tester) async {
     final engine = FakeBillOcrEngine();
     final pickedSources = <ImageSource>[];
     final savedSources = <String>[];
