@@ -1,3 +1,4 @@
+import 'package:finance_app/email.dart';
 import 'package:finance_app/email_file.dart';
 import 'package:finance_app/email_rules.dart';
 import 'package:flutter_test/flutter_test.dart';
