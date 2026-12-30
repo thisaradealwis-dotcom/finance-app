@@ -114,8 +114,9 @@ void main() {
   Future<DecodedEncryptedBackupBundle> createBundle({
     required String note,
     required List<int> photo,
+    String attachmentName = 'receipt.jpg',
   }) async {
-    const name = 'receipt.jpg';
+    final name = attachmentName;
     await File('${sourceDirectory.path}/$name').writeAsBytes(photo);
     final backup = Backup([
       Entry(
@@ -162,6 +163,27 @@ void main() {
     final restoredOnDisk =
         await File('${billDirectory.path}/$restoredName').readAsBytes();
     expect(BillAttachmentCipher.isEncrypted(restoredOnDisk), isTrue);
+    expect(await store.readBillBytes(restoredName), imported);
+  });
+
+  test('keeps collision-safe restored filenames within the 128-character limit', () async {
+    final longName = '${List.filled(120, 'a').join()}.jpg';
+    const existing = [9, 9, 9];
+    const imported = [1, 2, 3, 4];
+    await store.writeBillBytes(longName, existing);
+    final bundle = await createBundle(
+      note: 'Long filename backup',
+      photo: imported,
+      attachmentName: longName,
+    );
+
+    await EncryptedBackupRestorer.restore(store: store, bundle: bundle);
+
+    final rows = await database.query('entries');
+    final restoredName = rows.single['bill_file'] as String;
+    expect(restoredName.length, lessThanOrEqualTo(128));
+    expect(restoredName, contains('restored-'));
+    expect(await store.readBillBytes(longName), existing);
     expect(await store.readBillBytes(restoredName), imported);
   });
 
