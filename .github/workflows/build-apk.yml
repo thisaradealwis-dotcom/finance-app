@@ -10,7 +10,9 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main, chatgpt/encryption-mainline-integration]
+    branches:
+      - main
+      - chatgpt/encryption-mainline-integration
   workflow_dispatch:
     inputs:
       publish_release:
@@ -258,8 +260,8 @@ jobs:
           arch: x86_64
           profile: pixel_6
           script: |
-            flutter build apk --debug --build-number=${{ github.run_number }}
-            flutter test integration_test/legacy_database_migration_test.dart -d emulator-5554
+            flutter build apk --debug --flavor core --build-number=${{ github.run_number }}
+            flutter test --flavor core integration_test/legacy_database_migration_test.dart -d emulator-5554
             # Reconnect after Flutter's integration test without killing the emulator's ADB server.
             adb start-server
             for attempt in $(seq 1 60); do
