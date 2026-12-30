@@ -1,9 +1,9 @@
 import 'dart:convert';
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import '../encrypted_backup_restorer.dart';
 import '../backup_bundle.dart';
 import '../store.dart';
 import '../workspaces/family_transfer_qr.dart';
@@ -138,7 +138,6 @@ class _FamilySharingSetupScreenState extends State<FamilySharingSetupScreen> {
     final pass = await _passphrase(false);
     if (pass == null) return;
     setState(() { _busy = true; _error = null; });
-    final addedFiles = <String>[];
     try {
       final text = await _files.invokeMethod<String>('open');
       if (text == null) { if (mounted) setState(() => _busy = false); return; }
@@ -147,38 +146,23 @@ class _FamilySharingSetupScreenState extends State<FamilySharingSetupScreen> {
         throw const FormatException('This file does not match the scanned QR code.');
       }
       final decoded = await EncryptedBackupBundle.open(encryptedBundle: bytes, recoveryPassphrase: pass);
-      for (final item in decoded.attachments.entries) {
-        var exists = false;
-        try {
-          final previous = await widget.store.readBillBytes(item.key);
-          exists = true;
-          if (!_same(previous, item.value)) throw const FormatException('A bill photo conflicts with a local file.');
-        } on FileSystemException { exists = false; }
-        if (!exists) {
-          await widget.store.writeBillBytes(item.key, item.value);
-          addedFiles.add(item.key);
-        }
-      }
-      final count = await widget.store.restore(decoded.backup);
+      // Stage and authenticate attachments, avoid filename collisions, then
+      // merge all records in one database transaction with rollback cleanup.
+      final count = await EncryptedBackupRestorer.restore(
+        store: widget.store,
+        bundle: decoded,
+      );
       if (mounted) setState(() { _busy = false; _transferQr = null; _fingerprint = null; _expires = null; });
       _message('Import complete. ' + count.toString() + ' records added or updated.');
     } on FormatException catch (e) {
-      await _cleanup(addedFiles); _fail(e.message);
+      _fail(e.message);
     } on PlatformException {
-      await _cleanup(addedFiles); _fail('Could not open the selected file.');
+      _fail('Could not open the selected file.');
     } catch (_) {
-      await _cleanup(addedFiles); _fail('Import failed. Existing records were not replaced.');
+      _fail('Import failed. Existing records were not replaced.');
     }
   }
 
-  bool _same(List<int> a, List<int> b) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) { if (a[i] != b[i]) return false; }
-    return true;
-  }
-  Future<void> _cleanup(List<String> names) async {
-    for (final n in names) { try { await widget.store.removeBill(n); } catch (_) {} }
-  }
   void _message(String s) {
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
   }
