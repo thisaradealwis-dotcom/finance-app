@@ -13,6 +13,16 @@ void main() {
     expect(file.unread, {'e-statements@sampath.lk': 1});
   });
 
+  test('discards email bodies containing credentials or account details', () {
+    final data = jsonDecode(File('tool/made-up-email.json').readAsStringSync()) as Map;
+    final messages = data['messages'] as List;
+    final bank = messages.firstWhere((m) => m['kind'] == 'bank') as Map;
+    bank['text'] = 'Your OTP is 123456. Account number 1234567890.';
+    final file = parseEmailFile(jsonEncode(data))!;
+    expect(file.messages.any((m) => m.kind == 'bank'), isFalse);
+    expect(file.unread['e-statements@sampath.lk'], 1);
+  });
+
   test('refuses other files and unknown senders', () {
     expect(parseEmailFile('not json'), isNull);
     expect(parseEmailFile('{"app":"other"}'), isNull);
