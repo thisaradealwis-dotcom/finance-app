@@ -21,6 +21,7 @@ enum SmsKind {
   outgoingTransfer,
   refundOrReversal,
   cardRepayment,
+  loanRepayment,
   billNotice,
   security,
   promotion,
@@ -41,6 +42,8 @@ String smsKindLabel(SmsKind kind) {
       return 'Refund or reversal — review';
     case SmsKind.cardRepayment:
       return 'Card repayment — review';
+    case SmsKind.loanRepayment:
+      return 'Loan or lease repayment — review';
     case SmsKind.billNotice:
       return 'Bill notice';
     case SmsKind.security:
@@ -58,6 +61,10 @@ final _refund = RegExp(
 );
 final _cardRepayment = RegExp(
   r'\b(credit card payment|card repayment|payment towards.{0,20}card|card bill payment)\b',
+  caseSensitive: false,
+);
+final _loanRepayment = RegExp(
+  r'\\b(loan instalment|loan installment|loan repayment|lease instalment|lease installment|lease repayment|hire purchase payment|monthly instalment|monthly installment)\\b',
   caseSensitive: false,
 );
 final _incomingTransfer = RegExp(
@@ -95,6 +102,7 @@ SmsKind classifySms(Sms sms) {
   }
 
   if (_cardRepayment.hasMatch(body)) return SmsKind.cardRepayment;
+  if (_loanRepayment.hasMatch(body)) return SmsKind.loanRepayment;
   if (_incomingTransfer.hasMatch(body)) return SmsKind.incomingTransfer;
   if (_outgoingTransfer.hasMatch(body)) return SmsKind.outgoingTransfer;
   if (_billNotice.hasMatch(body)) return SmsKind.billNotice;
