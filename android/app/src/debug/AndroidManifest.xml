@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Flutter integration tests need the local Dart VM service socket. This permission is debug-only; release APKs remain offline. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <application>
         <activity
             android:name="com.thisara.finance_app.phase2.Phase2PocActivity"
