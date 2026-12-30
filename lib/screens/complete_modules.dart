@@ -11,6 +11,7 @@ import '../entry.dart';
 import '../features/debt_payoff/debt_payoff.dart';
 import '../features/debt_payoff/debt_payoff_screen.dart';
 import '../store.dart';
+import 'bills_screen.dart';
 import 'dues_screen.dart';
 import 'email_screen.dart';
 import 'financial_accounts_screen.dart';
@@ -19,6 +20,7 @@ import 'feature_screens.dart';
 import 'sms_screen.dart';
 import '../lock.dart';
 import 'statement_screen.dart';
+import '../features/tax_reporting/tax_reporting_screen.dart';
 
 const _ink = Color(0xFF172B4D);
 const _muted = Color(0xFF758398);
