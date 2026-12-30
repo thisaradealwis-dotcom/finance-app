@@ -377,7 +377,7 @@ class MoreScreen extends StatelessWidget {
     ));
   }
 
-  Future<void> _saveBill(
+  Future<bool> _saveBill(
     BuildContext context,
     BillIntelligenceResult result,
   ) async {
@@ -394,7 +394,9 @@ class MoreScreen extends StatelessWidget {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Verified bill expense saved.')),
       );
+      return true;
     }
+    return false;
   }
 
   @override
