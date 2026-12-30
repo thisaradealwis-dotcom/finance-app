@@ -417,7 +417,7 @@ class MainActivity : FlutterActivity() {
                     if (bundle) {
                         BackupZip.read(input, restoredBills())
                     } else {
-                        BackupZip.bytes(input, 20L * 1024 * 1024).toString("UTF-8")
+                        BackupZip.bytes(input, 20L * 1024 * 1024).toString(Charsets.UTF_8)
                     }
                 }
                 runOnUiThread { result.success(text) }
