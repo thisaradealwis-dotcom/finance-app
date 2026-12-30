@@ -59,6 +59,22 @@ def see(label, step):
     fail(f'{step}: "{label}" is not on the screen')
 
 
+def is_home(xml):
+    return 'MONTH OVERVIEW' in xml or 'THIS MONTH' in xml
+
+
+def see_home(step):
+    for attempt in range(8):
+        for label in ('MONTH OVERVIEW', 'THIS MONTH'):
+            at = find(label)
+            if at:
+                print('ok:', step)
+                return at
+        time.sleep(1)
+    print(screen()[:20000])
+    fail(f'{step}: home screen marker was not found')
+
+
 def tap(label, step):
     x, y = see(label, step)
     adb('shell', 'input', 'tap', str(x), str(y))
@@ -69,7 +85,7 @@ def unlock_if_needed():
     """Authenticates the synthetic emulator PIN required for database access."""
     for attempt in range(10):
         xml = screen()
-        if 'THIS MONTH' in xml:
+        if is_home(xml):
             return
         has_pin_field = 'android.widget.EditText' in xml
         mentions_pin = 'PIN' in xml or 'pin' in xml.lower()
@@ -98,7 +114,7 @@ def start(step, expect_home=True):
     alive(step, 2)
     unlock_if_needed()
     if expect_home:
-        see('THIS MONTH', step)
+        see_home(step)
 
 
 def type_in(text):
@@ -167,7 +183,7 @@ def backup_file():
     tap('Unlock', 'unlocking backup for restore')
     see('Restore encrypted backup?', 'restore confirmation')
     tap('Restore', 'merging encrypted backup')
-    see('THIS MONTH', 'back on Home after encrypted restore')
+    see_home('back on Home after encrypted restore')
 
 
 def waiting_jobs():
@@ -255,7 +271,7 @@ def reminder():
 def app_lock():
     """Turns the app lock on, restarts, and unlocks with the phone's PIN."""
     start_app()
-    see('THIS MONTH', 'start with a PIN set')
+    see_home('start with a PIN set')
     tap('More', 'More tab')
     tap('Settings', 'settings')
     tap('App lock', 'asking to turn the lock on')
@@ -271,11 +287,11 @@ def app_lock():
         fail('the lock switch did not turn on')
     start_app(unlock=False)
     time.sleep(4)
-    if 'THIS MONTH' in screen():
+    if is_home(screen()):
         print(screen()[:20000])
         fail('records visible while locked')
     type_in('1234')
-    see('THIS MONTH', 'unlocked')
+    see_home('unlocked')
     adb('shell', 'locksettings', 'clear', '--old', '1234')
 
 
