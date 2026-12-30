@@ -133,7 +133,7 @@ class _EmailScreenState extends State<EmailScreen> {
     );
     final cents = parseCents(typed);
     final date = DateTime.tryParse(m.date);
-    final paymentKind = classifyEmailReceiptKind(m.text);
+    final paymentKind = classifyEmailReceiptKind(m.text, payee: m.from);
     if (ok != true) return;
     if (paymentKind != ReceiptKind.spend) {
       setState(() => _status = paymentKind == ReceiptKind.cardRepayment
