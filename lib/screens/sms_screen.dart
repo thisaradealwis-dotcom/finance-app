@@ -214,7 +214,7 @@ class _SmsScreenState extends State<SmsScreen> {
             occurredAt: sms.date.millisecondsSinceEpoch));
           continue;
         }
-        final liabilityPayment = readLiabilityPayment(sms);
+        final liabilityPayment = readLiabilityPayment(sms, classifiedKind: kind);
         if (liabilityPayment != null) {
           liabilityPayments.add(liabilityPayment);
           decisions.add(SmsDecision(sender: sms.sender, fingerprint: fingerprint,
@@ -262,7 +262,8 @@ class _SmsScreenState extends State<SmsScreen> {
         _promotions = savedOffers;
         _existing = existing;
         _links = links;
-        _status = '${payments.length} new payments to check. '
+        _status = '${payments.length} new purchases and utility payments to check. '
+            '${liabilityPayments.length} loan/card repayments detected for liability matching. '
             'Bills found are under Bills & due dates.'
             '${(raw?.length ?? 0) >= 3000 ? ' Only the newest 3000 messages were read. Choose a shorter period for older ones.' : ''}';
       });
