@@ -31,9 +31,22 @@ void main() {
   });
 
   test('rejects malformed, duplicated and short tokens', () {
+    final tokenA = List.filled(43, 'a').join();
+    final tokenB = List.filled(43, 'b').join();
+    final invalidToken = List.filled(43, '!').join();
+    final duplicate = Uri(
+      scheme: 'financeapp',
+      host: 'invite',
+      queryParametersAll: {'token': [tokenA, tokenB]},
+    );
     expect(WorkspaceInvitePayload.tokenFromUri(Uri.parse('financeapp://invite?token=short')), isNull);
-    expect(WorkspaceInvitePayload.tokenFromUri(Uri.parse('financeapp://invite?token=${'a' * 43}&token=${'b' * 43}')), isNull);
-    expect(WorkspaceInvitePayload.tokenFromUri(Uri.parse('financeapp://invite?token=${'!' * 43}')), isNull);
+    expect(WorkspaceInvitePayload.tokenFromUri(duplicate), isNull);
+    expect(
+      WorkspaceInvitePayload.tokenFromUri(
+        Uri(scheme: 'financeapp', host: 'invite', queryParameters: {'token': invalidToken}),
+      ),
+      isNull,
+    );
   });
 
   test('invitation lifetime is bounded', () async {
