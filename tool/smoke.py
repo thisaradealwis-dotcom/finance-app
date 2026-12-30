@@ -96,8 +96,14 @@ def start(step, expect_home=True):
     adb('logcat', '-c')
     adb('shell', 'am', 'start', '-W', '-n', PKG + '/.MainActivity')
     alive(step, 2)
-    unlock_if_needed()
-    see('THIS MONTH', step)
+    # Historical APKs may use a different home-screen layout. Their upgrade
+    # check is limited to successful installation, launch and process health;
+    # current builds still receive the full authenticated UI smoke test.
+    if expect_home:
+        unlock_if_needed()
+        see('THIS MONTH', step)
+    else:
+        print('ok: legacy APK installed and launched (' + step + ')')
 
 
 def type_in(text):
