@@ -109,6 +109,41 @@ void main() {
     expect(copy.smsOffers.single['dismissed'], 1);
   });
 
+  test('encrypted-backup model round-trips loan repayment history', () {
+    final repayment = {
+      'id': 'repayment-1',
+      'account_id': 'loan-1',
+      'source_fingerprint': 'synthetic-repayment-fingerprint',
+      'payment_kind': 'loanRepayment',
+      'amount_cents': 100000,
+      'principal_cents': 100000,
+      'interest_cents': 0,
+      'occurred_on': '2026-12-28',
+      'interest_entry_id': null,
+      'created_at': 100,
+    };
+    final backup = Backup(
+      [entry],
+      [due],
+      const [],
+      const [
+        {'id': 'loan-1', 'account_type': 'loan', 'updated_at': 1},
+      ],
+      const [],
+      const [],
+      const [],
+      const [],
+      const [],
+      const [],
+      [repayment],
+    );
+
+    final restored = Backup.decode(backup.encode());
+
+    expect(restored.liabilityPayments, [repayment]);
+    expect(restored.accounts.single['account_type'], 'loan');
+  });
+
   test('rejects invalid or duplicate SMS learning metadata in a backup', () {
     final invalid = Backup(
       [entry],
