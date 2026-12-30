@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:finance_app/features/bill_intelligence/bill_capture_screen.dart';
 import 'package:flutter/material.dart';
@@ -7,44 +8,40 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
 
 class FakeBillOcrEngine implements BillOcrEngine {
-  String? imagePath;
+  Uint8List? imageBytes;
   BillOcrLanguage? language;
 
   @override
   Future<String> recognize({
-    required String imagePath,
+    required Uint8List imageBytes,
     required BillOcrLanguage language,
   }) async {
-    this.imagePath = imagePath;
+    this.imageBytes = imageBytes;
     this.language = language;
-    return 'Rice 123.45\nGrand Total 123.45';
+    return 'Rice 123.45\\nGrand Total 123.45';
   }
 }
 
 void main() {
   late Directory temporaryDirectory;
   late File sourcePhoto;
-  late File savedPhoto;
+  late Uint8List pixel;
 
   setUp(() async {
     temporaryDirectory = await Directory.systemTemp.createTemp('bill-scan-test-');
     sourcePhoto = File('${temporaryDirectory.path}/receipt.png');
-    savedPhoto = File('${temporaryDirectory.path}/private-receipt.png');
-    // Use a valid tiny PNG. Image.file decodes the photo during the review
-    // screen test; arbitrary placeholder bytes can leave the image codec
-    // unresolved and hang the widget test instead of testing the UI flow.
-    final pixel = base64Decode(
+    // Use a valid tiny PNG so the review widget can decode the in-memory bytes.
+    pixel = base64Decode(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC',
     );
     await sourcePhoto.writeAsBytes(pixel);
-    await savedPhoto.writeAsBytes(pixel);
   });
 
   tearDown(() async {
     await temporaryDirectory.delete(recursive: true);
   });
 
-  testWidgets('copies selected photo privately and sends saved path to OCR', (tester) async {
+  testWidgets('stores photo through encrypted callback and sends decrypted bytes to OCR', (tester) async {
     final engine = FakeBillOcrEngine();
     final pickedSources = <ImageSource>[];
     final savedSources = <String>[];
@@ -55,7 +52,7 @@ void main() {
           savedSources.add(sourcePath);
           return 'private-receipt.jpg';
         },
-        billPathForName: (_) => savedPhoto.path,
+        readPhotoBytes: (_) async => pixel,
         photoPreviewBuilder: (_) => const SizedBox(width: 100, height: 100),
         ocrEngine: engine,
         pickImage: (source) async {
@@ -72,15 +69,11 @@ void main() {
 
     expect(pickedSources, [ImageSource.gallery]);
     expect(savedSources, [sourcePhoto.path]);
-    expect(engine.imagePath, savedPhoto.path);
+    expect(engine.imageBytes, pixel);
     expect(engine.language, BillOcrLanguage.englishAndSinhala);
-    final savedPhotoExists = await tester.runAsync(() => File(engine.imagePath!).exists());
-    expect(savedPhotoExists, isTrue);
-    expect(find.text('Bill photo saved privately'), findsOneWidget);
+    expect(find.text('Encrypted bill photo saved'), findsOneWidget);
     expect(find.text('Review extracted items'), findsOneWidget);
 
-    // Review navigation is covered here; item verification and confirmation
-    // are tested independently in bill_intelligence_screen_test.dart.
     await tester.tap(find.text('Review extracted items'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
@@ -96,7 +89,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: BillCaptureScreen(
         keepPhoto: (_) async => 'private-receipt.jpg',
-        billPathForName: (_) => savedPhoto.path,
+        readPhotoBytes: (_) async => pixel,
         ocrEngine: engine,
         pickImage: (source) async {
           selectedSource = source;
