@@ -1,9 +1,9 @@
 # Encrypted SMS Staging and SQLCipher Access Boundary
 
-**Status:** Design proposal only — not implemented  
-**Date:** 28 December 2026  
-**Owner split:** Claude — Android SMS collection and scheduling; ChatGPT — database/key architecture, integration, QA and release-readiness assessment  
-**Authority:** This document does not authorise Phase 2 implementation, a database migration, a PR merge or release.
+**Status:** Design proposal — encrypted staging is not implemented yet.  
+**Date:** 28 December 2026; governance updated 31 December 2026  
+**Owner:** ChatGPT owns the remaining SMS staging implementation, integration and QA. Claude's remaining ownership is limited to validation, maintenance and fixes for the merged Google Apps Script importer in PR #48.  
+**Authority:** The Product Owner's 31 December instruction authorises safe remaining implementation and testing. It does not authorise production schema migrations, PR merges, releases, publishing, deployment, signing-key changes or destructive operations.
 
 ## 1. Security objective
 
@@ -92,10 +92,9 @@ The former WeeklySmsWorker.kt implementation directly accessed finance.db throug
 
 ## 7. Shared interface and ownership
 
-- **Claude:** SMS provider access, manual/scheduled WorkManager execution, pre-persistence exclusion, local parsing, candidate creation and encrypted envelope production using the public-key-only interface.
-- **ChatGPT:** SQLCipher primary store, DEK/key hierarchy, foreground private-key decryption boundary, candidate import transaction, schema/integrity contract and integration review.
-- **ChatGPT QA responsibility:** define and execute independent tests for worker restrictions, encryption envelopes, locked-device behaviour, duplicate/retry handling and end-to-end import, coordinating with Claude on Android implementation evidence.
-- **Backup owner remains Claude** under the current approved responsibility agreement. Backup must include the approved primary data and relevant metadata; transient staging files should not be backed up as user records. Backup key envelopes and restore of any durable scan checkpoints must be coordinated with ChatGPT.
+- **ChatGPT:** owns Android SMS provider access, user-configured WorkManager scheduling, pre-persistence exclusion, local parsing, candidate creation, public-key-only envelope production, SQLCipher integration, foreground private-key decryption, import transactions and end-to-end QA.
+- The worker must remain unable to access the primary database key, staging private key, SQLCipher database or readable financial records.
+- Backup and restore must include durable approved metadata only. Transient staging envelopes and scan queues are not user records and must not be included in backups.
 
 ## 8. Required proof-of-concept and acceptance tests (future implementation gate)
 
@@ -135,6 +134,6 @@ No production database migration may begin until all of the following are demons
 
 **Containment implemented on `chatgpt/encryption-mainline-integration`:** the legacy background worker is a no-op, MainActivity cancels legacy SMS jobs and does not enqueue new ones, and the foreground user-initiated SMS reader remains available. CI must statically verify that the worker has no SQLite, SMS-provider, file-write or key access.
 
-**Not implemented:** encrypted staging inbox, asymmetric staging key pair, envelope encryption, authenticated foreground importer, crash-safe file lifecycle and end-to-end staging tests. These remain a separate Phase 2 implementation requiring explicit Product Owner approval and the assigned Android worker implementation owner. No claim is made that background SMS scanning is operational.
+**Not implemented:** encrypted staging inbox, asymmetric staging key pair, envelope encryption, authenticated foreground importer, crash-safe file lifecycle and end-to-end staging tests. These remain engineering tasks. Background SMS scanning stays disabled until the full design is implemented and independently tested. No claim is made that background SMS scanning is operational.
 
 This containment change does not alter the database schema, migrate data, merge a PR, generate production keys or authorise a release.
