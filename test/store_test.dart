@@ -161,6 +161,16 @@ void main() {
         deleted: deleted,
       );
 
+  test('card and loan repayments are enabled for conservative liability review', () async {
+    expect(Store.smsMessageKinds, contains('cardRepayment'));
+    expect(Store.smsMessageKinds, contains('loanRepayment'));
+    expect(store.defaultSmsAction('cardRepayment'), 'allow');
+    expect(store.defaultSmsAction('loanRepayment'), 'allow');
+    await store.discoverSmsSources(['SAMPLE BANK']);
+    await store.setSmsSourceRule('SAMPLE BANK', 'loanRepayment', 'allow');
+    expect(await store.smsSourceRule('SAMPLE BANK', 'loanRepayment'), 'allow');
+  });
+
   test('a card over its limit saves, with a minimum payment that is not negative', () async {
     final card = <String, Object?>{
       'id': 'cc-2', 'account_type': 'creditCard', 'name': 'Card', 'provider': '',
