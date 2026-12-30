@@ -83,7 +83,7 @@ class Phase2KeyManager(private val context: Context) {
 
     fun isAuthenticationBound(key: SecretKey): Boolean {
         val factory = SecretKeyFactory.getInstance(key.algorithm, KEYSTORE)
-        val info = factory.getKeySpec(key, KeyInfo::class.java)
+        val info = factory.getKeySpec(key, KeyInfo::class.java) as KeyInfo
         return info.isUserAuthenticationRequired
     }
 
