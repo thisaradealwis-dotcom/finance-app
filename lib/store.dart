@@ -59,6 +59,20 @@ class Store {
   bool _closed = false;
 
   static Future<Store> open() async {
+    // A process killed during local OCR may leave an ephemeral plaintext
+    // working copy in the app cache. Remove it before opening financial data.
+    final temporary = await getTemporaryDirectory();
+    final ocrTemporary = Directory(p.join(temporary.path, 'finance-bill-ocr'));
+    if (await ocrTemporary.exists()) {
+      try {
+        await ocrTemporary.delete(recursive: true);
+      } catch (_) {
+        throw StateError(
+          'Unable to securely clean interrupted bill OCR temporary data.',
+        );
+      }
+    }
+
     final databasePath = p.join(await getDatabasesPath(), 'finance.db');
     final databaseKey = await DatabaseKeyProvider.openKey();
 
