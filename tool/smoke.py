@@ -112,9 +112,11 @@ def start(step, expect_home=True):
     adb('logcat', '-c')
     adb('shell', 'am', 'start', '-W', '-n', PKG + '/.MainActivity')
     alive(step, 2)
-    unlock_if_needed()
     if expect_home:
+        unlock_if_needed()
         see_home(step)
+    else:
+        print('ok: legacy APK installed and launched (' + step + ')')
 
 
 def type_in(text):
