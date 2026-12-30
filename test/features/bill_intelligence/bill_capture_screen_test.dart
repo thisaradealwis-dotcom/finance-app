@@ -104,7 +104,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: BillCaptureScreen(
         keepPhoto: (_) async => 'private-receipt.jpg',
-        readPhoto: (_) async => savedPhoto.readAsBytes(),
+        readPhoto: (_) async => photoBytes,
         temporaryDirectoryProvider: () async => temporaryDirectory,
         ocrEngine: engine,
         pickImage: (_) async => XFile(sourcePhoto.path),
@@ -134,7 +134,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: BillCaptureScreen(
         keepPhoto: (_) async => 'private-receipt.jpg',
-        readPhoto: (_) async => savedPhoto.readAsBytes(),
+        readPhoto: (_) async => photoBytes,
         temporaryDirectoryProvider: () async => temporaryDirectory,
         ocrEngine: engine,
         pickImage: (source) async {
