@@ -53,6 +53,7 @@ void main() {
           return 'private-receipt.jpg';
         },
         readPhotoBytes: (_) async => pixel,
+        deletePhoto: (_) async {},
         photoPreviewBuilder: (_) => const SizedBox(width: 100, height: 100),
         ocrEngine: engine,
         pickImage: (source) async {
@@ -90,6 +91,7 @@ void main() {
       home: BillCaptureScreen(
         keepPhoto: (_) async => 'private-receipt.jpg',
         readPhotoBytes: (_) async => pixel,
+        deletePhoto: (_) async {},
         ocrEngine: engine,
         pickImage: (source) async {
           selectedSource = source;
