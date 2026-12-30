@@ -3,9 +3,7 @@ import 'package:flutter/material.dart';
 import '../ai/financial_intelligence.dart';
 import '../ai/financial_intelligence_v2.dart';
 import '../ai/financial_question_service.dart';
-import '../due.dart';
 import '../entry.dart';
-import '../matching.dart';
 import '../store.dart';
 
 class FinancialAdvisorScreen extends StatefulWidget {
