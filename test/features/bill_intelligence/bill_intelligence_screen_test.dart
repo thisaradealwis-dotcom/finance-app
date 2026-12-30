@@ -45,6 +45,29 @@ void main() {
     expect(confirmed!.itemsTotalCents, 30000);
   });
 
+  testWidgets('quantity and unit-price mismatch is shown and blocks confirmation', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: BillIntelligenceScreen(
+        ocrText: 'Rice 2 x 150.00 350.00\\nGrand Total 350.00',
+        onConfirm: (_) {},
+      ),
+    ));
+
+    expect(
+      find.text('Quantity × unit price must equal the line total.'),
+      findsOneWidget,
+    );
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('bill-item-verify-ocr-1')),
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.byKey(const ValueKey('bill-item-verify-ocr-1')));
+    await tester.pump();
+    await revealConfirmation(tester);
+    expect(confirmationButton(tester).onPressed, isNull);
+  });
+
   testWidgets('unresolved OCR text must be reviewed before confirmation', (tester) async {
     await tester.pumpWidget(MaterialApp(
       home: BillIntelligenceScreen(
