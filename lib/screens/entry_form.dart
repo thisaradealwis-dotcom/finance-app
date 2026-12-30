@@ -229,7 +229,16 @@ class _EntryFormState extends State<EntryForm> {
     if (_saving || !_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
     if (widget.entry == null && !_isIncome && _newPhotoBytes != null) {
-      final owner = await _billOwner(parseCents(_amount.text)!);
+      Object? owner;
+      try {
+        owner = await _billOwner(parseCents(_amount.text)!);
+      } catch (_) {
+        if (mounted) {
+          setState(() => _saving = false);
+          _showError('Could not check whether this bill matches an existing payment.');
+        }
+        return;
+      }
       if (owner == null) {
         if (mounted) setState(() => _saving = false);
         return;
