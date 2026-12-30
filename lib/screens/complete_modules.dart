@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../features/bill_intelligence/bill_capture_screen.dart';
+import '../features/bill_intelligence/bill_expense_details_screen.dart';
 import '../features/bill_intelligence/bill_expense_save_screen.dart';
 import '../features/bill_intelligence/tesseract_bill_ocr_engine.dart';
 
@@ -66,6 +67,16 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   Future<void> _edit(Entry entry) async {
     await Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => EntryForm(store: widget.store, entry: entry),
+    ));
+    if (mounted) _load();
+  }
+
+  Future<void> _viewBill(Entry entry) async {
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => BillExpenseDetailsScreen(
+        store: widget.store,
+        entry: entry,
+      ),
     ));
     if (mounted) _load();
   }
@@ -169,7 +180,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                               isThreeLine: e.note.isNotEmpty,
                               titleAlignment: ListTileTitleAlignment.center,
                               dense: false,
-                              onTap: () => _edit(e),
+                              onTap: () => e.billFile.isNotEmpty ? _viewBill(e) : _edit(e),
                             ));
                           },
                         ),
