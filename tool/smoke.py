@@ -118,6 +118,7 @@ def start(step, expect_home=True):
     else:
         print('ok: legacy APK installed and launched (' + step + ')')
 
+
 def type_in(text):
     time.sleep(2)
     adb('shell', 'input', 'text', text)
