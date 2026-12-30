@@ -41,6 +41,58 @@ void main() {
     expect([gone.receipts.length, gone.manual.length, gone.waiting.length], [0, 0, 0]);
   });
 
+  test('unverified senders cannot use automatic reading rules', () {
+    final unverified = EmailMessage(
+      id: 'm2',
+      kind: 'new',
+      from: 'bills@shop.example',
+      subject: 'Receipt',
+      date: '2026-03-06',
+      text: 'Total paid 5.00 Paid on 2026-03-05',
+      verified: false,
+    );
+    expect(applyRule(rule, unverified), isNull);
+    final sorted = sortEmail(
+      fileOf([unverified]),
+      SenderChoices(status: {'bills@shop.example': approved}, rules: {'bills@shop.example': rule}),
+    );
+    expect(sorted.receipts, isEmpty);
+    expect(sorted.manual, hasLength(1));
+  });
+
+  test('money received rules create income entries', () {
+    const incomeRule = SenderRule(
+      amountLabel: 'Amount received',
+      dateLabel: 'Received on',
+      moneyIn: true,
+      shop: 'Employer',
+    );
+    final receipt = applyRule(
+      incomeRule,
+      mail('Amount received LKR 50,000.00 Received on 2026-03-05'),
+    )!;
+    expect(receipt.moneyIn, isTrue);
+    expect(receipt.toEntry().isIncome, isTrue);
+  });
+
+  test('known bank senders also wait for approval', () {
+    final bank = mail('Your statement is ready', kind: 'bank', from: 'bank@example.test');
+    expect(sortEmail(fileOf([bank]), SenderChoices()).waiting, {'bank@example.test': 1});
+  });
+
+  test('bank card and loan repayments are classified and not treated as expenses', () {
+    final card = applyRule(rule, mail(
+      'Total paid: LKR 1,000.00\\nPaid on 5 March 2026\\nCredit card payment received',
+    ))!;
+    expect(card.kind, ReceiptKind.cardRepayment);
+    expect(card.category, 'Card repayment');
+    final loan = applyRule(rule, mail(
+      'Total paid: LKR 12,500.00\\nPaid on 5 March 2026\\nMonthly loan instalment received',
+    ))!;
+    expect(loan.kind, ReceiptKind.loanRepayment);
+    expect(loan.category, 'Loan or lease payment');
+  });
+
   test('choices survive being saved', () {
     final choices = SenderChoices(status: {'a@b.example': approved}, rules: {'a@b.example': rule});
     final back = SenderChoices.decode(choices.encode());
