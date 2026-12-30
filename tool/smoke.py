@@ -320,14 +320,14 @@ def share_email(mode, approve=False, duplicate=False):
     """A shared receipt is reviewed first, saved only on approval, and deduplicated."""
     receipt = (
         "PickMe Trip Receipt\n"
-        "Trip ID - 1000000001\n"
-        "March 5, 2026\n"
+        "Trip ID - 1000000002\n"
+        "March 6, 2026\n"
         "RIDES\n"
         "Estimated Fare LKR 200.00\n"
         "Actual Fare LKR 250.00\n"
         "Total Trip Fare LKR 250.00\n"
-        "Paid Amount LKR 240.50\n"
-        "Cash LKR 240.50"
+        "Paid Amount LKR 190.50\n"
+        "Cash LKR 190.50"
     )
     if mode == 'cold':
         adb('shell', 'am', 'force-stop', PKG)
