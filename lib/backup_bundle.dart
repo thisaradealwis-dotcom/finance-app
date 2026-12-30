@@ -66,6 +66,7 @@ class EncryptedBackupBundle {
       } finally {
         if (bytes is Uint8List) bytes.fillRange(0, bytes.length, 0);
       }
+      }
     } catch (_) {
       attachments.clear();
       rethrow;
