@@ -24,6 +24,19 @@ class FakeBillOcrEngine implements BillOcrEngine {
   }
 }
 
+Future<void> waitForOcr(WidgetTester tester, FakeBillOcrEngine engine) async {
+  await tester.runAsync(() async {
+    for (var attempt = 0; attempt < 30 && engine.imagePath == null; attempt++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    // Allow the OCR Future and its UI state update to complete after the
+    // engine records the temporary image path.
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+  });
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 20));
+}
+
 void main() {
   late Directory temporaryDirectory;
   late File sourcePhoto;
@@ -74,10 +87,7 @@ void main() {
 
     await tester.tap(find.text('Choose photo'));
     await tester.pump();
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 800)),
-    );
-    await tester.pumpAndSettle();
+    await waitForOcr(tester, engine);
 
     expect(pickedSources, [ImageSource.gallery]);
     expect(savedSources, [sourcePhoto.path]);
@@ -114,10 +124,7 @@ void main() {
 
     await tester.tap(find.text('Choose photo'));
     await tester.pump();
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 800)),
-    );
-    await tester.pumpAndSettle();
+    await waitForOcr(tester, engine);
 
     expect(find.textContaining('OCR failed'), findsOneWidget);
     expect(engine.imagePath, isNotNull);
@@ -151,10 +158,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Take photo'));
     await tester.pump();
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 800)),
-    );
-    await tester.pumpAndSettle();
+    await waitForOcr(tester, engine);
 
     expect(selectedSource, ImageSource.camera);
     expect(engine.language, BillOcrLanguage.sinhala);
