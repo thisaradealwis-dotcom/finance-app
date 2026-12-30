@@ -155,7 +155,7 @@ class _BillCaptureScreenState extends State<BillCaptureScreen> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = 'Could not save the bill photo privately. Check available storage and try again.';
+        _error = 'Could not prepare the encrypted bill photo for local OCR. The saved attachment was not changed.';
       });
     }
   }
