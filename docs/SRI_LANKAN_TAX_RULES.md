@@ -37,7 +37,7 @@ The Inland Revenue (Amendment) Act No. 11 of 2026 includes changes beyond the ra
 - test the statutory restrictions for large cash/non-account-payee payments;
 - calculate every special regime, terminal benefit, final withholding tax or monthly APIT payroll table.
 
-The user must classify income and enter only confirmed assessable amounts and reliefs. The tax screen warns that this is an estimate, not a tax return or filing instruction.
+The user must classify income and enter only confirmed assessable amounts and reliefs. The current implementation combines the two qualifying foreign-income categories into one special-rate pool; mixed-source allocation must be checked against the current IRD return instructions. The tax screen warns that this is an estimate, not a tax return or filing instruction.
 
 ## Sources
 
