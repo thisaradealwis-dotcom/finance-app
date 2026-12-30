@@ -142,6 +142,7 @@ class _EmailScreenState extends State<EmailScreen> {
         ).toEntry()
       ]);
       _status = added == 1 ? 'Added to your records.' : 'This email was already added.';
+      await _check();
     });
   }
 
