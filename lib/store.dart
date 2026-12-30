@@ -541,6 +541,7 @@ class Store {
     'outgoingTransfer',
     'refundOrReversal',
     'cardRepayment',
+    'loanRepayment',
     'billNotice',
     'security',
     'unknown',
@@ -548,7 +549,8 @@ class Store {
 
   String defaultSmsAction(String kind) {
     if (kind == 'security') return 'ignore';
-    if (kind == 'purchase' || kind == 'billPayment' || kind == 'billNotice') return 'allow';
+    if (kind == 'purchase' || kind == 'billPayment' || kind == 'billNotice' ||
+        kind == 'cardRepayment' || kind == 'loanRepayment') return 'allow';
     return 'review';
   }
 
@@ -590,7 +592,7 @@ class Store {
 
   static const _smsKinds = {
     'purchase', 'billPayment', 'incomingTransfer', 'outgoingTransfer',
-    'refundOrReversal', 'cardRepayment', 'billNotice', 'security', 'unknown',
+    'refundOrReversal', 'cardRepayment', 'loanRepayment', 'billNotice', 'security', 'unknown',
   };
 
   String _senderKey(String sender) => sender.trim().toUpperCase().replaceAll(RegExp(r'\s+'), ' ');
