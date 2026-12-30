@@ -208,6 +208,8 @@ jobs:
       - name: Publish the APK
         env:
           GH_TOKEN: ${{ github.token }}
+          # This job has no checkout, so gh must be told the repository.
+          GH_REPO: ${{ github.repository }}
         run: |
           TITLE="$(cat release-title.txt)"
           gh release create "build-${{ github.run_number }}" finance-app.apk \
