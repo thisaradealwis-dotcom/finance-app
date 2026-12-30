@@ -147,6 +147,7 @@ class Store {
         await _addSmsPending(db);
         await _addFinancialAccounts(db);
         await addMinimumPayment(db);
+        await addLiabilityPayments(db);
         await addBillItems(db);
       },
     );
@@ -939,6 +940,7 @@ class Store {
         final smsTemplates = await txn.query('sms_templates');
         final smsAudit = await txn.query('sms_audit');
         final smsOffers = await txn.query('sms_offers');
+        final liabilityPayments = await txn.query('liability_payments');
         return Backup(
           entries.map((row) => Entry.fromMap(Map<String, Object?>.from(row))).toList(),
           dues.map((row) => Due.fromMap(Map<String, Object?>.from(row))).toList(),
@@ -950,6 +952,7 @@ class Store {
           smsTemplates.map((row) => Map<String, Object?>.from(row)).toList(),
           smsAudit.map((row) => Map<String, Object?>.from(row)).toList(),
           smsOffers.map((row) => Map<String, Object?>.from(row)).toList(),
+          liabilityPayments.map((row) => Map<String, Object?>.from(row)).toList(),
         );
       });
 
@@ -1091,6 +1094,27 @@ class Store {
           final oldRow = Map<String, Object?>.from(old.first);
           if (!row.keys.every((key) => oldRow[key] == row[key])) {
             throw StateError('Backup contains a conflicting SMS audit record.');
+          }
+        }
+      }
+      for (final row in backup.liabilityPayments) {
+        final old = await txn.query(
+          'liability_payments',
+          where: 'id = ? OR source_fingerprint = ?',
+          whereArgs: [row['id'], row['source_fingerprint']],
+          limit: 1,
+        );
+        if (old.isEmpty) {
+          await txn.insert(
+            'liability_payments',
+            row,
+            conflictAlgorithm: ConflictAlgorithm.abort,
+          );
+          changed++;
+        } else {
+          final oldRow = Map<String, Object?>.from(old.first);
+          if (!row.keys.every((key) => oldRow[key] == row[key])) {
+            throw StateError('Backup contains a conflicting liability repayment.');
           }
         }
       }
