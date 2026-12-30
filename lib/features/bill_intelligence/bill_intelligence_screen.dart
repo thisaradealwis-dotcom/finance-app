@@ -313,6 +313,17 @@ class _BillIntelligenceScreenState extends State<BillIntelligenceScreen> {
                 );
               },
             ),
+            if (!item.lineTotalConsistent)
+              const Padding(
+                padding: EdgeInsets.only(top: 6),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Quantity × unit price must equal the line total.',
+                    style: TextStyle(color: Colors.red),
+                  ),
+                ),
+              ),
             CheckboxListTile(
               key: ValueKey('bill-item-verify-${item.id}'),
               contentPadding: EdgeInsets.zero,
