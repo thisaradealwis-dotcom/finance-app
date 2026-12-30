@@ -3,7 +3,7 @@
 This optional import source runs in your own Google account. Finance App does not sign in to Gmail or connect to your mailbox.
 
 ## What it does
-- Reads Gmail using Google's read-only Gmail scope after you authorise the script.
+- Requests Google's Gmail read-only permission. That OAuth scope is mailbox-wide read-only access, although this script queries only the configured senders and finance-related subject terms.
 - Every hour, exports the last 35 days of selected finance-related emails to `Finance Email/finance-email.json`.
 - Includes configured receipt and bank senders, plus limited new senders found by finance-related subject words.
 - Can create one-time history exports from 1 April 2025. Run `importHistory` once; the script continues in batches.
