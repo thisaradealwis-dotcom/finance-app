@@ -269,9 +269,59 @@ class _EmailScreenState extends State<EmailScreen> {
         await _check();
       });
 
+  Future<void> _confirmAndMatchLiabilityReceipt(FileReceipt item) async {
+    final receipt = item.receipt;
+    if (!item.verified) {
+      var trusted = false;
+      final accepted = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (dialogContext, redraw) => AlertDialog(
+            title: const Text('Verify repayment email'),
+            content: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Text('Gmail could not confirm this sender. Check the original email before matching it to a card, loan or lease.'),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: trusted,
+                onChanged: (value) => redraw(() => trusted = value == true),
+                title: const Text('I checked the original email and trust this sender.'),
+              ),
+            ]),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+              FilledButton(
+                onPressed: trusted ? () => Navigator.pop(dialogContext, true) : null,
+                child: const Text('Continue'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (accepted != true) return;
+    }
+    final selectedDate = await showDatePicker(
+      context: context,
+      initialDate: receipt.date.isAfter(DateTime.now()) ? DateTime.now() : receipt.date,
+      firstDate: DateTime(2000),
+      lastDate: DateTime.now(),
+      helpText: 'Confirm the actual repayment date',
+    );
+    if (selectedDate == null) return;
+    await _matchLiabilityReceipt(Receipt(
+      id: receipt.id,
+      amountCents: receipt.amountCents,
+      date: selectedDate,
+      shop: receipt.shop,
+      category: receipt.category,
+      kind: receipt.kind,
+      cash: receipt.cash,
+      moneyIn: receipt.moneyIn,
+    ));
+  }
+
   Future<void> _matchLiabilityReceipt(Receipt receipt) async {
     final digest = await Sha256().hash(utf8.encode(
-      '${receipt.id}|${receipt.amountCents}|${formatDate(receipt.date)}|${receipt.kind.name}',
+      '${receipt.id}|${receipt.amountCents}|${receipt.kind.name}',
     ));
     final fingerprint = base64UrlEncode(digest.bytes).replaceAll('=', '');
     final sourceFingerprint = 'email-$fingerprint';
@@ -561,11 +611,10 @@ class _EmailScreenState extends State<EmailScreen> {
               Text(warning, style: TextStyle(color: Theme.of(context).colorScheme.error)),
             ],
             if (!_added.contains(receipt.id) &&
-                item.verified &&
                 (receipt.kind == ReceiptKind.cardRepayment || receipt.kind == ReceiptKind.loanRepayment)) ...[
               const SizedBox(height: 12),
               OutlinedButton(
-                onPressed: _busy ? null : () => _matchLiabilityReceipt(receipt),
+                onPressed: _busy ? null : () => _confirmAndMatchLiabilityReceipt(item),
                 child: const Text('Match repayment to liability'),
               ),
             ],
