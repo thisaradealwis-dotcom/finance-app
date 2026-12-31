@@ -347,7 +347,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
               contentPadding: EdgeInsets.zero,
               title: const Text('Allow Gemini Nano on this device'),
               subtitle: const Text(
-                'Gemini Nano processes the question locally. ML Kit may send Google diagnostics and usage metrics (device/app details, identifiers, latency, input/output size and error codes). It does not send the question or financial records. AICore may contact Google for model downloads and updates. This choice is required before the app checks or uses Gemini Nano.',
+                'Gemini Nano processes the question locally. ML Kit may send Google diagnostics and usage metrics (device/app details, identifiers, latency, input/output size and error codes). It does not send the question or financial records. AICore may contact Google for model downloads and updates. This session-only choice is required before the app checks or uses Gemini Nano.',
               ),
               value: _geminiTelemetryAcknowledged,
               onChanged: _aiBusy
