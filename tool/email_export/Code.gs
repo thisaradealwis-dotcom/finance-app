@@ -52,7 +52,7 @@ function collect() {
     var messages = gather_(run, 'newer_than:' + DAYS + 'd');
     var rules = rules_(messages);
     saveFile_('file', folder, FILE_NAME, content_(messages, rules));
-    console.log('Saved ' + messages.length + ' emails.\\n' + run.counts.join('\\n'));
+    console.log('Saved ' + messages.length + ' emails.\n' + run.counts.join('\n'));
   });
 }
 
