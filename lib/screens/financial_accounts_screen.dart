@@ -162,23 +162,33 @@ class _AccountDialogState extends State<_AccountDialog> {
     return AlertDialog(
       title: Text('${widget.current == null ? 'Add' : 'Edit'} ${card ? 'credit card' : widget.type}'),
       content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const SizedBox(height: 14),
         TextField(controller: _name, decoration: const InputDecoration(labelText: 'Account name')),
+        const SizedBox(height: 14),
         TextField(controller: _provider, decoration: const InputDecoration(labelText: 'Bank / finance company')),
+        if (!card) const SizedBox(height: 14),
         if (!card) TextField(controller: _original, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Original loan amount (LKR)')),
+        const SizedBox(height: 14),
         TextField(controller: _outstanding, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Current outstanding (LKR)')),
+        if (card) const SizedBox(height: 14),
         if (card) TextField(controller: _limit, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Credit limit (LKR)')),
+        if (!card) const SizedBox(height: 14),
         if (!card) TextField(controller: _monthly, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Monthly instalment (LKR)')),
+        if (card) const SizedBox(height: 14),
         if (card) TextField(controller: _minimum, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Minimum payment from the statement (LKR)')),
+        const SizedBox(height: 14),
         TextField(controller: _rate, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Annual interest rate % (optional)')),
         if (card) ...[
+          const SizedBox(height: 14),
           TextField(controller: _statementDay, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Statement day (1–31)')),
+          const SizedBox(height: 14),
           TextField(controller: _dueDay, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Payment due day (1–31)')),
         ],
         if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
       ])),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton(onPressed: _save, child: const Text('Save')),
+        FilledButton(onPressed: _save, child: Text(card ? 'Save card' : 'Save account')),
       ],
     );
   }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_files.dart';
 import '../bills.dart';
+import '../design.dart';
 import '../entry.dart';
 import '../store.dart';
 import 'entry_form.dart';
@@ -55,10 +56,17 @@ class _BillsToMatchScreenState extends State<BillsToMatchScreen> {
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                Text(waiting.isEmpty
-                    ? 'Nothing is waiting. Every expense of the last 60 days has a bill or was marked.'
-                    : '${waiting.length} expenses of the last 60 days have no bill photo. '
-                        'Tap one to add the photo or write why you spent it.'),
+                if (waiting.isEmpty)
+                  EmptyState(
+                    icon: Icons.task_alt_rounded,
+                    title: 'Nothing is waiting',
+                    message: 'Every expense of the last 60 days has a bill or was marked.',
+                    action: 'Go back',
+                    onAction: () => Navigator.of(context).pop(),
+                  )
+                else
+                  Text('${waiting.length} expenses of the last 60 days have no bill photo. '
+                      'Tap one to add the photo or write why you spent it.'),
                 for (final e in waiting)
                   Card(
                     child: ListTile(

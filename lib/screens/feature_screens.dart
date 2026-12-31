@@ -70,7 +70,7 @@ class AdvisorScreen extends StatelessWidget {
                   label: 'Recorded net cash flow',
                   value: 'LKR ${formatCents(net)}',
                   icon: Icons.account_balance_wallet_outlined,
-                  valueColor: net < 0 ? const Color(0xFFC45151) : const Color(0xFF16845B),
+                  valueColor: net < 0 ? const Color(0xFFB57A24) : const Color(0xFF2E9E6B),
                   footnote: rate == null ? 'Savings rate unavailable until income is recorded.' : 'Simple recorded savings rate: ${rate.toStringAsFixed(1)}%',
                 ),
                 const SizedBox(height: 16),
@@ -150,7 +150,7 @@ class FreedomScreen extends StatelessWidget {
                 const SizedBox(height: 16),
                 const Text('Your current indicators', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 10),
-                _NumberCard(label: 'Recorded net cash flow', value: 'LKR ${formatCents(net)}', icon: Icons.account_balance_wallet_outlined, valueColor: net < 0 ? const Color(0xFFC45151) : const Color(0xFF16845B)),
+                _NumberCard(label: 'Recorded net cash flow', value: 'LKR ${formatCents(net)}', icon: Icons.account_balance_wallet_outlined, valueColor: net < 0 ? const Color(0xFFB57A24) : const Color(0xFF2E9E6B)),
                 const SizedBox(height: 10),
                 Row(children: [
                   Expanded(child: _NumberCard(label: 'Income recorded', value: 'LKR ${formatCents(income)}', icon: Icons.trending_up_rounded)),
@@ -167,7 +167,7 @@ class FreedomScreen extends StatelessWidget {
                 const _GoalTile(icon: Icons.account_balance_outlined, title: 'Net worth', detail: 'Combine verified assets and liabilities.', status: 'Asset accounts not available yet'),
                 const _GoalTile(icon: Icons.flag_outlined, title: 'Financial independence target', detail: 'Define a target and estimate progress over time.', status: 'Target setup not available yet'),
                 const SizedBox(height: 14),
-                const Text('Important: net cash flow is not net worth. This app does not yet collect all your assets, account balances or outstanding liabilities, so it cannot calculate your true net worth or financial-independence date.', style: TextStyle(color: Color(0xFF758398), height: 1.45, fontSize: 12)),
+                const Text('Important: net cash flow is not net worth. This app does not yet collect all your assets, account balances or outstanding liabilities, so it cannot calculate your true net worth or financial-independence date.', style: TextStyle(color: Color(0xFF6B7C93), height: 1.45, fontSize: 12)),
               ],
             );
           },
@@ -220,7 +220,7 @@ class _StatusCard extends StatelessWidget {
               const SizedBox(height: 4),
               Text(status, style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w700, fontSize: 12)),
               const SizedBox(height: 5),
-              Text(detail, style: const TextStyle(color: Color(0xFF758398), height: 1.4, fontSize: 12)),
+              Text(detail, style: const TextStyle(color: Color(0xFF6B7C93), height: 1.4, fontSize: 12)),
             ])),
           ]),
         ),
@@ -242,12 +242,12 @@ class _NumberCard extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Icon(icon, color: Theme.of(context).colorScheme.primary, size: 20),
             const SizedBox(height: 9),
-            Text(label, style: const TextStyle(color: Color(0xFF758398), fontSize: 11, fontWeight: FontWeight.w600)),
+            Text(label, style: const TextStyle(color: Color(0xFF6B7C93), fontSize: 11, fontWeight: FontWeight.w600)),
             const SizedBox(height: 4),
             Text(value, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: valueColor ?? const Color(0xFF172B4D)), maxLines: 2, overflow: TextOverflow.ellipsis),
             if (footnote != null) ...[
               const SizedBox(height: 6),
-              Text(footnote!, style: const TextStyle(color: Color(0xFF758398), fontSize: 10, height: 1.35)),
+              Text(footnote!, style: const TextStyle(color: Color(0xFF6B7C93), fontSize: 10, height: 1.35)),
             ],
           ]),
         ),
@@ -316,7 +316,7 @@ class MessageIntelligenceScreen extends StatelessWidget {
                     _SmallStatus(label: 'Available'),
                   ]),
                   const SizedBox(height: 8),
-                  const Text('Read eligible financial SMS, exclude OTP messages, mask sensitive number sequences and review supported detections before saving.', style: TextStyle(color: Color(0xFF758398), height: 1.4, fontSize: 12)),
+                  const Text('Read eligible financial SMS, exclude OTP messages, mask sensitive number sequences and review supported detections before saving.', style: TextStyle(color: Color(0xFF6B7C93), height: 1.4, fontSize: 12)),
                   const SizedBox(height: 14),
                   FilledButton.icon(
                     onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SmsScreen(store: store))),
@@ -338,7 +338,7 @@ class MessageIntelligenceScreen extends StatelessWidget {
                     _SmallStatus(label: 'Available'),
                   ]),
                   const SizedBox(height: 8),
-                  const Text('Import the file your Google script made, or paste a receipt. You check each record before it is saved.', style: TextStyle(color: Color(0xFF758398), height: 1.4, fontSize: 12)),
+                  const Text('Import the file your Google script made, or paste a receipt. You check each record before it is saved.', style: TextStyle(color: Color(0xFF6B7C93), height: 1.4, fontSize: 12)),
                   const SizedBox(height: 14),
                   FilledButton.icon(
                     onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => EmailScreen(store: store))),
@@ -367,7 +367,7 @@ class _SmallStatus extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-        decoration: BoxDecoration(color: const Color(0xFFEAF3F4), borderRadius: BorderRadius.circular(20)),
+        decoration: BoxDecoration(color: const Color(0x1F087F8C), borderRadius: BorderRadius.circular(20)),
         child: Text(label, style: const TextStyle(color: Color(0xFF087F8C), fontSize: 10, fontWeight: FontWeight.w800)),
       );
 }
