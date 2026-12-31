@@ -11,6 +11,7 @@ import com.google.mlkit.genai.prompt.Generation
 import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.runBlocking
 
@@ -167,6 +168,22 @@ class AdvisorAiBridge(context: Context) {
                 Result.failure(error)
             }
             callback(result)
+        }
+    }
+
+    /** Load the newly imported model once before replacing the previous file. */
+    fun validateImportedModel(): Boolean {
+        val future = executor.submit<Boolean> {
+            runBlocking {
+                ensureLiteRtEngine()
+                true
+            }
+        }
+        return try {
+            future.get(180, TimeUnit.SECONDS)
+        } catch (error: Exception) {
+            future.cancel(true)
+            throw error
         }
     }
 
