@@ -31,6 +31,7 @@ const observedEmailTemplates = <EmailTemplateDefinition>[
   EmailTemplateDefinition('deutsche_dividend_advice_v1', 'dbauto.email14@db.com', 'Dividend payment advice', 'PDF gross dividend, tax, net remittance and bank reference.'),
   EmailTemplateDefinition('deutsche_dividend_advice_v1', 'dbauto.email21@db.com', 'Dividend payment advice', 'Same Deutsche dividend advice format from the alternate sender.'),
   EmailTemplateDefinition('dialog_subscription_order_v1', 'no-reply-cmp@dialog.lk', 'Dialog subscription order', 'PDF amount payable and monthly rental; not proof of payment.'),
+  EmailTemplateDefinition('ceylinco_dividend_warrant_v1', 'noreply@ceyins.lk', 'Ceylinco dividend warrant', 'Payment date in email; PDF contains shares, gross dividend, AIT and net dividend.'),
   EmailTemplateDefinition('revenue_licence_receipt_v1', 'noreply@erl2.gov.lk', 'Revenue licence receipt', 'Paid amount, transaction date and reference.'),
 ];
 
@@ -79,6 +80,8 @@ const _months = <String,int>{'jan':1,'january':1,'feb':2,'february':2,'mar':3,'m
 DateTime? _dateValue(String s) {
   var m = RegExp(r'^(\d{4})[-/](\d{1,2})[-/](\d{1,2})').firstMatch(s.trim());
   if (m != null) return _valid(int.parse(m[1]!), int.parse(m[2]!), int.parse(m[3]!));
+  m = RegExp(r'^(\d{1,2})\.(\d{1,2})\.(\d{4})').firstMatch(s.trim());
+  if (m != null) return _valid(int.parse(m[3]!), int.parse(m[2]!), int.parse(m[1]!));
   m = RegExp(r'^(\d{1,2})[-/](\d{1,2})[-/](\d{4})').firstMatch(s.trim());
   if (m != null) return _valid(int.parse(m[3]!), int.parse(m[2]!), int.parse(m[1]!));
   m = RegExp(r'^(\d{4})-([A-Za-z]{3,9})-(\d{1,2})').firstMatch(s.trim());
@@ -319,6 +322,20 @@ EmailTemplateMatch? analyzeEmailTemplate({
     summary: 'Dividend payment advice PDF',
     note: 'The attachment contains value date, gross dividend, tax deduction, net dividend and bank reference. Parse the PDF locally; do not infer income from the subject.',
   );
+
+  if (from == 'noreply@ceyins.lk') {
+    final date = _dateAfter(body, 'paid on');
+    final issuer = subject.replaceFirst(RegExp(r'^DIVIDEND WARRANT\s*-\s*', caseSensitive: false), '').trim();
+    return EmailTemplateMatch(
+      templateId: 'ceylinco_dividend_warrant_v1',
+      kind: EmailDocumentKind.paymentConfirmation,
+      summary: 'Dividend warrant' + (issuer.isEmpty ? '' : ' · ' + issuer) +
+          (date == null ? '' : ' · paid ' + formatDate(date)) + ' · amount in attachment',
+      date: date, dateLabel: 'Payment date', merchant: issuer.isEmpty ? 'Dividend issuer' : issuer,
+      status: 'PAID',
+      note: 'The PDF contains share quantity, gross dividend, AIT, net dividend and payment method. Import the attachment locally to extract the net amount. Do not retain account number, NIC, TIN, name or address from the PDF.',
+    );
+  }
 
   if (from == 'no-reply-cmp@dialog.lk') return const EmailTemplateMatch(
     templateId: 'dialog_subscription_order_v1', kind: EmailDocumentKind.subscriptionOrder,
