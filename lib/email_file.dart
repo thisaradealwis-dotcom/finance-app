@@ -142,11 +142,14 @@ EmailFile? parseEmailFile(String text) {
           category.length <= 80 &&
           isSafeReceiptEmailText(category);
       final cents = amountValid ? (amount * 100).round() : 0;
+      final dateText = dateValid ? date as String : '';
+      final merchantText = merchantValid ? merchant as String : '';
+      final categoryText = categoryValid ? category as String : '';
       final parsedDate = dateValid
           ? DateTime.utc(
-              int.parse((date as String).substring(0, 4)),
-              int.parse(date.substring(5, 7)),
-              int.parse(date.substring(8, 10)),
+              int.parse(dateText.substring(0, 4)),
+              int.parse(dateText.substring(5, 7)),
+              int.parse(dateText.substring(8, 10)),
             )
           : DateTime.now();
 
@@ -154,12 +157,8 @@ EmailFile? parseEmailFile(String text) {
         id: 'email-v3-$id',
         amountCents: cents,
         date: parsedDate,
-        shop: merchantValid && (merchant as String).trim().isNotEmpty
-            ? merchant.trim()
-            : sender,
-        category: categoryValid && (category as String).trim().isNotEmpty
-            ? category.trim()
-            : 'Other',
+        shop: merchantText.trim().isNotEmpty ? merchantText.trim() : sender,
+        category: categoryText.trim().isNotEmpty ? categoryText.trim() : 'Other',
         moneyIn: direction == 'income',
       );
       imported[receipt.id] = FileReceipt(
