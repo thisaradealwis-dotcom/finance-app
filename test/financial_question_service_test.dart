@@ -76,7 +76,7 @@ void main() {
   test('does not answer unsupported weekly or yearly questions with all-time totals', () {
     final weekly = questions.answer('How much did I spend on Food last week?', basicSnapshot());
     final yearly = questions.answer('What were my expenses this year?', basicSnapshot());
-    expect(weekly, contains('Weekly'));
+    expect(weekly, contains('weekly'));
     expect(yearly, contains('date-range totals are not supported'));
     expect(weekly, isNot(contains('LKR 750.00')));
   });
@@ -260,8 +260,8 @@ void main() {
     final today = questions.answer('How much did I spend today?', basicSnapshot());
     final yesterday = questions.answer('What were my expenses yesterday?', basicSnapshot());
     final date = questions.answer('How much did I spend on 2026-12-02?', basicSnapshot());
-    expect(today, contains('Daily'));
-    expect(yesterday, contains('Daily'));
+    expect(today, contains('daily'));
+    expect(yesterday, contains('daily'));
     expect(date, contains('custom date-range totals are not supported'));
     expect(today, isNot(contains('all valid recorded transactions')));
   });
