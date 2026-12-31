@@ -386,7 +386,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
               ],
             ),
             const Text(
-              'Gemini Nano depends on device support. LiteRT-LM requires a compatible .litertlm model file. If neither is available, the deterministic Advisor still works.',
+              'Gemini Nano depends on device support. LiteRT-LM requires a compatible .litertlm file from a trusted source; the app test-runs it locally before accepting it. Imported models are stored in private app storage. If neither is available, the deterministic Advisor still works.',
               style: TextStyle(fontSize: 12, color: Colors.blueGrey),
             ),
           ],
