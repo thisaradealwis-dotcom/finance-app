@@ -80,12 +80,79 @@ EmailFile? parseEmailFile(String text) {
   if (data is! Map || data['app'] != 'my-finance-email') return null;
   final version = data['version'];
   if (version == 3) {
-    // v3 exports structured finance records rather than the v1 email-message
-    // envelope. Import only transaction/bill records; statements and offers
-    // remain separate. Every imported row is still reviewed before saving.
+    // Structured v3 exports contain finance records rather than raw messages.
+    // Import transactions and bills only; each row still requires user review.
     final rawRecords = data['records'];
     if (rawRecords is! List || rawRecords.length > maxMessages) return null;
-    final receipts = <String, FileReceipt>{};
+    final imported = <String, FileReceipt>{};
+    final unreadV3 = <String, int>{};
+    bool validV3Date(String value) {
+      if (value.length != 10 || !RegExp(r'^\d{4}-\d{2}-\d{2}').hasMatch(value)) return false;
+      final parsed = DateTime.tryParse(value);
+      return parsed != null && formatDate(parsed) == value;
+    }
+    for (final raw in rawRecords) {
+      if (raw is! Map) continue;
+      final type = raw['recordType'];
+      if (type == 'promo' || type == 'statement') continue;
+      final id = raw['id'];
+      final sender = raw['sender'];
+      final amount = raw['amount'];
+      final date = raw['date'];
+      final merchant = raw['merchant'];
+      final category = raw['category'];
+      final direction = raw['direction'];
+      final currency = raw['currency'];
+      final emailMatch = sender is String
+          ? RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+').firstMatch(sender)
+          : null;
+      if (id is! String || id.isEmpty || id.length > 256 ||
+          sender is! String || sender.length > 254 ||
+          emailMatch == null || emailMatch.group(0) != sender ||
+          currency != 'LKR' ||
+          amount is! num || !amount.isFinite || amount <= 0 ||
+          date is! String || !validV3Date(date) ||
+          direction is! String || (direction != 'income' && direction != 'expense') ||
+          merchant is! String || merchant.length > 160 ||
+          category is! String || category.length > 80) {
+        if (sender is String && sender.isNotEmpty) {
+          unreadV3[sender] = (unreadV3[sender] ?? 0) + 1;
+        }
+        continue;
+      }
+      final cents = (amount * 100).round();
+      if (cents <= 0) {
+        unreadV3[sender] = (unreadV3[sender] ?? 0) + 1;
+        continue;
+      }
+      final receipt = Receipt(
+        id: 'email-v3-$id',
+        amountCents: cents,
+        date: DateTime.utc(
+          int.parse(date.substring(0, 4)),
+          int.parse(date.substring(5, 7)),
+          int.parse(date.substring(8, 10)),
+        ),
+        shop: merchant.trim().isEmpty ? sender : merchant.trim(),
+        category: category.trim().isEmpty ? 'Other' : category.trim(),
+        moneyIn: direction == 'income',
+      );
+      imported[receipt.id] = FileReceipt(receipt, verified: raw['verified'] == true);
+    }
+    final sortedV3 = imported.values.toList()
+      ..sort((a, b) => b.receipt.date.compareTo(a.receipt.date));
+    final updated = data['updated'];
+    return EmailFile(
+      created: updated is String && updated.length <= 32 ? updated : '',
+      receipts: sortedV3,
+      offers: const [],
+      unread: unreadV3,
+      messages: const [],
+      suggested: const {},
+    );
+  }
+  if (version != 1) return null;
+  final receipts = <String, FileReceipt>{};
     final unread = <String, int>{};
     bool validDate(String value) {
       if (!RegExp(r'^\\d{4}-\\d{2}-\\d{2}
