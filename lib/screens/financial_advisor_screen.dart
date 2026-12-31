@@ -154,13 +154,13 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                 : 'LiteRT-LM';
             answer = '$answer\n\nQuestion intent interpreted locally by $modelName. Financial calculations remain deterministic.';
           } else {
-            answer = '$answer\\n\\nThe on-device model could not map the question to a supported topic. Try a clearer question or another wording.';
+            answer = '$answer\n\nThe on-device model could not map the question to a supported topic. Try a clearer question or another wording.';
           }
         } else {
-          answer = '$answer\\n\\nNo supported on-device model is ready. The deterministic Advisor remains available for recognised questions.';
+          answer = '$answer\n\nNo supported on-device model is ready. The deterministic Advisor remains available for recognised questions.';
         }
       } catch (_) {
-        answer = '$answer\\n\\nThe on-device model is unavailable or failed. The deterministic Advisor remains available.';
+        answer = '$answer\n\nThe on-device model is unavailable or failed. The deterministic Advisor remains available.';
       } finally {
         if (mounted) setState(() => _aiBusy = false);
       }
