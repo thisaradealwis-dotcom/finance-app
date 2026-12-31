@@ -66,4 +66,15 @@ void main() {
       isNull,
     );
   });
+
+  test('grounds Sinhala category names against local ledger labels', () {
+    expect(
+      AdvisorAiService.canonicalQuestion(
+        '{"intent":"category_expenses","category":"ආහාර"}',
+        const ['ආහාර', 'ගමන්'],
+      ),
+      'spending in ආහාර',
+    );
+  });
+
 }
