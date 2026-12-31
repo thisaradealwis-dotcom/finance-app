@@ -82,6 +82,7 @@ class _EmailScreenState extends State<EmailScreen> {
     var moneyIn = false;
     var senderConfirmed = m.verified;
     var dateConfirmed = false;
+    var dateSelectedByUser = false;
     var selectedDate = DateTime.tryParse(m.date) ?? DateTime.now();
     final ok = await showDialog<bool>(
       context: context,
@@ -119,6 +120,7 @@ class _EmailScreenState extends State<EmailScreen> {
                     );
                     if (picked != null) redraw(() {
                       selectedDate = DateTime(picked.year, picked.month, picked.day);
+                      dateSelectedByUser = true;
                       dateConfirmed = false;
                     });
                   },
@@ -134,8 +136,10 @@ class _EmailScreenState extends State<EmailScreen> {
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
                   value: dateConfirmed,
-                  onChanged: (value) => redraw(() => dateConfirmed = value == true),
-                  title: const Text('I checked this is the actual bill or transaction date, not just the email date.'),
+                  onChanged: dateSelectedByUser
+                      ? (value) => redraw(() => dateConfirmed = value == true)
+                      : null,
+                  title: const Text('Choose the actual date above, then confirm it is the bill or transaction date, not just the email date.'),
                 ),
                 Text(m.text.length > 1200 ? m.text.substring(0, 1200) : m.text,
                     style: const TextStyle(fontSize: 12)),
@@ -281,6 +285,7 @@ class _EmailScreenState extends State<EmailScreen> {
         : (expenseCategories.contains(original.category) ? original.category : 'Other');
     var senderConfirmed = item.verified;
     var dateConfirmed = false;
+    var dateSelectedByUser = false;
     var duplicateConfirmed = !_repeated.contains(original.id);
     try {
       final reviewed = await showDialog<Receipt>(
@@ -313,6 +318,7 @@ class _EmailScreenState extends State<EmailScreen> {
                       );
                       if (picked != null) refresh(() {
                         date = DateTime(picked.year, picked.month, picked.day);
+                        dateSelectedByUser = true;
                         dateConfirmed = false;
                       });
                     },
@@ -346,8 +352,10 @@ class _EmailScreenState extends State<EmailScreen> {
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,
                     value: dateConfirmed,
-                    onChanged: (value) => refresh(() => dateConfirmed = value == true),
-                    title: const Text('I checked this is the actual bill or transaction date, not just the email date.'),
+                    onChanged: dateSelectedByUser
+                        ? (value) => refresh(() => dateConfirmed = value == true)
+                        : null,
+                    title: const Text('Choose the actual date above, then confirm it is the bill or transaction date, not just the email date.'),
                   ),
                   if (!item.verified) ...[
                     const SizedBox(height: 8),
