@@ -61,7 +61,7 @@ Turn the existing local ledger, statement links, bills and financial-account rec
 - Unit tests for cadence, variable amounts, merchant normalization, transfer pairing/ambiguity, debt payoff math, missing rates, partial-month comparisons, robust outliers, invalid/future/deleted rows and prompt minimisation.
 - Android emulator smoke checks verify the single combined APK starts and the native AI bridge reports safe runtime availability; Gemini Nano availability is device-dependent and a missing LiteRT-LM model must fail safely.
 - Synthetic 10,000-entry analysis and 5,000-pair statement-transfer performance tests.
-- Flutter analyzer, Dart tests, the combined APK release build, merged-manifest/permission audit and Android API 34 emulator smoke tests.
+- Flutter analyzer, Dart tests, the combined APK release build, merged-manifest/permission audit and Android API 24 emulator smoke tests.
 - No production database migration, merge, release or deployment is authorised by this workstream.
 
 
