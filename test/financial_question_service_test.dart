@@ -197,4 +197,14 @@ void main() {
     expect(questions.answer('வருமானம்', snapshot), contains('LKR 3,000.00'));
   });
 
+
+  test('does not substitute all-time totals for unsupported custom periods', () {
+    final answer = questions.answer(
+      'How much did I spend in the last 7 days?',
+      basicSnapshot(),
+    );
+    expect(answer, contains('custom date-range totals are not supported'));
+    expect(answer, isNot(contains('all valid recorded transactions')));
+  });
+
 }
