@@ -91,10 +91,14 @@ class _FinanceShellState extends State<FinanceShell> with WidgetsBindingObserver
     ];
 
     return Scaffold(
-      body: pages[_selected],
+      body: IndexedStack(index: _selected, children: pages),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selected,
-        onDestinationSelected: (index) => setState(() => _selected = index),
+        onDestinationSelected: (index) {
+          if (index == _selected) return;
+          HapticFeedback.selectionClick();
+          setState(() => _selected = index);
+        },
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.space_dashboard_outlined),
