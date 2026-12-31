@@ -694,6 +694,9 @@ class MainActivity : FlutterActivity() {
                     throw IllegalStateException("The new model could not be installed.")
                 }
                 try {
+                    // Close any engine holding the previous model before validating
+                    // the replacement, even if both files have the same size.
+                    advisorAiBridge?.modelImported()
                     check(advisorAiBridge?.validateImportedModel() == true) {
                         "The model could not be loaded by LiteRT-LM on this device."
                     }
