@@ -93,9 +93,20 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
   Future<void> _pickLiteRtModel() async {
     setState(() => _aiBusy = true);
     try {
-      await _advisorAi.importLiteRtModel();
-    } catch (_) {
-      // A missing model never blocks the deterministic Advisor.
+      final imported = await _advisorAi.importLiteRtModel();
+      if (mounted && imported != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('LiteRT-LM model imported and passed its local inference check.'),
+          ),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('LiteRT-LM model import failed: $error')),
+        );
+      }
     } finally {
       if (mounted) {
         setState(() => _aiBusy = false);
