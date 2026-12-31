@@ -25,7 +25,7 @@ var DAYS = 35;          // how far back to look
 var HOUR = 20;          // daily run, 8 to 9 pm
 var PER_SENDER = 60;    // newest first
 var HISTORY_FROM = '2025/04/01';   // start of the 2025/26 tax year
-var NEW_WORDS = 'subject:(receipt OR invoice OR bill OR statement OR payment)';
+var NEW_WORDS = 'subject:(receipt OR invoice OR bill OR e-bill OR statement OR payment OR renewal OR premium OR subscription OR due OR alert OR policy)';
 var NEW_LIMIT = 100;
 // Private people write from these, so their mail is never picked up as new.
 var PERSONAL = /@(gmail|googlemail|yahoo|hotmail|outlook|live|icloud|me|proton|protonmail)\./;
