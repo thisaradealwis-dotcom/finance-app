@@ -30,6 +30,22 @@ void main() {
     expect(applyRule(const SenderRule(amountLabel: ''), mail('5.00')), isNull);
   });
 
+  test('does not substitute email received date when transaction date is missing', () {
+    const noDateRule = SenderRule(amountLabel: 'Total paid');
+    expect(
+      applyRule(noDateRule, mail('Total paid LKR 1,234.00')),
+      isNull,
+    );
+  });
+
+  test('reads Sri Lankan day-month-year dates without swapping day and month', () {
+    final r = applyRule(
+      rule,
+      mail('Total paid LKR 1,234.00 Paid on 05/03/2026'),
+    )!;
+    expect(r.toEntry().date, '2026-03-05');
+  });
+
   test('new senders wait until approved, rejected ones vanish', () {
     final file = fileOf([mail('Total paid 5.00 Paid on 2026-03-05')]);
     expect(sortEmail(file, SenderChoices()).waiting, {'bills@shop.example': 1});
