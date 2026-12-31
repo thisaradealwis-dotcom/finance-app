@@ -93,6 +93,18 @@ String redactSensitiveEmailIdentifiers(String text) {
     RegExp(r'(?<!\d)(?:\d[ -]?){13,19}(?!\d)'),
     (m) => 'CARD ****' + m.group(0)!.replaceAll(RegExp(r'\D'), '').substring(m.group(0)!.replaceAll(RegExp(r'\D'), '').length - 4),
   );
+  value = value.replaceAll(
+    RegExp(r'\b(?:user|customer|cardholder|account holder)\s+name\s*[:\-]?\s*[^|\n]+', caseSensitive: false),
+    'Name: [redacted]',
+  );
+  value = value.replaceAll(
+    RegExp(r'\b(?:user\s+location|vehicle\s+number|vehicle\s+registration)\s*[:\-]?\s*[^|\n]+', caseSensitive: false),
+    'Personal detail: [redacted]',
+  );
+  value = value.replaceAll(
+    RegExp(r'[^|\n]*\b(?:password|passphrase)\b[^|\n]*', caseSensitive: false),
+    '[password instructions removed]',
+  );
   value = value.replaceAll(RegExp(r'\bDear\s+[^,\n]+', caseSensitive: false), 'Dear customer');
   value = value.replaceAll(
     RegExp(r'\b(?:service|billing|store|residential)\s+address\s*[:\-]?\s*[^|\n]+', caseSensitive: false),
@@ -107,7 +119,7 @@ bool isSafeReceiptEmailText(String text) {
   if (text.isEmpty || text.length > 100000) return false;
   final lower = text.toLowerCase();
   final sensitive = RegExp(
-    r'\b(otp|one[- ]time( password| code)?|verification( code| number)?|security( code| token)?|authentication code|passcode|password|passphrase|cvv|cvc|pin( number| code)?)\b',
+    r'\b(otp|one[- ]time( password| code)?|verification( code| number)?|security( code| token)?|authentication code|passcode|password\s*(?:is|:)|passphrase\s*(?:is|:)|password reset|reset password|cvv|cvc|pin( number| code)?)\b',
   );
   if (sensitive.hasMatch(lower)) return false;
   if (RegExp(
