@@ -260,8 +260,8 @@ void main() {
     final today = questions.answer('How much did I spend today?', basicSnapshot());
     final yesterday = questions.answer('What were my expenses yesterday?', basicSnapshot());
     final date = questions.answer('How much did I spend on 2026-12-02?', basicSnapshot());
-    expect(today, contains('daily'));
-    expect(yesterday, contains('daily'));
+    expect(today, contains('Daily'));
+    expect(yesterday, contains('Daily'));
     expect(date, contains('custom date-range totals are not supported'));
     expect(today, isNot(contains('all valid recorded transactions')));
   });
