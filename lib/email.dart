@@ -113,6 +113,23 @@ String redactSensitiveEmailIdentifiers(String text) {
   return value;
 }
 
+/// Applies sender-specific subject redaction for account numbers that appear
+/// in bill subjects without an adjacent "Account Number" label.
+String redactSensitiveEmailSubject(String sender, String subject) {
+  var value = redactSensitiveEmailIdentifiers(subject);
+  final from = sender.trim().toLowerCase();
+  if (from == 'noreply@waterboard.lk') {
+    value = value.replaceAll(
+      RegExp(r'\b\d{1,3}(?:/\d{1,3}){3,5}\b'),
+      '****',
+    );
+  }
+  if (from == 'ebill@edl.lk' || from == 'ebill@ceb.lk') {
+    value = value.replaceAll(RegExp(r'(?<!\d)\d{10}(?!\d)'), '****');
+  }
+  return value;
+}
+
 /// Reject shared content that looks like a credential or security message.
 /// This is a local safety gate; it never logs or stores the original text.
 bool isSafeReceiptEmailText(String text) {
