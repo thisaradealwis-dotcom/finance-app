@@ -6,7 +6,7 @@ import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
-import com.google.mlkit.genai.prompt.FeatureStatus
+import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.prompt.Generation
 import java.io.File
 import java.util.concurrent.ExecutorService
@@ -31,7 +31,8 @@ class AdvisorAiBridge(context: Context) {
             return mapOf("status" to "unsupported", "available" to false)
         }
         return try {
-            val status = runBlocking { Generation.getClient().use { it.checkStatus() } }
+            val model = Generation.getClient()
+            val status = try { runBlocking { model.checkStatus() } } finally { model.close() }
             val label = when (status) {
                 FeatureStatus.AVAILABLE -> "available"
                 FeatureStatus.DOWNLOADABLE -> "downloadable"
@@ -49,11 +50,14 @@ class AdvisorAiBridge(context: Context) {
             return mapOf("status" to "unsupported", "available" to false)
         }
         return try {
-            val status = runBlocking {
-                Generation.getClient().use { model ->
+            val model = Generation.getClient()
+            val status = try {
+                runBlocking {
                     model.download().collect { /* Progress is intentionally not logged. */ }
                     model.checkStatus()
                 }
+            } finally {
+                model.close()
             }
             val available = status == FeatureStatus.AVAILABLE
             mapOf("status" to if (available) "available" else "unavailable", "available" to available)
@@ -65,14 +69,17 @@ class AdvisorAiBridge(context: Context) {
     fun generateWithGemini(prompt: String): String {
         require(Build.VERSION.SDK_INT >= 26) { "Gemini Nano requires Android 8.0 or newer." }
         require(prompt.isNotBlank() && prompt.length <= MAX_PROMPT_CHARS) { "The local AI request is empty or too long." }
-        return runBlocking {
-            Generation.getClient().use { model ->
+        val model = Generation.getClient()
+        return try {
+            runBlocking {
                 check(model.checkStatus() == FeatureStatus.AVAILABLE) {
                     "Gemini Nano is not available on this device. Check its availability first."
                 }
                 model.generateContent(prompt).candidates.firstOrNull()?.text.orEmpty()
-            }
-        }.take(MAX_RESPONSE_CHARS)
+            }.take(MAX_RESPONSE_CHARS)
+        } finally {
+            model.close()
+        }
     }
 
     fun liteRtStatus(): Map<String, Any> = mapOf(
