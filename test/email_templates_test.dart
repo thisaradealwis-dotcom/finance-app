@@ -219,6 +219,10 @@ void main() {
 
   test('known financial sender registry is limited to observed addresses', () {
     expect(isKnownFinancialEmailSender('WEB.JMS@KEELLS.COM'), isTrue);
+    expect(isKnownFinancialEmailSender('ebill@ceb.lk'), isTrue);
+    expect(isKnownFinancialEmailSender('noreply@ceyins.lk'), isTrue);
+    expect(isKnownFinancialEmailSender('cdse-warrants@cse.lk'), isTrue);
+    expect(isKnownFinancialEmailSender('dbauto.email21@db.com'), isTrue);
     expect(isKnownFinancialEmailSender('unknown@example.com'), isFalse);
   });
 }
