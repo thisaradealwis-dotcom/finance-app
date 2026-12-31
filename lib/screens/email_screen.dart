@@ -486,7 +486,12 @@ class _EmailScreenState extends State<EmailScreen> {
                 child: const Text('Match repayment to liability'),
               ),
             ],
-            if (!_added.contains(receipt.id) && warning == null) ...[
+            if (!_added.contains(receipt.id) &&
+                item.verified &&
+                !_repeated.contains(receipt.id) &&
+                (receipt.kind == ReceiptKind.spend ||
+                    receipt.kind == ReceiptKind.bankPayment ||
+                    receipt.kind == ReceiptKind.transfer)) ...[
               const SizedBox(height: 12),
               Row(children: [
                 Expanded(child: OutlinedButton.icon(
