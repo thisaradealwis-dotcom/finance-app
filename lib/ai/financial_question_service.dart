@@ -183,7 +183,7 @@ class FinancialQuestionService {
     }
 
     if (_matches(query, [
-      r'\bspend(?:ing)?\b', r'\bexpense\b', r'\bpaid\b',
+      r'\bspend(?:ing)?\b', r'\bexpenses?\b', r'\bpaid\b',
       r'\bpurchase\b', r'\bmoney out\b', r'\bhow much did i use\b',
     ])) {
       return 'Across all valid recorded transactions, expenses total LKR ${formatCents(snapshot.expenseCents)}.';
