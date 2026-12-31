@@ -197,7 +197,7 @@ class _RuleDialogState extends State<_RuleDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _field(_amount, 'Words just before the amount'),
-            _field(_date, 'Words just before the date (empty: email date)'),
+            _field(_date, 'Words just before the date (required; no received-date fallback)'),
             _field(_shop, 'Shop name'),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
