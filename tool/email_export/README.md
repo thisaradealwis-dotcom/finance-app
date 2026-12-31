@@ -15,13 +15,16 @@ It then runs every hour. Statement PDFs are in **Finance Email → statements**;
 ## New senders
 New senders are found only when the subject says receipt, invoice, bill, statement or payment. Mail from personal addresses (gmail, yahoo and similar) is never picked up. Approve or reject each one in the app. To stop the script copying a rejected sender, label one of their emails **NRF** in Gmail (create the label once; a browser may be needed).
 
-## Optional AI suggestions
-1. Get a key at `aistudio.google.com`.
-2. In the script: **Project Settings → Script Properties → Add**: name `GEMINI_KEY`, value your key. Never paste the key anywhere else.
-3. Add your name and street to `MASK_WORDS` in `Code.gs`.
+## Optional cloud AI suggestions — disabled by default
 
-One example email per new sender is sent, with all digits changed to 9, email addresses and greetings hidden. **Names elsewhere in the text can still go.** On the free tier Google may read and use it. Without a key everything else works; you fill the rule yourself in the app.
+The importer works without cloud AI. This is the recommended setting for private financial email.
 
+If you deliberately accept sending masked email text to Google:
+1. Add `GEMINI_KEY` in Script Properties.
+2. Add `ENABLE_CLOUD_AI` with the exact value `true`.
+3. Understand that the script changes digits and masks email addresses/greetings, but **does not guarantee that names, phone numbers, addresses or other personal details are removed**.
+
+Do not enable this for sensitive financial mail unless you have reviewed Google's current data-use terms for your account and accept the disclosure. The app ignores script-side AI suggestions and keeps sender approval and transaction confirmation on the phone. The current model ID is `gemini-3.5-flash-lite`; availability and quotas depend on your Google API account.
 **To stop:** delete the project, or remove it at `myaccount.google.com/permissions`, and delete the Drive folder.
 
 **Know this:** the files in Drive are not encrypted. Turn on 2-step verification. Give your wife a copy of the project without your key.
