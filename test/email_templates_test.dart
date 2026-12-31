@@ -154,9 +154,9 @@ void main() {
 
   test('redacts account identifiers, personal details and password instructions', () {
     final safe = redactSensitiveEmailIdentifiers(
-      'Dear Sample Person Account Number 10/43/388/587/15 '
-      'User Name: Sample Person User Location: 12 Sample Road '
-      'Service Address: 12 Sample Road Password should be 12345678',
+      'Dear Sample Person, | Account Number | 10/43/388/587/15 '
+      '| User Name | Sample Person | User Location | 12 Sample Road '
+      '| Service Address | 12 Sample Road | Password | 12345678',
     );
     expect(safe, isNot(contains('10/43/388/587/15')));
     expect(safe, isNot(contains('Sample Person')));
