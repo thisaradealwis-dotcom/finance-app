@@ -8,7 +8,7 @@
 6. Google asks for permission. It warns the app is unverified because you wrote it for yourself: **Advanced → Go to My Finance Email → Allow**.
 7. The log shows how many emails were found per sender. A `0` means that address is wrong or sent nothing in 35 days.
 8. To read older mail, choose **importHistory** and press **Run** once. It continues by itself.
-9. In the app: **More → Email receipts → Import email file → Drive → Finance Email**. Pick `finance-email.json` (last 35 days) or a `finance-email-history` file.
+9. In the app: **More → Email bills & receipts → Import email file → Drive → Finance Email**. Pick `finance-email.json` (last 35 days) or a `finance-email-history` file.
 
 It then runs every hour. Statement PDFs are in **Finance Email → statements**; import them in **Bank statements**.
 
@@ -26,7 +26,7 @@ The importer has separate sender groups for PickMe/iPay receipts, bank statement
 - Apps Script itself runs on Google's cloud infrastructure and reads the selected Gmail messages.
 - The exported `finance-email.json` and copied statement PDFs in Drive are **not end-to-end encrypted**. They contain financial information. Keep the Finance Email folder private and do not share the files.
 - This Drive export is a temporary transfer method, not a local-only architecture. A direct Gmail-to-Android import is still required to remove the plaintext Drive intermediate file.
-- The script redacts labelled account/mobile identifiers, names, addresses, vehicle identifiers and password-instruction lines before exporting message text. Redaction reduces exposure but cannot guarantee that every personal detail in every email is removed.
+- The script redacts labelled account/mobile identifiers, Luhn-valid or labelled card numbers, names, addresses, vehicle identifiers, cashier/Nexus identifiers and password-instruction lines before exporting message text. It preserves non-card transaction references for matching. Redaction reduces exposure but cannot guarantee that every personal detail in every email is removed.
 
 **To stop:** delete the project, or remove it at `myaccount.google.com/permissions`, and delete the Drive folder.
 
