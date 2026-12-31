@@ -147,12 +147,14 @@ class _PressableSurfaceState extends State<PressableSurface>
               clipBehavior: Clip.antiAlias,
               child: widget.child,
             ),
-            builder: (context, child) =>
-                Transform.scale(
-                  key: const ValueKey('press-feedback-transform'),
-                  scale: _pressed ? widget.scale : _controller.value,
-                  child: child,
-                ),
+            builder: (context, child) {
+              assert(() { debugPrint('PRESS_BUILD pressed=$_pressed scale=${widget.scale} controller=${_controller.value}'); return true; }());
+              return Transform.scale(
+                key: const ValueKey('press-feedback-transform'),
+                scale: _pressed ? widget.scale : _controller.value,
+                child: child,
+              );
+            },
           ),
         ),
       ),
