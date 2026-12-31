@@ -30,4 +30,4 @@ The importer has separate sender groups for PickMe/iPay receipts, bank statement
 
 **To stop:** delete the project, or remove it at `myaccount.google.com/permissions`, and delete the Drive folder.
 
-**Know this:** the files in Drive are not encrypted. Turn on 2-step verification. Give your wife a copy of the project without your key.
+**Know this:** the files in Drive are not end-to-end encrypted. Turn on 2-step verification, keep the folder private, and delete the export when it is no longer needed.
