@@ -83,7 +83,7 @@ jobs:
         run: |
           G=android/app/build.gradle.kts
           test -f "$G"
-          printf '\n%s\n' 'dependencies {' '    implementation("com.tom-roush:pdfbox-android:2.0.27.0")' '    implementation("androidx.work:work-runtime-ktx:2.10.0")' '    debugImplementation("net.zetetic:sqlcipher-android:4.22.0@aar")' '    debugImplementation("androidx.sqlite:sqlite:2.7.0")' '}' >> "$G"
+          printf '\n%s\n' 'dependencies {' '    implementation("com.tom-roush:pdfbox-android:2.0.27.0")' '    implementation("androidx.work:work-runtime-ktx:2.10.0")' '    implementation("com.google.mlkit:genai-prompt:1.0.0")' '    implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")' '    debugImplementation("net.zetetic:sqlcipher-android:4.22.0@aar")' '    debugImplementation("androidx.sqlite:sqlite:2.7.0")' '}' >> "$G"
           # The PDF reader brings an old Bouncy Castle with known faults.
           printf '%s\n' 'configurations.all {' '    resolutionStrategy {' '        force("org.bouncycastle:bcprov-jdk15to18:1.87")' '        force("org.bouncycastle:bcpkix-jdk15to18:1.87")' '        force("org.bouncycastle:bcutil-jdk15to18:1.87")' '    }' '}' >> "$G"
 
@@ -96,6 +96,8 @@ jobs:
             '-keep class org.bouncycastle.** { *; }' \
             '-dontwarn org.bouncycastle.**' \
             '-keep class androidx.work.** { *; }' \
+            '-keep class com.google.ai.edge.litertlm.** { *; }' \
+            '-keep class com.google.mlkit.genai.prompt.** { *; }' \
             '-keep class androidx.startup.** { *; }' \
             '-keep class * extends androidx.room.RoomDatabase { *; }' \
             '-dontwarn com.gemalto.jp2.**' \
