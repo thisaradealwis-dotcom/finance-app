@@ -1,7 +1,57 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:finance_app/ai/advisor_ai_service.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const channel = MethodChannel('finance/advisor_ai');
+
+  tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null);
+  });
+
+  test('sends only the current question to the selected local model channel', () async {
+    MethodCall? observed;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      observed = call;
+      return '{"intent":"debt","category":""}';
+    });
+
+    const question = 'How much do I owe on my loans?';
+    final output = await const AdvisorAiService().classifyQuestion(
+      AdvisorModelProvider.geminiNano,
+      question,
+    );
+
+    expect(output, contains('"intent":"debt"'));
+    expect(observed?.method, 'geminiGenerate');
+    final arguments = observed?.arguments as Map<Object?, Object?>;
+    final prompt = arguments['prompt'] as String;
+    expect(prompt, contains(question));
+    expect(prompt, isNot(contains('LKR 999999')));
+    expect(prompt, contains('Do not calculate'));
+  });
+
+  test('rejects empty and oversized questions before platform invocation', () async {
+    var called = false;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      called = true;
+      return '';
+    });
+
+    await expectLater(
+      const AdvisorAiService().classifyQuestion(AdvisorModelProvider.liteRtLm, '  '),
+      throwsArgumentError,
+    );
+    await expectLater(
+      const AdvisorAiService().classifyQuestion(AdvisorModelProvider.liteRtLm, 'x' * 1001),
+      throwsArgumentError,
+    );
+    expect(called, isFalse);
+  });
   test('maps supported model intents to deterministic local questions', () {
     expect(
       AdvisorAiService.canonicalQuestion(
