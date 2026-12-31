@@ -705,9 +705,9 @@ class _EmailScreenState extends State<EmailScreen> {
                     : analysis.kind == EmailDocumentKind.dividendEntitlement
                         ? 'Entitlement notice — not recorded as received income.'
                         : analysis.kind == EmailDocumentKind.dividendWarrant
-                            ? 'Dividend warrant attached — import the PDF locally to extract the net amount before recording income.'
+                            ? 'Dividend warrant attached — open it in Gmail, share/save the PDF to your phone, then import it in Statements to extract the net amount.'
                         : analysis.kind == EmailDocumentKind.paymentConfirmation
-                            ? 'Payment advice attached — import the PDF locally to extract net cash received and tax withheld.'
+                            ? 'Payment advice attached — open it in Gmail, share/save the PDF to your phone, then import it in Statements to extract net cash and tax withheld.'
                             : analysis.kind == EmailDocumentKind.tradeConfirmation
                                 ? 'Investment document — not classified as household spending.'
                             : analysis.kind == EmailDocumentKind.statementNotice
