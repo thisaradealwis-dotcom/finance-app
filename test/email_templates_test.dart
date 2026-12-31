@@ -198,6 +198,18 @@ void main() {
     expect(isSafeReceiptEmailText(safe), isTrue);
   });
 
+  test('preserves transaction references while masking real card numbers', () {
+    const reference = '2026120607554000002';
+    const card = '4111111111111111';
+    final safe = redactSensitiveEmailIdentifiers(
+      'Transaction ID ${reference} Card Number ${card}',
+    );
+    expect(safe, contains(reference));
+    expect(safe, isNot(contains(card)));
+    expect(safe, contains('CARD ****1111'));
+    expect(isSafeReceiptEmailText(safe), isTrue);
+  });
+
   test('redacts account identifiers embedded in utility bill subjects', () {
     final ceb = redactSensitiveEmailSubject('ebill@ceb.lk', 'CEB e-Bill - 3822010707');
     final water = redactSensitiveEmailSubject('noreply@waterboard.lk', 'NWSDB e-Bill - 10/43/388/587/15');
