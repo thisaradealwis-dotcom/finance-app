@@ -143,9 +143,9 @@ EmailFile? parseEmailFile(String text) {
           category.length <= 80 &&
           isSafeReceiptEmailText(category);
       final cents = amountValid ? (amount * 100).round() : 0;
-      final dateText = dateValid ? date as String : '';
-      final merchantText = merchantValid ? merchant as String : '';
-      final categoryText = categoryValid ? category as String : '';
+      final dateText = dateValid ? date : '';
+      final merchantText = merchantValid ? merchant : '';
+      final categoryText = categoryValid ? category : '';
       final parsedDate = dateValid
           ? DateTime.utc(
               int.parse(dateText.substring(0, 4)),
