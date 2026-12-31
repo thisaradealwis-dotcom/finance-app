@@ -190,9 +190,9 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
               : RefreshIndicator(
                   onRefresh: _load,
                   child: rows.isEmpty
-                      ? ListView(physics: const AlwaysScrollableScrollPhysics(), children: const [
-                          SizedBox(height: 100),
-                          Icon(Icons.receipt_long_outlined, size: 42, color: _muted),
+                      ? ListView(physics: const AlwaysScrollableScrollPhysics(), children: [
+                          const SizedBox(height: 100),
+                          Icon(Icons.receipt_long_outlined, size: 42, color: Theme.of(context).colorScheme.onSurfaceVariant),
                           SizedBox(height: 12),
                           Center(child: Text('No matching transactions')),
                         ])
@@ -261,8 +261,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
       future: _all,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
-          return const ListView(
-            padding: EdgeInsets.all(16),
+          return ListView(
+            padding: const EdgeInsets.all(16),
             children: [
               FinanceSkeleton(height: 44),
               SizedBox(height: 12),
@@ -389,7 +389,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
             Text('Data coverage: ${monthRows.length} records this month, ${entries.length} active records overall.',
               style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
             const SizedBox(height: 6),
-            const Text('These reports use transactions saved in this app. They are not bank-verified balances and do not include unrecorded cash, assets or liabilities.',
+            Text('These reports use transactions saved in this app. They are not bank-verified balances and do not include unrecorded cash, assets or liabilities.',
               style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12, height: 1.45)),
           ],
         ));
@@ -550,8 +550,8 @@ class SettingsScreen extends StatelessWidget {
     appBar: AppBar(title: const Text('Settings & security')),
     body: ListView(
       padding: const EdgeInsets.all(16),
-      children: const [
-        AppLockSwitch(),
+      children: [
+        const AppLockSwitch(),
         _SettingsSection(title: 'Storage & privacy', items: [
           _SettingsItem(icon: Icons.phone_android_rounded, title: 'Local-first storage',
             detail: 'Your current records are stored on this phone. Encrypted backup export/import is available. Automatic cloud backup and live multi-device sync are not connected.'),
