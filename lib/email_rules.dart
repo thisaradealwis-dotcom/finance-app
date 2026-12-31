@@ -114,7 +114,10 @@ Receipt? applyRule(SenderRule rule, EmailMessage message) {
   DateTime? date;
   final dateLabel = rule.dateLabel.trim();
   if (dateLabel.isEmpty) {
-    date = DateTime.tryParse(message.date);
+    // The email received timestamp is not necessarily the bill/payment date.
+    // Do not silently turn it into an accounting date; leave the message for
+    // manual review where the user must confirm the actual date.
+    date = null;
   } else {
     final at = body.toLowerCase().indexOf(dateLabel.toLowerCase());
     if (at >= 0) date = _dateAt(body.substring(at + dateLabel.length).trimLeft());
