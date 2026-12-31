@@ -1,0 +1,48 @@
+import 'package:finance_app/ui/interaction.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  testWidgets('press feedback cancels when the pointer leaves the target', (tester) async {
+    var taps = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Center(
+          child: PressableSurface(
+            onPressed: () => taps++,
+            child: const SizedBox(width: 120, height: 56, child: Text('Action')),
+          ),
+        ),
+      ),
+    ));
+
+    final target = find.byType(PressableSurface);
+    final center = tester.getCenter(target);
+    final gesture = await tester.startGesture(center);
+    await tester.pump();
+    expect(find.byType(Transform), findsWidgets);
+
+    await gesture.moveTo(Offset(center.dx + 220, center.dy + 180));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(taps, 0);
+
+    await tester.tap(target);
+    await tester.pumpAndSettle();
+    expect(taps, 1);
+  });
+
+  testWidgets('pressable exposes an accessible button semantic', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: PressableSurface(
+          semanticLabel: 'Save transaction',
+          onPressed: () {},
+          child: const SizedBox(width: 120, height: 48),
+        ),
+      ),
+    ));
+    expect(find.bySemanticsLabel('Save transaction'), findsOneWidget);
+  });
+}
