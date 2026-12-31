@@ -91,6 +91,7 @@ class _EmailScreenState extends State<EmailScreen> {
     var typed = '';
     var moneyIn = false;
     var senderConfirmed = m.verified;
+    var dateConfirmed = false;
     var selectedDate = DateTime.tryParse(m.date) ?? DateTime.now();
     final ok = await showDialog<bool>(
       context: context,
@@ -137,6 +138,12 @@ class _EmailScreenState extends State<EmailScreen> {
                   selected: {moneyIn},
                   onSelectionChanged: (values) => redraw(() => moneyIn = values.first),
                 ),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: dateConfirmed,
+                  onChanged: (value) => redraw(() => dateConfirmed = value == true),
+                  title: const Text('I checked this is the actual bill or transaction date, not just the email date.'),
+                ),
                 Text(m.text.length > 1200 ? m.text.substring(0, 1200) : m.text,
                     style: const TextStyle(fontSize: 12)),
               ],
@@ -145,7 +152,9 @@ class _EmailScreenState extends State<EmailScreen> {
           actions: [
             TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
             FilledButton(
-              onPressed: (!m.verified && !senderConfirmed) ? null : () => Navigator.pop(context, true),
+              onPressed: ((!m.verified && !senderConfirmed) || !dateConfirmed)
+                  ? null
+                  : () => Navigator.pop(context, true),
               child: const Text('Save'),
             ),
           ],
@@ -273,6 +282,7 @@ class _EmailScreenState extends State<EmailScreen> {
     var date = original.date;
     var moneyIn = original.moneyIn;
     var senderConfirmed = item.verified;
+    var dateConfirmed = false;
     var duplicateConfirmed = !_repeated.contains(original.id);
     try {
       final reviewed = await showDialog<Receipt>(
@@ -316,6 +326,12 @@ class _EmailScreenState extends State<EmailScreen> {
                     selected: {moneyIn},
                     onSelectionChanged: (values) => refresh(() => moneyIn = values.first),
                   ),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: dateConfirmed,
+                    onChanged: (value) => refresh(() => dateConfirmed = value == true),
+                    title: const Text('I checked this is the actual bill or transaction date, not just the email date.'),
+                  ),
                   if (!item.verified) ...[
                     const SizedBox(height: 8),
                     CheckboxListTile(
@@ -343,8 +359,9 @@ class _EmailScreenState extends State<EmailScreen> {
             actions: [
               TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
               FilledButton(
-                onPressed: (!item.verified && !senderConfirmed) ||
-                        (!duplicateConfirmed) ||
+                onPressed: ((!item.verified && !senderConfirmed) ||
+                        !dateConfirmed ||
+                        (!duplicateConfirmed)) ||
                         (parseCents(amount.text) ?? 0) <= 0
                     ? null
                     : () {
