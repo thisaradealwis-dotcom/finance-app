@@ -517,16 +517,41 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
         ),
       );
 
-  Widget _metric(String label, int cents) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 3),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(label),
-            Text('LKR ${formatCents(cents)}', style: const TextStyle(fontWeight: FontWeight.w700)),
-          ],
-        ),
-      );
+  Widget _metric(String label, int cents) {
+    final scheme = Theme.of(context).colorScheme;
+    final amountColor = label == 'Income'
+        ? (Theme.of(context).brightness == Brightness.dark
+            ? const Color(0xFF8FE0B5)
+            : const Color(0xFF087A4B))
+        : label == 'Expenses'
+            ? (Theme.of(context).brightness == Brightness.dark
+                ? const Color(0xFFFFB4AB)
+                : const Color(0xFFB3261E))
+            : cents < 0
+                ? scheme.error
+                : scheme.onSurface;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Expanded(child: Text(label, style: TextStyle(color: scheme.onSurface))),
+          const SizedBox(width: 12),
+          Flexible(
+            child: Text(
+              'LKR ${formatCents(cents)}',
+              textAlign: TextAlign.end,
+              style: TextStyle(
+                color: amountColor,
+                fontWeight: FontWeight.w800,
+                fontSize: 15,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _sectionTitle(String text) => Padding(
         padding: const EdgeInsets.only(bottom: 8),
