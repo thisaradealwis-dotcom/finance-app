@@ -1,6 +1,6 @@
 import 'email.dart';
 
-enum EmailDocumentKind { billNotice, failedPayment, statementNotice, dividendEntitlement, tradeConfirmation, subscriptionOrder, paymentConfirmation }
+enum EmailDocumentKind { billNotice, failedPayment, statementNotice, dividendEntitlement, dividendWarrant, tradeConfirmation, subscriptionOrder, paymentConfirmation }
 
 class EmailTemplateDefinition {
   const EmailTemplateDefinition(this.id, this.sender, this.name, this.description);
@@ -307,7 +307,7 @@ EmailTemplateMatch? analyzeEmailTemplate({
   }
 
   if (from == 'cdse-warrants@cds.lk' || from == 'cdse-warrants@cse.lk') return const EmailTemplateMatch(
-    templateId: 'cds_dividend_warrant_v1', kind: EmailDocumentKind.dividendEntitlement,
+    templateId: 'cds_dividend_warrant_v1', kind: EmailDocumentKind.dividendWarrant,
     summary: 'CDS dividend e-warrant and tax-certificate attachment',
     note: 'The PDF is password-protected using the CDS account number. Ask the user to enter it for local import; do not derive, transmit or store it. The PDF contains the actual warrant/tax details and net remittance amount.',
   );
