@@ -432,7 +432,7 @@ class SettingsScreen extends StatelessWidget {
           _SettingsItem(icon: Icons.phone_android_rounded, title: 'Local-first storage',
             detail: 'Your current records are stored on this phone. Cloud backup and multi-device sync are not connected.'),
           _SettingsItem(icon: Icons.lock_outline_rounded, title: 'Encryption status',
-            detail: 'Records and bill photos are not encrypted by the app. Use a screen lock on your phone and turn on App lock above. Android cloud backup of this app is off.'),
+            detail: 'The records database is encrypted with a key kept by this phone. Bill photos, settings files, messages waiting for review and backup files are not encrypted. Android cloud backup of this app is off.'),
           _SettingsItem(icon: Icons.backup_outlined, title: 'Backup and restore',
             detail: 'On Home, open the menu and save a backup file, for example to Google Drive. The zip file holds records, bill photos and sender choices. It is not encrypted. Statement passwords are not included.'),
         ]),

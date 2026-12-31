@@ -23,6 +23,7 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
   Store? _store;
   Object? _error;
   bool _opening = true;
+  bool _busy = false;
 
   @override
   void initState() {
@@ -30,6 +31,9 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
   }
 
   Future<void> _openStore() async {
+    // Two openings at once could both try to encrypt an old database.
+    if (_busy || _store != null) return;
+    _busy = true;
     if (mounted) {
       setState(() {
         _opening = true;
@@ -52,6 +56,8 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
         _error = error;
         _opening = false;
       });
+    } finally {
+      _busy = false;
     }
   }
 

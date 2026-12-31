@@ -53,6 +53,18 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         PDFBoxResourceLoader.init(applicationContext)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/database")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "key") {
+                    result.notImplemented()
+                } else {
+                    try {
+                        result.success(DatabaseKey.get(applicationContext))
+                    } catch (error: Exception) {
+                        result.error("database_key", error.message, null)
+                    }
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/lock")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
