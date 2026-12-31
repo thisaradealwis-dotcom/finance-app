@@ -100,7 +100,7 @@ DateTime? _dateAt(String text) {
 Receipt? applyRule(SenderRule rule, EmailMessage message) {
   final label = rule.amountLabel.trim();
   if (label.isEmpty || message.id.isEmpty || !message.verified) return null;
-  final body = message.text.replaceAll(RegExp(r'[|*]'), ' ').replaceAll(RegExp(r'\s+'), ' ');
+  final body = '${message.subject}\n${message.text}'.replaceAll(RegExp(r'[|*]'), ' ').replaceAll(RegExp(r'\s+'), ' ');
   final amounts = <int>{};
   for (final m in RegExp(
           '${RegExp.escape(label)}\\s*[:\\-]?\\s*(?:LKR|Rs\\.?)?\\s*([\\d,]+(?:\\.\\d{1,2})?)',
