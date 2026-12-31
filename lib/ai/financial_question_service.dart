@@ -197,7 +197,7 @@ class FinancialQuestionService {
     }
 
     if (_matches(query, [
-      r'\bcompare spending\b', r'\bchanges? in spending\b', r'\bspending trend\b', r'\bspending increased\b',
+      r'\bcompare spending\b', r'\bchanges? in spending\b', r'\bchanged in spending\b', r'\bspending trend\b', r'\bspending increased\b',
       r'\bspending decreased\b', r'\bspending up\b', r'\bspending down\b',
       r'\bmore than last month\b', r'\bless than last month\b',
       r'\bcategory trend\b', r'\bwhere am i spending more\b', r'වියදම් වෙනස', r'செலவு மாற்றம்',
