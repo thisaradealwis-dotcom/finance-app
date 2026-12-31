@@ -60,10 +60,13 @@ def run(args: list[str], *, timeout: int = 120, check: bool = True,
                         ["adb", "reconnect", "offline"], text=True, timeout=15,
                         check=False, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                     )
-                subprocess.run(
-                    ADB + ["wait-for-device"], text=True, timeout=30, check=False,
-                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                )
+                try:
+                    subprocess.run(
+                        ADB + ["wait-for-device"], text=True, timeout=30, check=False,
+                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                    )
+                except subprocess.TimeoutExpired:
+                    pass
                 time.sleep(2)
         assert result is not None
         if check:
