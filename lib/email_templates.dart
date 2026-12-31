@@ -51,7 +51,7 @@ class EmailTemplateMatch {
   final String? reference, paymentMethod, status, merchant, note;
 }
 
-String _plain(String s) => s.replaceAll(RegExp(r'[|*]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+String _plain(String s) => s.replaceAll('*', ' ').replaceAll('|', ' | ').replaceAll(RegExp(r'\s+'), ' ').trim();
 
 int? _money(String s) {
   final v = double.tryParse(s.replaceAll(',', '').trim());
@@ -92,7 +92,7 @@ DateTime? _dateValue(String s) {
 DateTime? _dateAfter(String body, String label) {
   final i = body.toLowerCase().indexOf(label.toLowerCase());
   if (i < 0) return null;
-  return _dateValue(body.substring(i + label.length).replaceFirst(RegExp(r'^\s*[:\-]?\s*'), ''));
+  return _dateValue(body.substring(i + label.length).replaceFirst(RegExp(r'^\s*[:|\-]?\s*'), ''));
 }
 
 String? _field(String body, String label) {
@@ -107,7 +107,7 @@ String? _field(String body, String label) {
   ];
   final next = labels.where((item) => item.toLowerCase() != label.toLowerCase())
       .map(RegExp.escape).join('|');
-  final pattern = RegExp.escape(label) + r'\s*[:\-]?\s*(.+?)(?=\s+(?:' + next + r')\s*[:\-]?|\s*$)';
+  final pattern = RegExp.escape(label) + r'\s*[:|\-]?\s*(.+?)(?=\s*\|\s*|\s+(?:' + next + r')\s*[:|\-]?|\s*$)';
   return RegExp(pattern, caseSensitive: false).firstMatch(body)?.group(1)?.trim();
 }
 
