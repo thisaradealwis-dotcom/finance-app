@@ -156,9 +156,12 @@ class FinancialQuestionService {
       return 'The previous three complete months average LKR ${_formatCents(income)} income and LKR ${_formatCents(expenses)} expenses per month. The average recorded difference is LKR ${_formatCents(income - expenses)}. This is a historical run-rate, not a guaranteed forecast.';
     }
 
-    final requestedCategory = _findCategory(query, snapshot.categoryExpenseCents.keys);
-    if (requestedCategory != null) {
-      if (_matches(query, [
+    final requestedCategories = _findCategories(query, snapshot.categoryExpenseCents.keys);
+    if (requestedCategories.length > 1) {
+      return 'I found more than one spending category in that question (${requestedCategories.join(', ')}). Ask about one category at a time so I do not combine figures incorrectly.';
+    }
+    final requestedCategory = requestedCategories.isEmpty ? null : requestedCategories.first;
+    if (requestedCategory != null) {      if (_matches(query, [
         r'\blast month\b', r'\bprevious month\b', r'පසුගිය මාසය', r'கடந்த மாதம்',
       ])) {
         final total = snapshot.previousMonthCategoryExpenseCents[requestedCategory] ?? 0;
@@ -224,6 +227,17 @@ class FinancialQuestionService {
       return 'Your largest recorded expense category is $category, totalling LKR ${_formatCents(snapshot.largestCategoryCents)} across the available history.';
     }
 
+    final asksIncome = _matches(query, [
+      r'\bincome\b', r'\bearn(?:ing|ings)?\b', r'\bsalary\b',
+      r'\bmoney received\b', r'\bpay(?:check|cheque)?\b', r'ආදායම', r'வருமானம்',
+    ]);
+    final asksExpenses = _matches(query, [
+      r'\bspend(?:ing)?\b', r'\bexpenses?\b', r'\bpaid\b',
+      r'\bpurchase(?:s)?\b', r'\bmoney out\b', r'වියදම්', r'செலவு',
+    ]);
+    if (asksIncome && asksExpenses) {
+      return 'Across all valid recorded transactions, income totals LKR ${_formatCents(snapshot.incomeCents)} and expenses total LKR ${_formatCents(snapshot.expenseCents)}. The recorded difference is LKR ${_formatCents(snapshot.netCents)}. This is not your bank balance or verified available cash.';
+    }
     if (_matches(query, [
       r'\bincome\b', r'\bearn(?:ing|ings)?\b', r'\bsalary\b',
       r'\bmoney received\b', r'\bhow much did i make\b', r'ආදායම', r'வருமானம்',
@@ -284,7 +298,7 @@ class FinancialQuestionService {
   static bool _matches(String query, List<String> patterns) =>
       patterns.any((pattern) => RegExp(pattern, caseSensitive: false).hasMatch(query));
 
-  static String? _findCategory(String query, Iterable<String> categories) {
+  static List<String> _findCategories(String query, Iterable<String> categories) {
     final matches = categories.where((category) {
       final value = _normalise(category);
       if (value.length < 3) return false;
@@ -294,6 +308,6 @@ class FinancialQuestionService {
           query.contains(' $value ');
     }).toList()
       ..sort((a, b) => b.length.compareTo(a.length));
-    return matches.isEmpty ? null : matches.first;
+    return matches;
   }
 }
