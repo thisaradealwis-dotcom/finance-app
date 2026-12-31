@@ -126,6 +126,8 @@ class _PressableSurfaceState extends State<PressableSurface>
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           excludeFromSemantics: true,
+          onTapDown: (_) => _pressIn(),
+          onTapUp: (_) => _pressOut(),
           onTapCancel: _pressOut,
           onTap: () {
             if (!_cancelledTap && widget.enabled) widget.onPressed?.call();
