@@ -39,10 +39,10 @@ void main() {
 
   test('Keells uses net total and bill date, not item lines or gross total', () {
     final result = parse('web.jms@keells.com',
-      'Bill Date : 22-Nov-2026 Billed Time : 16:36:06 '
-      'Billed Store : Keells - Sample Store Store Address: [redacted] '
-      'Bill No : 4046467 Nexus No xxxx6014 Total Gross Amount 4200.00 '
-      'Total Net Amount 4194.00 Credit Card 4194.00')!;
+      'Bill Date | 22-Nov-2026 | Billed Time | 16:36:06 '
+      '| Billed Store | Keells - Sample Store | Store Address | [redacted] '
+      '| Bill No | 4046467 | Nexus No | xxxx6014 | Total Gross Amount | 4200.00 '
+      '| Total Net Amount | 4194.00 | Credit Card | 4194.00')!;
     expect(result.receipt!.amountCents, 419400);
     expect(result.receipt!.date, DateTime(2026, 11, 22));
     expect(result.receipt!.category, 'Groceries');
@@ -52,9 +52,9 @@ void main() {
 
   test('NWSDB payment confirmation extracts amount, date and reference', () {
     final result = parse('noreply@waterboard.lk',
-      'Amount Paid LKR 1153.40 Account Number account ****8715 '
-      'Transaction ID 626203247327 Payment Method VISA xxxx6166 '
-      'Date September 19, 2026 9:03 AM')!;
+      'Amount Paid | LKR 1153.40 | Account Number | account ****8715 '
+      '| Transaction ID | 626203247327 | Payment Method | VISA xxxx6166 '
+      '| Date | September 19, 2026 9:03 AM')!;
     expect(result.receipt!.amountCents, 115340);
     expect(result.receipt!.date, DateTime(2026, 9, 19));
     expect(result.receipt!.category, 'Utilities');
@@ -64,9 +64,9 @@ void main() {
 
   test('NWSDB bill notice extracts due date but never creates an expense', () {
     final result = parse('noreply@waterboard.lk',
-      'Amount Due Rs. 891.10 Account Number account ****8715 '
-      'Bill Reference December 2026 Service Address Address redacted '
-      'Due Date 05 January 2027')!;
+      'Amount Due | Rs. 891.10 | Account Number | account ****8715 '
+      '| Bill Reference | December 2026 | Service Address | Address redacted '
+      '| Due Date | 05 January 2027')!;
     expect(result.kind, EmailDocumentKind.billNotice);
     expect(result.amountCents, 89110);
     expect(result.dueDate, DateTime(2027, 1, 5));
@@ -76,8 +76,8 @@ void main() {
   test('EDL separates current monthly charge from total due', () {
     final result = parse('ebill@edl.lk',
       'Monthly Electricity Statement - DECEMBER 2026 '
-      'Account Number account ****0707 Reading Date 2026-December-11 '
-      'Monthly Bill Rs. 1,579.49 Total Due Rs. 1,966.25')!;
+      '| Account Number | account ****0707 | Reading Date | 2026-December-11 '
+      '| Monthly Bill | Rs. 1,579.49 | Total Due | Rs. 1,966.25')!;
     expect(result.kind, EmailDocumentKind.billNotice);
     expect(result.amountCents, 157949);
     expect(result.secondaryAmountCents, 196625);
