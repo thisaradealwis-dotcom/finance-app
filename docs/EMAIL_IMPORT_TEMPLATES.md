@@ -63,10 +63,11 @@ Password-protected statement PDFs must be opened with a password supplied by the
 
 1. Keells item lines are present in the email, but the current email importer records the net transaction total only. Item-level extraction/persistence is not yet implemented.
 2. Nestor trade-confirmation and Deutsche dividend-advice PDFs are recognised but not yet parsed by the email importer.
-3. CDS dividend warrants and statement attachments are recognised but require the separate local PDF import path.
+3. Deutsche and Ceylinco dividend advice PDFs can be imported through the local PDF import path. CDS dividend warrants require a user-entered PDF password and their detailed parser still needs layout verification.
 4. EDL email body does not provide a reliable due date; the app does not invent one.
 5. ComBank bill-payment status emails may omit amount and date; the app waits for a bank statement/debit match.
 6. Email payment confirmations are not yet automatically reconciled to every corresponding bill reminder. The user can review and mark bills paid through the bill workflow.
+7. Dividend PDF import records net cash as the income amount and AIT separately; tax reporting adds withheld tax back to calculate gross investment income. Dividends are not taxable by default because tax treatment can depend on final-withholding status and the user's circumstances.
 
 ## Privacy boundary
 
