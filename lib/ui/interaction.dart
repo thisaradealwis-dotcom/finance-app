@@ -58,6 +58,7 @@ class _PressableSurfaceState extends State<PressableSurface>
   }
 
   void _pressIn() {
+    assert(() { debugPrint('PRESS_IN pressed=$_pressed enabled=${widget.enabled} callback=${widget.onPressed != null}'); return true; }());
     if (!widget.enabled || widget.onPressed == null || _pressed) return;
     _pressed = true;
     // Apply the tactile compression on the pointer-down frame. The release
@@ -70,6 +71,7 @@ class _PressableSurfaceState extends State<PressableSurface>
   }
 
   void _pressOut() {
+    assert(() { debugPrint('PRESS_OUT pressed=$_pressed'); return true; }());
     if (!_pressed) return;
     _pressed = false;
     _springTo(1);
@@ -77,6 +79,7 @@ class _PressableSurfaceState extends State<PressableSurface>
   }
 
   void _pointerDown(PointerDownEvent event) {
+    assert(() { debugPrint('POINTER_DOWN id=${event.pointer}'); return true; }());
     if (_activePointer != null || !widget.enabled || widget.onPressed == null) return;
     _activePointer = event.pointer;
     _cancelledTap = false;
