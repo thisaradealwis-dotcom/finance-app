@@ -31,6 +31,7 @@ class Phase2CryptoPocTest {
         Phase2SqlCipherPoc.cleanup(context)
         Phase2KeyManager(context).deletePocKey()
         File(context.cacheDir, "phase2-sqlcipher-poc-migration").deleteRecursively()
+        File(context.filesDir, "advisor_models/selected.litertlm").delete()
     }
 
     @Test
@@ -178,6 +179,26 @@ class Phase2CryptoPocTest {
         assertTrue("Missing provisioned key must fail closed, not regenerate", rejected)
     }
 
+    @Test
+    fun liteRtLmLoadsPinnedLocalModelAndRunsInferenceWithoutNetworkPermission() {
+        val packageName = context.packageName
+        val copyCommand = "run-as $packageName sh -c 'mkdir -p files/advisor_models && cp /data/local/tmp/finance-advisor-test.litertlm files/advisor_models/selected.litertlm' && echo MODEL_COPY_OK"
+        val descriptor = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(copyCommand)
+        val output = android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor).bufferedReader().use { it.readText() }
+        assertTrue("Test model must be copied into private app storage: $output", output.contains("MODEL_COPY_OK"))
+        val model = File(context.filesDir, "advisor_models/selected.litertlm")
+        assertTrue("Model must be stored in app-private files", model.isFile)
+        assertTrue("Pinned smoke-test model must be complete", model.length() > 300_000_000L)
+        val bridge = AdvisorAiBridge(context)
+        try {
+            assertTrue("LiteRT-LM must initialise and pass its structured smoke test", bridge.validateImportedModel())
+            val response = bridge.generateWithLiteRt("Return exactly one JSON object with intent unknown and an empty category.")
+            assertTrue("LiteRT-LM must produce a non-empty local inference result", response.isNotBlank())
+        } finally {
+            bridge.close()
+            model.delete()
+        }
+    }
     @Test
     fun disposablePlaintextMigrationCopiesDataAndRollbackLeavesSourceUntouched() {
         val directory = File(context.cacheDir, "phase2-sqlcipher-poc-migration").apply {
