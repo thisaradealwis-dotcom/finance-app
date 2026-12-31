@@ -283,6 +283,18 @@ def see_part(text, step):
     fail(f'{step}: "{text}" is not on the screen')
 
 
+def spending_total():
+    for attempt in range(8):
+        found = re.search(r'Spending recorded: LKR ([0-9,.]+)', screen())
+        if found and found.group(1) != '0.00':
+            print('ok: spending total', found.group(1))
+            return found.group(1)
+        adb('shell', 'input', 'swipe', '500', '900', '500', '1600', '300')
+        time.sleep(2)
+    print(screen()[:20000])
+    fail('the tax card shows no spending')
+
+
 def add_record(amount):
     tap('Add record', 'new record')
     tap_field(0, amount)
@@ -397,6 +409,8 @@ def main():
     import_statement()
     backup_file()
     reminder()
+    tap('Home', 'Home before the background scan')
+    spent = spending_total()
     tap('Messages', 'Messages tab')
     tap('Open SMS import', 'SMS import')
     tap('Read SMS', 'reading SMS')
@@ -404,6 +418,16 @@ def main():
     tap('Test background scan now', 'running the background scan')
     alive('after the background scan', 15)
     start('restart with the weekly scan on')
+    # The background scan must never touch the records.
+    if spending_total() != spent:
+        fail('records changed after the background scan')
+    print('ok: records kept after the background scan')
+    database_is_encrypted()
+    tap('Messages', 'Messages after the scan')
+    tap('Open SMS import', 'SMS import after the scan')
+    see_part('weekly background scan are waiting', 'scanned messages reached the app')
+    adb('shell', 'input', 'keyevent', '4')
+    tap('Home', 'back to Home')
     app_lock()
     print('SMOKE TEST PASSED')
 

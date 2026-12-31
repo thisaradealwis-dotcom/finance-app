@@ -18,7 +18,9 @@ class WeeklySmsWorker(context: Context, params: WorkerParameters) : Worker(conte
             != PackageManager.PERMISSION_GRANTED) return Result.success()
         val now = System.currentTimeMillis()
         val since = now - TimeUnit.DAYS.toMillis(10)
-        val databaseFile = applicationContext.getDatabasePath("finance.db")
+        // Never finance.db: it is encrypted, and Android deletes a database it
+        // cannot read. The app moves these rows in when it next looks.
+        val databaseFile = applicationContext.getDatabasePath("sms_queue.db")
         databaseFile.parentFile?.mkdirs()
         val db = SQLiteDatabase.openOrCreateDatabase(databaseFile.absolutePath, null)
         try {
