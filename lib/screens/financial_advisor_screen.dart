@@ -344,6 +344,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                     ActionChip(
                       label: const Text('Spending this month'),
                       onPressed: _aiBusy ? null : () {
+                        HapticFeedback.selectionClick();
                         _question.text = 'How much did I spend this month?';
                         _ask(data);
                       },
@@ -351,6 +352,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                     ActionChip(
                       label: const Text('Overdue bills'),
                       onPressed: _aiBusy ? null : () {
+                        HapticFeedback.selectionClick();
                         _question.text = 'Which bills are overdue?';
                         _ask(data);
                       },
@@ -358,6 +360,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                     ActionChip(
                       label: const Text('Debt overview'),
                       onPressed: _aiBusy ? null : () {
+                        HapticFeedback.selectionClick();
                         _question.text = 'How much debt do I have?';
                         _ask(data);
                       },
@@ -420,6 +423,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
               onChanged: _aiBusy
                   ? null
                   : (enabled) {
+                      HapticFeedback.selectionClick();
                       setState(() {
                         _geminiTelemetryAcknowledged = enabled;
                         if (!enabled) {
