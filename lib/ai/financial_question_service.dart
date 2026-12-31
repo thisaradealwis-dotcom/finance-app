@@ -156,8 +156,9 @@ class FinancialQuestionService {
     final requestedCategory = _findCategory(query, snapshot.categoryExpenseCents.keys);
     if (requestedCategory != null) {
       final total = snapshot.categoryExpenseCents[requestedCategory] ?? 0;
-      final trend = advanced?.spendingTrends.where((item) =>
-          item.category.toLowerCase() == requestedCategory.toLowerCase()).firstOrNull;
+      final matchingTrends = advanced?.spendingTrends.where((item) =>
+          item.category.toLowerCase() == requestedCategory.toLowerCase()).toList() ?? [];
+      final trend = matchingTrends.isEmpty ? null : matchingTrends.first;
       final comparison = trend == null
           ? ''
           : ' This month-to-date is LKR ${formatCents(trend.currentMonthToDateCents)} versus LKR ${formatCents(trend.previousMonthToDateCents)} for the same elapsed period last month.';
