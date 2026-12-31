@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../email.dart';
 import '../email_file.dart';
 import '../email_rules.dart';
+import '../email_templates.dart';
 import '../entry.dart';
 import '../files.dart';
 import '../matching.dart';
@@ -27,6 +28,8 @@ class EmailScreen extends StatefulWidget {
 class _EmailScreenState extends State<EmailScreen> {
   final _text = TextEditingController();
   List<FileReceipt> _receipts = [];
+  List<EmailMessage> _documents = [];
+  Map<String, EmailTemplateMatch> _analyses = {};
   EmailFile? _file;
   var _choices = SenderChoices();
   var _manual = <EmailMessage>[];
@@ -65,6 +68,8 @@ class _EmailScreenState extends State<EmailScreen> {
     if (file == null) return;
     final sorted = sortEmail(file, _choices);
     _receipts = sorted.receipts;
+    _documents = sorted.documents;
+    _analyses = sorted.analyses;
     _manual = sorted.manual;
     _waiting = sorted.waiting.length;
   }
@@ -238,6 +243,8 @@ class _EmailScreenState extends State<EmailScreen> {
         if (!isSafeReceiptEmailText(_text.text)) {
           _file = null;
           _receipts = [];
+          _documents = [];
+          _analyses = {};
           _manual = [];
           _status = 'This content may contain credentials or sensitive account details. It was not imported.';
           _text.clear();
@@ -246,6 +253,8 @@ class _EmailScreenState extends State<EmailScreen> {
         final receipt = readReceipt(_text.text);
         _file = null;
         _manual = [];
+        _documents = [];
+        _analyses = {};
         _waiting = 0;
         _receipts = receipt == null ? [] : [FileReceipt(receipt, verified: true)];
         _status = receipt == null
@@ -265,14 +274,16 @@ class _EmailScreenState extends State<EmailScreen> {
         final file = parseEmailFile(text);
         _file = file;
         _receipts = [];
+        _documents = [];
+        _analyses = {};
         _manual = [];
         _waiting = 0;
         _sort();
         _text.clear();
         _status = file == null
             ? 'This file is invalid or contains unsupported content. Choose a finance-email export.'
-            : 'File made on ${file.created}. Receipts: ${_receipts.length}, '
-                'offers: ${file.offers.length}.';
+            : 'File made on ${file.created}. Transactions: ${_receipts.length}, '
+                'financial notices: ${_documents.length}, offers: ${file.offers.length}.';
         await _check();
       });
 
@@ -514,6 +525,9 @@ class _EmailScreenState extends State<EmailScreen> {
     if (r.kind == ReceiptKind.bankPayment) {
       return 'Paid to a bank. Confirm the destination account and payment purpose before recording.';
     }
+    if (r.kind == ReceiptKind.pendingPayment) {
+      return 'Payment gateway acknowledgement only. The provider says settlement is not final until the bank completes the debit. Verify the bank debit before recording.';
+    }
     if (r.kind == ReceiptKind.transfer) {
       return 'A transfer. Add it only if it was real spending, not money sent to your own account.';
     }
@@ -528,7 +542,8 @@ class _EmailScreenState extends State<EmailScreen> {
         receipt.kind != ReceiptKind.bankPayment && receipt.kind != ReceiptKind.transfer;
     if (!item.verified ||
         receipt.kind == ReceiptKind.bankPayment ||
-        receipt.kind == ReceiptKind.transfer) {
+        receipt.kind == ReceiptKind.transfer ||
+        receipt.kind == ReceiptKind.pendingPayment) {
       final accepted = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => StatefulBuilder(
@@ -545,9 +560,12 @@ class _EmailScreenState extends State<EmailScreen> {
                 ),
               ],
               if (receipt.kind == ReceiptKind.bankPayment ||
-                  receipt.kind == ReceiptKind.transfer) ...[
+                  receipt.kind == ReceiptKind.transfer ||
+                  receipt.kind == ReceiptKind.pendingPayment) ...[
                 const SizedBox(height: 8),
-                const Text('This may be a transfer or a payment to a bank. Do not count an own-account transfer, card repayment or loan principal as new income or spending.'),
+                Text(receipt.kind == ReceiptKind.pendingPayment
+                    ? 'The gateway acknowledgement says the bank confirmed the request, but the utility provider may not have settled the bill yet. Verify the final bank debit before recording.'
+                    : 'This may be a transfer or a payment to a bank. Do not count an own-account transfer, card repayment or loan principal as new income or spending.'),
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
                   value: classificationConfirmed,
@@ -604,6 +622,56 @@ class _EmailScreenState extends State<EmailScreen> {
         ),
       );
 
+  Widget _documentCard(EmailMessage message) {
+    final analysis = _analyses[message.id];
+    if (analysis == null) return const SizedBox.shrink();
+    final details = <String>[
+      if (analysis.amountCents != null) 'Amount: LKR ${formatCents(analysis.amountCents!)}',
+      if (analysis.secondaryAmountCents != null) 'Additional amount: LKR ${formatCents(analysis.secondaryAmountCents!)}',
+      if (analysis.date != null) 'Date: ${formatDate(analysis.date!)}',
+      if (analysis.dueDate != null) 'Due date: ${formatDate(analysis.dueDate!)}',
+      if (analysis.reference != null) 'Reference: ${analysis.reference}',
+      if (analysis.paymentMethod != null) 'Payment method: ${analysis.paymentMethod}',
+      if (analysis.status != null) 'Status: ${analysis.status}',
+    ];
+    return Card(
+      margin: const EdgeInsets.only(top: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(analysis.summary, style: const TextStyle(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 4),
+          Text('${message.from} · ${message.date}', style: Theme.of(context).textTheme.bodySmall),
+          for (final detail in details) Padding(
+            padding: const EdgeInsets.only(top: 3),
+            child: Text(detail),
+          ),
+          if (analysis.note != null) ...[
+            const SizedBox(height: 8),
+            Text(analysis.note!, style: TextStyle(color: Theme.of(context).colorScheme.secondary)),
+          ],
+          const SizedBox(height: 8),
+          Text(
+            analysis.kind == EmailDocumentKind.billNotice
+                ? 'Bill notice only — not recorded as a paid expense.'
+                : analysis.kind == EmailDocumentKind.failedPayment
+                    ? 'Failed payment — no transaction will be created.'
+                    : analysis.kind == EmailDocumentKind.dividendEntitlement
+                        ? 'Entitlement notice — not recorded as received income.'
+                        : analysis.kind == EmailDocumentKind.tradeConfirmation
+                            ? 'Investment document — not classified as household spending.'
+                            : analysis.kind == EmailDocumentKind.statementNotice
+                                ? 'Statement notice — import the attachment separately in Bank Statements.'
+                                : analysis.kind == EmailDocumentKind.subscriptionOrder
+                                    ? 'Order acknowledgement — not proof of payment.'
+                                    : 'Informational financial document — no transaction created.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ]),
+      ),
+    );
+  }
+
   Widget _card(FileReceipt item) {
     final receipt = item.receipt;
     final warning = _warning(item);
@@ -635,7 +703,8 @@ class _EmailScreenState extends State<EmailScreen> {
                 !_repeated.contains(receipt.id) &&
                 (receipt.kind == ReceiptKind.spend ||
                     receipt.kind == ReceiptKind.bankPayment ||
-                    receipt.kind == ReceiptKind.transfer)) ...[
+                    receipt.kind == ReceiptKind.transfer ||
+                    receipt.kind == ReceiptKind.pendingPayment)) ...[
               const SizedBox(height: 12),
               Row(children: [
                 Expanded(child: OutlinedButton.icon(
@@ -661,7 +730,7 @@ class _EmailScreenState extends State<EmailScreen> {
   Widget build(BuildContext context) {
     final file = _file;
     final rows = <Widget>[
-      const Text('Google Apps Script runs in your Google account with Gmail read-only access and searches configured senders plus finance-related subjects. It saves the email JSON in Finance Email and bank PDF attachments in Finance Email/statements. Import the JSON here; import statement PDFs separately from Bank statements. The Drive export is not end-to-end encrypted, so do not share it. Cloud AI is disabled by default. Enabling it requires both ENABLE_CLOUD_AI=true and a Gemini key; masked email text is sent to Google, and masking cannot guarantee removal of personal details. Keep it disabled for private financial mail. The app reviews imported records locally.'),
+      const Text('The importer reads selected finance emails in your Google account and writes an email export to Google Drive. The export is not end-to-end encrypted and contains financial information. Keep the Drive folder private and do not share the file. Email extraction and classification in this app use local rules; no Gemini or cloud AI call is used by the app or importer. A future direct Gmail-to-phone import is still needed to remove the plaintext Drive intermediate file.'),
       CheckboxListTile(
         contentPadding: EdgeInsets.zero,
         value: _driveExportAcknowledged,
@@ -669,7 +738,7 @@ class _EmailScreenState extends State<EmailScreen> {
         title: const Text('I understand the Google Drive export is not end-to-end encrypted.'),
       ),
       const SizedBox(height: 8),
-      const Text('Import the file from Drive (folder Finance Email), or share/paste one PickMe or iPay receipt.'),
+      const Text('Import the file from Drive (folder Finance Email). Known bank, merchant, utility and payment-provider formats are parsed automatically; bills, statements and informational notices are shown separately.'),
       const SizedBox(height: 12),
       FilledButton(onPressed: _busy || !_driveExportAcknowledged ? null : _import, child: const Text('Import email file')),
       const SizedBox(height: 12),
@@ -690,6 +759,7 @@ class _EmailScreenState extends State<EmailScreen> {
           onPressed: _busy ? null : _senders,
           child: Text(_waiting > 0 ? 'Senders awaiting approval: $_waiting. Review' : 'Email senders')),
       for (final r in _receipts) _card(r),
+      for (final m in _documents) _documentCard(m),
       for (final m in _manual)
         ListTile(
           contentPadding: EdgeInsets.zero,
