@@ -135,10 +135,10 @@ class _EmailScreenState extends State<EmailScreen> {
       ),
     );
     final cents = parseCents(typed);
-    final date = DateTime.tryParse(m.date);
+    final suggestedDate = DateTime.tryParse(m.date) ?? DateTime.now();
     final paymentKind = classifyEmailReceiptKind(m.text, payee: m.from);
     if (ok != true) return;
-    if (paymentKind != ReceiptKind.spend) {
+    if (!moneyIn && paymentKind != ReceiptKind.spend) {
       setState(() => _status = paymentKind == ReceiptKind.cardRepayment
           ? 'This is a credit-card repayment. It must settle the card balance, not be recorded as a second expense.'
           : paymentKind == ReceiptKind.loanRepayment
@@ -148,16 +148,24 @@ class _EmailScreenState extends State<EmailScreen> {
                   : 'This is a bank payment. Confirm the account and payment purpose before recording it.');
       return;
     }
-    if (cents == null || cents <= 0 || date == null || m.id.isEmpty) {
+    if (cents == null || cents <= 0 || m.id.isEmpty) {
       setState(() => _status = 'Not saved. Enter a valid amount.');
       return;
     }
+    final selectedDate = await showDatePicker(
+      context: context,
+      initialDate: suggestedDate.isAfter(DateTime.now()) ? DateTime.now() : suggestedDate,
+      firstDate: DateTime(2000),
+      lastDate: DateTime.now(),
+      helpText: 'Select the actual transaction date',
+    );
+    if (selectedDate == null) return;
     await _run(() async {
       final added = await widget.store.saveNewEntries([
         Receipt(
           id: 'email-msg-${m.id}',
           amountCents: cents,
-          date: date,
+          date: selectedDate,
           shop: m.from,
           category: moneyIn ? 'Other income' : 'Other',
           moneyIn: moneyIn,
@@ -447,6 +455,19 @@ class _EmailScreenState extends State<EmailScreen> {
     return null;
   }
 
+  Future<void> _addWithDirection(Receipt receipt, {required bool moneyIn}) => _add(
+        Receipt(
+          id: receipt.id,
+          amountCents: receipt.amountCents,
+          date: receipt.date,
+          shop: receipt.shop,
+          category: moneyIn ? 'Other income' : receipt.category,
+          kind: receipt.kind,
+          cash: receipt.cash,
+          moneyIn: moneyIn,
+        ),
+      );
+
   Widget _card(FileReceipt item) {
     final receipt = item.receipt;
     final warning = _warning(item);
@@ -477,10 +498,19 @@ class _EmailScreenState extends State<EmailScreen> {
             ],
             if (!_added.contains(receipt.id) && warning == null) ...[
               const SizedBox(height: 12),
-              OutlinedButton(
-                onPressed: _busy ? null : () => _add(receipt),
-                child: Text(receipt.moneyIn ? 'Add income' : 'Add expense'),
-              ),
+              Row(children: [
+                Expanded(child: OutlinedButton.icon(
+                  onPressed: _busy ? null : () => _addWithDirection(receipt, moneyIn: true),
+                  icon: const Icon(Icons.south_west_rounded),
+                  label: const Text('Add as income'),
+                )),
+                const SizedBox(width: 8),
+                Expanded(child: FilledButton.icon(
+                  onPressed: _busy ? null : () => _addWithDirection(receipt, moneyIn: false),
+                  icon: const Icon(Icons.north_east_rounded),
+                  label: const Text('Add as expense'),
+                )),
+              ]),
             ],
           ],
         ),
