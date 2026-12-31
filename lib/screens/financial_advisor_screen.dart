@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../ui/interaction.dart';
 
 import '../ai/advisor_ai_service.dart';
 import '../ai/financial_intelligence.dart';
@@ -18,6 +21,7 @@ class FinancialAdvisorScreen extends StatefulWidget {
 
 class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
   late Future<_AdvisorData> _data;
+  _AdvisorData? _cachedData;
   final _question = TextEditingController();
   String? _answer;
   String? _lastQuestion;
@@ -40,7 +44,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
     final accounts = await widget.store.financialAccounts();
     final links = await widget.store.links();
     final asOf = DateTime.now();
-    return _AdvisorData(
+    final result = _AdvisorData(
       basic: const FinancialIntelligenceEngine().analyse(
         entries: entries,
         dues: dues,
@@ -54,6 +58,8 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
         asOf: asOf,
       ),
     );
+    _cachedData = result;
+    return result;
   }
 
   Future<void> _refreshAiStatus() async {
@@ -210,10 +216,13 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
           actions: [
             IconButton(
               tooltip: 'Refresh analysis',
-              onPressed: () => setState(() {
-                _data = _load();
-                _answer = null;
-              }),
+              onPressed: () {
+                HapticFeedback.lightImpact();
+                setState(() {
+                  _data = _load();
+                  _answer = null;
+                });
+              },
               icon: const Icon(Icons.refresh),
             ),
           ],
@@ -221,18 +230,38 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
         body: FutureBuilder<_AdvisorData>(
           future: _data,
           builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(child: CircularProgressIndicator());
+            if (snapshot.connectionState == ConnectionState.waiting &&
+                snapshot.data == null && _cachedData == null) {
+              return const ListView(
+                padding: EdgeInsets.all(16),
+                children: [
+                  FinanceSkeleton(height: 96),
+                  SizedBox(height: 12),
+                  FinanceSkeleton(height: 140),
+                  SizedBox(height: 12),
+                  FinanceSkeleton(height: 84),
+                  SizedBox(height: 8),
+                  FinanceSkeleton(height: 84),
+                ],
+              );
             }
-            if (snapshot.hasError) {
-              return const Center(
+            if (snapshot.hasError && _cachedData == null) {
+              return Center(
                 child: Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Text('Your financial analysis could not be loaded. Refresh and try again.'),
+                  padding: const EdgeInsets.all(24),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    const Text('Your financial analysis could not be loaded. Your saved records are unchanged.'),
+                    const SizedBox(height: 12),
+                    OutlinedButton(
+                      onPressed: () => setState(() => _data = _load()),
+                      child: const Text('Try again'),
+                    ),
+                  ]),
                 ),
               );
             }
-            final data = snapshot.data!;
+            final data = snapshot.data ?? _cachedData;
+            if (data == null) return const SizedBox.shrink();
             return ListView(
               padding: const EdgeInsets.all(16),
               children: [
@@ -307,6 +336,34 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                 const SizedBox(height: 16),
                 _sectionTitle('Ask about your records'),
                 const Text('The on-device model only identifies the question type. Exact amounts and comparisons are calculated from your local records.'),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 2,
+                  children: [
+                    ActionChip(
+                      label: const Text('Spending this month'),
+                      onPressed: _aiBusy ? null : () {
+                        _question.text = 'How much did I spend this month?';
+                        _ask(data);
+                      },
+                    ),
+                    ActionChip(
+                      label: const Text('Overdue bills'),
+                      onPressed: _aiBusy ? null : () {
+                        _question.text = 'Which bills are overdue?';
+                        _ask(data);
+                      },
+                    ),
+                    ActionChip(
+                      label: const Text('Debt overview'),
+                      onPressed: _aiBusy ? null : () {
+                        _question.text = 'How much debt do I have?';
+                        _ask(data);
+                      },
+                    ),
+                  ],
+                ),
                 TextField(
                   controller: _question,
                   textInputAction: TextInputAction.send,
@@ -314,7 +371,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                   decoration: InputDecoration(
                     hintText: 'e.g. How much did I spend last month?',
                     suffixIcon: IconButton(
-                      onPressed: () => _ask(data),
+                      onPressed: _aiBusy ? null : () => _ask(data),
                       icon: const Icon(Icons.send),
                     ),
                     border: const OutlineInputBorder(),
