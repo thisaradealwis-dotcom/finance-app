@@ -174,7 +174,7 @@ class _EmailScreenState extends State<EmailScreen> {
                   : 'This is a bank payment. Confirm the account and payment purpose before recording it.');
       return;
     }
-    if (cents == null || cents <= 0 || date == null || m.id.isEmpty) {
+    if (cents == null || cents <= 0 || m.id.isEmpty) {
       setState(() => _status = 'Not saved. Enter a valid amount.');
       return;
     }
