@@ -58,6 +58,7 @@ class FinancialSnapshot {
     required this.monthsWithData,
     required this.largestCategory,
     required this.largestCategoryCents,
+    required this.categoryExpenseCents,
     required this.upcomingDuesCents,
     required this.overdueDuesCents,
     required this.outstandingDebtCents,
@@ -82,6 +83,7 @@ class FinancialSnapshot {
   final int monthsWithData;
   final String? largestCategory;
   final int largestCategoryCents;
+  final Map<String, int> categoryExpenseCents;
   final int upcomingDuesCents;
   final int overdueDuesCents;
   final int outstandingDebtCents;
@@ -354,6 +356,7 @@ class FinancialIntelligenceEngine {
       monthsWithData: monthly.length,
       largestCategory: rankedCategories.isEmpty ? null : rankedCategories.first.key,
       largestCategoryCents: rankedCategories.isEmpty ? 0 : rankedCategories.first.value,
+      categoryExpenseCents: Map.unmodifiable(categories),
       upcomingDuesCents: upcoming,
       overdueDuesCents: overdue,
       outstandingDebtCents: debt,
