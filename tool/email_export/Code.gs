@@ -284,7 +284,7 @@ function hideNumbers_(text) {
   text = text.replace(/\b(?:mobile|phone|contact)\s*(?:number|no\.?)?\s*[|:#-]?\s*["']?(\d{9,12})/gi,
     function (whole, number) { return 'phone ****' + number.slice(-4); });
   text = text.replace(/\b(?:user|customer|cardholder|account holder)\s+name\s*[|:\-]?\s*[^|\n]+/gi, 'Name: [redacted]');
-  text = text.replace(/\b(?:user\s+location|vehicle\s+number|vehicle\s+registration|service\s+address|billing\s+address|residential\s+address)\s*[|:\-]?\s*[^|\n]+/gi, 'Personal detail: [redacted]');
+  text = text.replace(/\b(?:user\s+location|vehicle\s+number|vehicle\s+registration|cashier\s+id|service\s+address|billing\s+address|store\s+address|residential\s+address)\s*[|:\-]?\s*[^|\n]+/gi, 'Personal detail: [redacted]');
   text = text.replace(/[^|\n]*\b(?:password|passphrase)\b[^|\n]*/gi, '[password instructions removed]');
   text = text.replace(/\bDear\s+[^,\n]+/gi, 'Dear customer');
   // The message ID, not a long financial identifier, is used for de-duplication.
