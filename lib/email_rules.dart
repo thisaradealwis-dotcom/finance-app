@@ -161,6 +161,12 @@ SortedEmail sortEmail(EmailFile file, SenderChoices choices) {
   final sorted = SortedEmail();
   for (final item in file.receipts) {
     final id = item.receipt.id;
+    // v3 records carry their own sender identity and are reviewed directly;
+    // they must not inherit the legacy iPay sender's reject/allow preference.
+    if (id.startsWith('email-v3-')) {
+      sorted.receipts.add(item);
+      continue;
+    }
     final sender = id.startsWith('email-pickme-') ? pickMeSender : iPaySender;
     if (choices.status[sender] != rejected) sorted.receipts.add(item);
   }
