@@ -129,4 +129,35 @@ void main() {
     expect(answer, contains('largest recorded expense category'));
   });
 
+
+  test('recognises common Sinhala and Tamil finance questions', () {
+    final snapshot = engine.analyse(
+      entries: [
+        Entry(
+          id: 'sinhala-income',
+          isIncome: true,
+          amountCents: 300000,
+          category: 'Salary',
+          date: '2026-12-01',
+          updatedAt: 1,
+        ),
+        Entry(
+          id: 'tamil-expense',
+          isIncome: false,
+          amountCents: 45000,
+          category: 'Food',
+          date: '2026-12-02',
+          updatedAt: 1,
+        ),
+      ],
+      dues: [],
+      accounts: [],
+      asOf: DateTime(2026, 12, 29),
+    );
+    expect(questions.answer('මෙම මාසයේ වියදම්', snapshot), contains('This month'));
+    expect(questions.answer('இந்த மாதம் செலவு', snapshot), contains('This month'));
+    expect(questions.answer('ආදායම', snapshot), contains('LKR 3,000.00'));
+    expect(questions.answer('வருமானம்', snapshot), contains('LKR 3,000.00'));
+  });
+
 }
