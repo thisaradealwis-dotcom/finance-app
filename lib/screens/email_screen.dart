@@ -507,7 +507,25 @@ class _EmailScreenState extends State<EmailScreen> {
       );
       if (accepted != true) return;
     }
-    await _addWithDirection(receipt, moneyIn: moneyIn);
+    final selectedDate = await showDatePicker(
+      context: context,
+      initialDate: receipt.date.isAfter(DateTime.now()) ? DateTime.now() : receipt.date,
+      firstDate: DateTime(2000),
+      lastDate: DateTime.now(),
+      helpText: 'Confirm the actual transaction date',
+    );
+    if (selectedDate == null) return;
+    final reviewedReceipt = Receipt(
+      id: receipt.id,
+      amountCents: receipt.amountCents,
+      date: selectedDate,
+      shop: receipt.shop,
+      category: receipt.category,
+      kind: receipt.kind,
+      cash: receipt.cash,
+      moneyIn: receipt.moneyIn,
+    );
+    await _addWithDirection(reviewedReceipt, moneyIn: moneyIn);
   }
 
   Future<void> _addWithDirection(Receipt receipt, {required bool moneyIn}) => _add(
