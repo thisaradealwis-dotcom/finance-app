@@ -54,6 +54,14 @@ jobs:
       # Generates the android/ folder. Existing files are not overwritten.
       - run: flutter create --platforms=android --org com.thisara --project-name finance_app .
 
+      # ML Kit GenAI Prompt requires Android API 26+. Keep the app manifest
+      # truthful instead of overriding the dependency's minimum-SDK check.
+      - name: Set minimum Android API for on-device Gemini Nano
+        run: |
+          G=android/app/build.gradle.kts
+          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 26/' "$G"
+          grep -q 'minSdk = 26' "$G"
+
       - name: Enforce isolated feature branch scope
         if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'feature/')
         run: |
