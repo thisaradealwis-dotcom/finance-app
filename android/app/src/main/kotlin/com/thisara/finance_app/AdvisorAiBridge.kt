@@ -109,7 +109,7 @@ class AdvisorAiBridge(context: Context) {
                 maxOutputToken = 128,
             )
             engine.createConversation(conversationConfig).use { conversation ->
-                conversation.sendMessage(prompt).text
+                conversation.sendMessage(prompt).toString()
             }
         }.take(MAX_RESPONSE_CHARS)
     }
@@ -187,7 +187,7 @@ class AdvisorAiBridge(context: Context) {
                 val output = engine.createConversation(config).use { conversation ->
                     conversation.sendMessage(
                         """Return {"intent":"unknown","category":""}."""
-                    ).text
+                    ).toString()
                 }
                 check(output.contains("\"intent\"") && output.contains("\"unknown\"")) {
                     "The model did not return the expected structured smoke-test response."
