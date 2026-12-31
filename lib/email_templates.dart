@@ -29,7 +29,7 @@ const observedEmailTemplates = <EmailTemplateDefinition>[
   EmailTemplateDefinition('cds_dividend_warrant_v1', 'cdse-warrants@cds.lk', 'CDS dividend e-warrant', 'Dividend warrant and tax-certificate attachments.'),
   EmailTemplateDefinition('nestor_trade_confirmation_v1', 'documentation@nestorstockbrokers.lk', 'Nestor trade confirmation', 'PDF trade date, settlement date, shares, fees and net settlement.'),
   EmailTemplateDefinition('deutsche_dividend_advice_v1', 'dbauto.email14@db.com', 'Dividend payment advice', 'PDF gross dividend, tax, net remittance and bank reference.'),
-  EmailTemplateDefinition('deutsche_dividend_advice_v1b', 'dbauto.email21@db.com', 'Dividend payment advice', 'Same Deutsche dividend advice format from the alternate sender.'),
+  EmailTemplateDefinition('deutsche_dividend_advice_v1', 'dbauto.email21@db.com', 'Dividend payment advice', 'Same Deutsche dividend advice format from the alternate sender.'),
   EmailTemplateDefinition('dialog_subscription_order_v1', 'no-reply-cmp@dialog.lk', 'Dialog subscription order', 'PDF amount payable and monthly rental; not proof of payment.'),
   EmailTemplateDefinition('revenue_licence_receipt_v1', 'noreply@erl2.gov.lk', 'Revenue licence receipt', 'Paid amount, transaction date and reference.'),
 ];
@@ -156,7 +156,7 @@ EmailTemplateMatch? analyzeEmailTemplate({
     return EmailTemplateMatch(
       templateId: 'ipay_transaction_summary_v1', kind: EmailDocumentKind.paymentConfirmation,
       summary: 'Successful iPay ' + type.toLowerCase() + ' · LKR ' + formatCents(amount) + ' · ' + formatDate(date) + ' · ' + payee,
-      receipt: receipt, amountCents: amount, date: date, reference: _field(body, 'Transaction ID'),
+      receipt: receipt, amountCents: amount, date: date, dateLabel: 'Transaction date', reference: _field(body, 'Transaction ID'),
       status: 'SUCCESS', merchant: payee, note: 'Transfers and bank destinations require direction confirmation.',
     );
   }
@@ -170,7 +170,7 @@ EmailTemplateMatch? analyzeEmailTemplate({
     return EmailTemplateMatch(
       templateId: 'keells_ebill_v1', kind: EmailDocumentKind.paymentConfirmation,
       summary: 'Keells purchase · LKR ' + formatCents(amount) + ' · ' + formatDate(date) + ' · ' + store,
-      receipt: receipt, amountCents: amount, date: date, reference: bill, paymentMethod: method, merchant: store,
+      receipt: receipt, amountCents: amount, date: date, dateLabel: 'Bill date', reference: bill, paymentMethod: method, merchant: store,
     );
   }
 
