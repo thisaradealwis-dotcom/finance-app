@@ -15,6 +15,7 @@ import android.provider.CalendarContract
 import android.provider.Telephony
 import android.view.WindowManager
 import androidx.work.ExistingWorkPolicy
+import androidx.core.content.FileProvider
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
@@ -242,6 +243,10 @@ class MainActivity : FlutterActivity() {
                         result,
                     )
                     "open" -> openFile(result)
+                    "share" -> shareEncryptedFile(
+                        call.argument<String>("text") ?: "",
+                        result,
+                    )
                     "lastSaved" -> result.success(settings().getLong("lastBackup", 0L))
                     else -> result.notImplemented()
                 }
@@ -560,6 +565,48 @@ class MainActivity : FlutterActivity() {
         } catch (e: ActivityNotFoundException) {
             saving = null
             result.error("failed", "No file chooser on this phone", null)
+        }
+    }
+
+    /**
+     * Shares only the already-encrypted backup bundle through Android's Sharesheet.
+     * The temporary file lives in app-private cache and is exposed read-only
+     * to the selected target through a short-lived content URI grant.
+     */
+    private fun shareEncryptedFile(text: String, result: MethodChannel.Result) {
+        if (text.isBlank() || text.toByteArray(Charsets.UTF_8).size > 16 * 1024 * 1024) {
+            result.error("invalid_transfer", "The encrypted transfer is empty or too large.", null)
+            return
+        }
+        try {
+            val directory = File(cacheDir, "shared")
+            if (!directory.exists() && !directory.mkdirs()) {
+                throw IllegalStateException("Private sharing folder unavailable")
+            }
+            val target = File(directory, "finance-family-transfer.json")
+            val temporary = File(directory, "finance-family-transfer.json.tmp")
+            temporary.writeText(text, Charsets.UTF_8)
+            if (!temporary.renameTo(target)) {
+                temporary.delete()
+                throw IllegalStateException("Could not prepare encrypted transfer")
+            }
+            val uri = FileProvider.getUriForFile(
+                this,
+                "$packageName.fileprovider",
+                target,
+            )
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "application/json"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newUri(contentResolver, "Encrypted Finance backup", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(send, "Share encrypted family transfer"))
+                .also { result.success(true) }
+        } catch (_: ActivityNotFoundException) {
+            result.error("share_unavailable", "No sharing app is available on this phone.", null)
+        } catch (_: Exception) {
+            result.error("share_failed", "Could not prepare the encrypted transfer for sharing.", null)
         }
     }
 
