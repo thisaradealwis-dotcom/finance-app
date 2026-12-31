@@ -12,10 +12,18 @@ class Offer {
 }
 
 class FileReceipt {
-  FileReceipt(this.receipt, {required this.verified, this.fromBank = false});
+  FileReceipt(
+    this.receipt, {
+    required this.verified,
+    this.fromBank = false,
+    this.amountNeedsReview = false,
+    this.dateNeedsReview = false,
+  });
   final Receipt receipt;
   final bool verified;
   final bool fromBank;
+  final bool amountNeedsReview;
+  final bool dateNeedsReview;
 }
 
 class EmailMessage {
@@ -117,46 +125,52 @@ EmailFile? parseEmailFile(String text) {
           id.length > 256 ||
           sender is! String ||
           !validEmail(sender) ||
-          currency != 'LKR' ||
-          amount is! num ||
-          !amount.isFinite ||
-          amount <= 0 ||
-          date is! String ||
-          !validDate(date) ||
-          direction is! String ||
-          (direction != 'income' && direction != 'expense') ||
-          merchant is! String ||
-          merchant.length > 160 ||
-          category is! String ||
-          category.length > 80 ||
-          !isSafeReceiptEmailText(merchant) ||
-          !isSafeReceiptEmailText(category)) {
+          currency != 'LKR') {
         markUnread(unread, sender is String ? sender : '');
         continue;
       }
 
-      final cents = (amount * 100).round();
-      if (cents <= 0) {
-        markUnread(unread, sender);
-        continue;
-      }
+      final amountValid = amount is num &&
+          amount.isFinite &&
+          amount > 0 &&
+          (amount * 100).round() > 0;
+      final dateValid = date is String && validDate(date);
+      final merchantValid = merchant is String &&
+          merchant.length <= 160 &&
+          isSafeReceiptEmailText(merchant);
+      final categoryValid = category is String &&
+          category.length <= 80 &&
+          isSafeReceiptEmailText(category);
+      final cents = amountValid ? (amount * 100).round() : 0;
+      final parsedDate = dateValid
+          ? DateTime.utc(
+              int.parse((date as String).substring(0, 4)),
+              int.parse(date.substring(5, 7)),
+              int.parse(date.substring(8, 10)),
+            )
+          : DateTime.now();
 
       final receipt = Receipt(
         id: 'email-v3-$id',
         amountCents: cents,
-        date: DateTime.utc(
-          int.parse(date.substring(0, 4)),
-          int.parse(date.substring(5, 7)),
-          int.parse(date.substring(8, 10)),
-        ),
-        shop: merchant.trim().isEmpty ? sender : merchant.trim(),
-        category: category.trim().isEmpty ? 'Other' : category.trim(),
+        date: parsedDate,
+        shop: merchantValid && (merchant as String).trim().isNotEmpty
+            ? merchant.trim()
+            : sender,
+        category: categoryValid && (category as String).trim().isNotEmpty
+            ? category.trim()
+            : 'Other',
         moneyIn: direction == 'income',
       );
       imported[receipt.id] = FileReceipt(
         receipt,
         verified: raw['verified'] == true,
+        amountNeedsReview: !amountValid,
+        dateNeedsReview: !dateValid,
       );
+      if (!amountValid || !dateValid || !merchantValid || !categoryValid) {
+        markUnread(unread, sender);
+      }
     }
 
     final sorted = imported.values.toList()
