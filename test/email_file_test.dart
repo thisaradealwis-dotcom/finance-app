@@ -43,6 +43,7 @@ void main() {
           'direction': 'income',
           'date': '2026-12-29',
           'amount': 50000,
+          'currency': 'LKR',
           'sender': 'payroll@example.test',
           'merchant': 'Employer',
           'category': 'Salary',
