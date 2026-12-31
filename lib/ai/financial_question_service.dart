@@ -34,42 +34,6 @@ class FinancialQuestionService {
       return 'Ask about your income, spending, bills, debt, transfers, recurring payments or trends.';
     }
 
-rt 'financial_intelligence.dart';
-import 'financial_intelligence_v2.dart';
-
-/// Formats an integer cent amount with thousands separators and two decimals.
-String _formatCents(int cents) {
-  final absolute = cents.abs();
-  final wholeDigits = (absolute ~/ 100).toString();
-  final grouped = StringBuffer();
-  for (var index = 0; index < wholeDigits.length; index++) {
-    if (index > 0 && (wholeDigits.length - index) % 3 == 0) {
-      grouped.write(',');
-    }
-    grouped.write(wholeDigits[index]);
-  }
-  final fraction = (absolute % 100).toString().padLeft(2, '0');
-  final sign = cents < 0 ? '-' : '';
-  return '$sign$grouped.$fraction';
-}
-
-/// Local, deterministic question understanding for the Financial Advisor.
-///
-/// This layer recognises common ways people describe the same financial intent.
-/// It never sends a question or financial record to a remote service.
-class FinancialQuestionService {
-  const FinancialQuestionService();
-
-  String answer(
-    String question,
-    FinancialSnapshot snapshot, {
-    FinancialIntelligenceV2Snapshot? advanced,
-  }) {
-    final query = _normalise(question);
-    if (query.isEmpty) {
-      return 'Ask about your income, spending, bills, debt, transfers, recurring payments or trends.';
-    }
-
     if (_matches(query, [
       r'\bthis week\b', r'\blast week\b', r'\bweekly\b',
       r'\bthis year\b', r'\blast year\b', r'\byear to date\b',
