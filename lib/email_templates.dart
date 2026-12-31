@@ -308,7 +308,7 @@ EmailTemplateMatch? analyzeEmailTemplate({
   if (from == 'cdse-warrants@cds.lk') return const EmailTemplateMatch(
     templateId: 'cds_dividend_warrant_v1', kind: EmailDocumentKind.dividendEntitlement,
     summary: 'CDS dividend e-warrant and tax-certificate attachment',
-    note: 'Review the attachment locally; the email body does not contain the net remittance amount.',
+    note: 'The PDF is password-protected using the CDS account number. Ask the user to enter it for local import; do not derive, transmit or store it. The PDF contains the actual warrant/tax details and net remittance amount.',
   );
 
   if (from == 'documentation@nestorstockbrokers.lk') return const EmailTemplateMatch(
