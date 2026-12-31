@@ -65,10 +65,10 @@ void main() {
       links: [
         Link(id: 'out', account: 'A', description: 'Own account transfer',
             cents: 10000, moneyIn: false, date: '2026-12-01',
-            status: 'transfer', entryId: '', ref: ''),
+            status: 'transfer', entryId: '', ref: '', updatedAt: 1),
         Link(id: 'in', account: 'B', description: 'Own account transfer',
             cents: 10000, moneyIn: true, date: '2026-12-02',
-            status: 'transfer', entryId: '', ref: ''),
+            status: 'transfer', entryId: '', ref: '', updatedAt: 1),
       ],
       accounts: [],
       asOf: DateTime(2026, 12, 29),
