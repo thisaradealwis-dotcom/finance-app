@@ -193,7 +193,7 @@ function read1_(run, id, kind, address) {
     id: id,
     kind: kind,
     from: from,
-    subject: subject.slice(0, 200),
+    subject: hideSubjectIdentifiers_(from, subject).slice(0, 200),
     date: Utilities.formatDate(date, 'Asia/Colombo', 'yyyy-MM-dd'),
     verified: verified_(headers),
     text: hideNumbers_(text).slice(0, kind === 'offer' ? 600 : run.limit)
@@ -291,6 +291,19 @@ function hideNumbers_(text) {
   return text.replace(/\b\d(?:[ -]?\d){11,18}\b/g, function (number) {
     return 'xxxx' + number.replace(/\D/g, '').slice(-4);
   });
+}
+
+function hideSubjectIdentifiers_(from, subject) {
+  var value = hideNumbers_(subject);
+  if (from === 'noreply@waterboard.lk') {
+    value = value.replace(/\b\d{1,3}(?:\/\d{1,3}){3,5}\b/g, '****');
+  }
+  if (from === 'ebill@edl.lk' || from === 'ebill@ceb.lk') {
+    value = value.replace(/(^|[^\d])(\d{10})(?!\d)/g, function (whole, prefix) {
+      return prefix + '****';
+    });
+  }
+  return value;
 }
 
 function savePdfs_(id, date, from, parts, folder, have) {
