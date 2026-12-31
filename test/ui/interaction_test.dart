@@ -29,7 +29,8 @@ void main() {
         matching: find.byKey(const ValueKey('press-feedback-transform')),
       ),
     );
-    expect(pressTransform.transform.getMaxScaleOnAxis(), lessThan(1));
+    // The Z axis remains 1.0 for a 2D scale, so inspect the X scale.
+    expect(pressTransform.transform.storage[0], lessThan(1));
 
     await gesture.moveTo(Offset(center.dx + 220, center.dy + 180));
     await tester.pump(const Duration(milliseconds: 32));
