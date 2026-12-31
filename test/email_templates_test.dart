@@ -11,9 +11,9 @@ EmailTemplateMatch? parse(String sender, String text, {String subject = 'Financi
 void main() {
   test('iPay parses day-month-year transaction dates and transfer direction', () {
     final result = parse('noreply@ipayglobal.ai',
-      'Rs. 30,000.00 Transaction Date 06-12-2026 13:25:41 '
-      'Transaction ID 2026120607554000002 Type Fund Transfer '
-      'To Sample Person Remarks N/A Status SUCCESS')!;
+      'Rs. 30,000.00 | Transaction Date | 06-12-2026 13:25:41 '
+      '| Transaction ID | 2026120607554000002 | Type | Fund Transfer '
+      '| To | Sample Person | Remarks | N/A | Status | SUCCESS')!;
     expect(result.templateId, 'ipay_transaction_summary_v1');
     expect(result.receipt!.amountCents, 3000000);
     expect(result.receipt!.date, DateTime(2026, 12, 6));
@@ -23,9 +23,9 @@ void main() {
 
   test('iPay supports ISO dates and treats a bank payee as ambiguous bank payment', () {
     final result = parse('noreply@ipayglobal.ai',
-      'Rs. 5,550.00 Transaction Date 2026-11-24 14:09:41 '
-      'Transaction ID 105730280 Type Utility Bill Payment '
-      'To Sampath Bank Remarks N/A Status SUCCESS')!;
+      'Rs. 5,550.00 | Transaction Date | 2026-11-24 14:09:41 '
+      '| Transaction ID | 105730280 | Type | Utility Bill Payment '
+      '| To | Sampath Bank | Remarks | N/A | Status | SUCCESS')!;
     expect(result.receipt!.date, DateTime(2026, 11, 24));
     expect(result.receipt!.kind, ReceiptKind.bankPayment);
   });
