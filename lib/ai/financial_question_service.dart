@@ -166,7 +166,7 @@ class FinancialQuestionService {
     }
 
     if (_matches(query, [
-      r'\blargest category\b', r'\btop spending category\b',
+      r'\blargest category\b', r'\btop spending category\b', r'\bhighest spending category\b',
       r'\bwhere (?:do|does) (?:i|my money) spend\b',
       r'\bwhat do i spend most on\b', r'\bmost expensive category\b',
     ])) {
@@ -204,8 +204,7 @@ class FinancialQuestionService {
 
   static String _normalise(String value) => value
       .toLowerCase()
-      .replaceAll(RegExp(r'[^\p{L}\p{N}\s]'.replaceAll(r'\p{L}', 'A-Za-z').replaceAll(r'\p{N}', '0-9')), ' ')
-      .replaceAll(RegExp(r'\s+'), ' ')
+      .replaceAll(RegExp(r'[.,?!;:()]+'), ' ')
       .trim();
 
   static bool _matches(String query, List<String> patterns) =>
