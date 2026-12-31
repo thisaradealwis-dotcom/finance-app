@@ -72,7 +72,7 @@ The feature branch is stacked on the on-device Advisor foundation. The current b
 
 ## Current integrated validation gate — 30 Dec 2026
 
-This branch now includes SQLCipher/encrypted recovery, the on-device Advisor foundation, and Financial Intelligence V2. The CI workflow builds both core and Gemini variants, audits their permissions/manifests, and exercises migration plus AI smoke flows. This exact branch head still needs a fresh full CI pass; the previous build failure was caused by the missing LiteRT-LM Gradle dependency, which has now been added to the combined workflow.
+This branch now includes SQLCipher/encrypted recovery, the on-device Advisor foundation, and Financial Intelligence V2. The CI workflow builds one APK containing the Gemini Nano and LiteRT-LM runtime integrations, audits its permissions/manifests, and exercises Android startup and AI fallback flows. This exact branch head still needs a fresh full CI pass; the previous build failure was caused by the missing LiteRT-LM Gradle dependency, which has now been added to the combined workflow.
 
 
 ## On-device model integration — 31 Dec 2026
