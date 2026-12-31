@@ -45,6 +45,7 @@ class MainActivity : FlutterActivity() {
     private var notifying: MethodChannel.Result? = null
     private var saving: MethodChannel.Result? = null
     private var savingText = ""
+    private var savedTransferUri: Uri? = null
     private var opening: MethodChannel.Result? = null
     private var pendingSharedEmail: String? = null
     private var shareChannel: MethodChannel? = null
@@ -243,6 +244,7 @@ class MainActivity : FlutterActivity() {
                     )
                     "open" -> openFile(result)
                     "lastSaved" -> result.success(settings().getLong("lastBackup", 0L))
+                    "shareSaved" -> shareSavedFile(result)
                     else -> result.notImplemented()
                 }
             }
@@ -563,6 +565,29 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    /** Shares only the encrypted file saved by the user through the document picker. */
+    private fun shareSavedFile(result: MethodChannel.Result) {
+        val uri = savedTransferUri
+        if (uri == null) {
+            result.error("no_saved_transfer", "Create and save an encrypted backup before sharing it.", null)
+            return
+        }
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "application/json"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = ClipData.newUri(contentResolver, "Encrypted finance backup", uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            startActivity(Intent.createChooser(send, "Share encrypted finance backup"))
+            result.success(true)
+        } catch (_: ActivityNotFoundException) {
+            result.error("share_unavailable", "No compatible sharing app is available on this phone.", null)
+        } catch (_: Exception) {
+            result.error("share_failed", "The encrypted backup could not be shared.", null)
+        }
+    }
+
     private fun openFile(result: MethodChannel.Result) {
         if (opening != null) {
             result.error("busy", "Already choosing a file", null)
@@ -595,7 +620,10 @@ class MainActivity : FlutterActivity() {
                     ?: throw IllegalStateException("The file could not be written")
                 stream.use { it.write(text.toByteArray()) }
                 settings().edit().putLong("lastBackup", System.currentTimeMillis()).apply()
-                runOnUiThread { result.success(true) }
+                runOnUiThread {
+                    savedTransferUri = uri
+                    result.success(true)
+                }
             } catch (_: Exception) {
                 runOnUiThread { result.error("failed", "The selected file could not be saved.", null) }
             }
