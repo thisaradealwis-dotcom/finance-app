@@ -48,6 +48,9 @@ class MainActivity : FlutterActivity() {
     private var pendingSharedEmail: String? = null
     private var shareChannel: MethodChannel? = null
     private val databaseKeyCode = 4107
+    private val advisorModelPickCode = 4108
+    private var advisorModelPickResult: MethodChannel.Result? = null
+    private var advisorAiBridge: AdvisorAiBridge? = null
     private var databaseKeyResult: MethodChannel.Result? = null
     private var pendingDatabaseKeyManager: DatabaseKeyManager? = null
     private var pendingDatabaseExists = false
@@ -57,6 +60,8 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         forgetPickedStatement()
+        advisorAiBridge?.close()
+        advisorAiBridge = null
         super.onDestroy()
     }
 
@@ -109,6 +114,36 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         PDFBoxResourceLoader.init(applicationContext)
+        advisorAiBridge = AdvisorAiBridge(applicationContext)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/advisor_ai")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "pickLiteRtModel" -> pickLiteRtModel(result)
+                    "geminiStatus", "geminiDownload", "geminiGenerate",
+                    "liteRtStatus", "liteRtGenerate" -> {
+                        val bridge = advisorAiBridge
+                        if (bridge == null) {
+                            result.error("unavailable", "On-device AI is unavailable.", null)
+                        } else {
+                            bridge.execute(call.method, call.arguments) { outcome ->
+                                runOnUiThread {
+                                    outcome.fold(
+                                        onSuccess = { result.success(it) },
+                                        onFailure = { error ->
+                                            result.error(
+                                                "advisor_ai_failed",
+                                                error.message ?: "The on-device model could not complete the request.",
+                                                null,
+                                            )
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         shareChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/share")
         shareChannel?.setMethodCallHandler { call, result ->
             when (call.method) {
@@ -595,7 +630,93 @@ class MainActivity : FlutterActivity() {
         }.start()
     }
 
+    private fun pickLiteRtModel(result: MethodChannel.Result) {
+        if (advisorModelPickResult != null) {
+            result.error("busy", "A model file selection is already open.", null)
+            return
+        }
+        advisorModelPickResult = result
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        try {
+            startActivityForResult(intent, advisorModelPickCode)
+        } catch (_: ActivityNotFoundException) {
+            advisorModelPickResult = null
+            result.error("picker_unavailable", "No file picker is available on this device.", null)
+        }
+    }
+
+    private fun importLiteRtModel(uri: Uri, result: MethodChannel.Result) {
+        Thread {
+            val directory = File(filesDir, "advisor_models")
+            val temporary = File(directory, "selected.litertlm.tmp")
+            val destination = File(directory, "selected.litertlm")
+            val previous = File(directory, "selected.litertlm.previous")
+            try {
+                directory.mkdirs()
+                val name = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+                    ?: ""
+                require(name.lowercase().endsWith(".litertlm")) {
+                    "Select a .litertlm model file."
+                }
+                val input = contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("The selected model file could not be opened.")
+                var total = 0L
+                val buffer = ByteArray(64 * 1024)
+                try {
+                    input.use { source ->
+                        temporary.outputStream().buffered().use { output ->
+                            while (true) {
+                                val count = source.read(buffer)
+                                if (count < 0) break
+                                total += count
+                                require(total <= 2L * 1024 * 1024 * 1024) {
+                                    "The model file exceeds the 2 GB import limit."
+                                }
+                                output.write(buffer, 0, count)
+                            }
+                        }
+                    }
+                } finally {
+                    buffer.fill(0)
+                }
+                require(total > 0L) { "The selected model file is empty." }
+                previous.delete()
+                if (destination.exists() && !destination.renameTo(previous)) {
+                    throw IllegalStateException("The existing model could not be safely replaced.")
+                }
+                if (!temporary.renameTo(destination)) {
+                    if (previous.exists()) previous.renameTo(destination)
+                    throw IllegalStateException("The new model could not be installed.")
+                }
+                previous.delete()
+                runOnUiThread { result.success(mapOf("status" to "model_ready", "modelBytes" to total)) }
+            } catch (error: Exception) {
+                temporary.delete()
+                runOnUiThread {
+                    result.error(
+                        "model_import_failed",
+                        error.message ?: "The model file could not be imported.",
+                        null,
+                    )
+                }
+            }
+        }.start()
+    }
+
     override fun onActivityResult(code: Int, resultCode: Int, data: Intent?) {
+        if (code == advisorModelPickCode) {
+            val pending = advisorModelPickResult
+            advisorModelPickResult = null
+            val uri = if (resultCode == RESULT_OK) data?.data else null
+            if (pending != null) {
+                if (uri == null) pending.success(false) else importLiteRtModel(uri, pending)
+            }
+            return
+        }
         if (code == saveCode || code == openCode) {
             val uri = if (resultCode == RESULT_OK) data?.data else null
             if (code == saveCode) writeBackup(uri) else readBackup(uri)
