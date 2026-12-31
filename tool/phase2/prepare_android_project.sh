@@ -45,3 +45,8 @@ android {
     }
 }
 GRADLE
+
+# The POC build also compiles the production MainActivity and its on-device AI bridge.
+grep -q 'com.google.mlkit:genai-prompt:1.0.0' "$GRADLE"
+grep -q 'com.google.ai.edge.litertlm:litertlm-android:0.21.0' "$GRADLE"
+grep -q 'minSdk = 26' "$GRADLE"
