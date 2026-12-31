@@ -246,7 +246,6 @@ void main() {
       databasePath,
       billDirectory,
       databaseKey,
-      activeDatabase: encrypted,
     );
     expect(await retainedLegacy.exists(), isFalse);
     expect(
