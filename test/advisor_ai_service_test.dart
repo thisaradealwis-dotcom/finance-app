@@ -47,7 +47,7 @@ void main() {
       throwsArgumentError,
     );
     await expectLater(
-      const AdvisorAiService().classifyQuestion(AdvisorModelProvider.liteRtLm, 'x' * 1001),
+      const AdvisorAiService().classifyQuestion(AdvisorModelProvider.liteRtLm, List<String>.filled(1001, 'x').join()),
       throwsArgumentError,
     );
     expect(called, isFalse);
