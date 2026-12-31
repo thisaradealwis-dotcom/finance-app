@@ -46,11 +46,15 @@ Turn the existing local ledger, statement links, bills and financial-account rec
    - Do not combine potentially overlapping bills and recurring candidates into one net forecast.
    - Keep estimates explicitly labelled as estimates.
 
-6. Offline Q&A and model explanations
-   - Expand deterministic English Q&A for subscriptions, transfers, debt, spending changes and unusual amounts.
-   - Add only new engine-owned insight IDs and numeric evidence keys to Gemini Nano and LiteRT-LM allowlists.
-   - Do not send user questions, raw transaction rows, merchant/category labels, notes, provider names, account names, SMS/email content or identifiers to either model.
-   - No cloud inference or financial-data upload.
+6. Offline Q&A and on-device language models
+   - The deterministic question service handles supported intents first. It is expanded with everyday English wording and local Sinhala/Tamil category matching.
+   - Gemini Nano is accessed through ML Kit GenAI Prompt API and Android AICore. The app checks availability and offers an explicit download action when the device reports the model as downloadable. It is unavailable on unsupported devices and Android versions below API 26.
+   - LiteRT-LM is accessed through the Kotlin Engine API. The user imports a trusted `.litertlm` file from local storage; the file is copied into the app's private files directory and loaded on-device. No model is bundled in the APK or downloaded by this app.
+   - If deterministic parsing cannot confidently identify a question, the selected available local model receives only the current question text and a fixed intent-classification instruction. No ledger rows, balances, transaction identifiers, account names, merchant history, categories, notes, SMS/email content or statement data are included in the prompt.
+   - Model output is parsed against a fixed allowlist. A proposed category is accepted only if it exactly matches a category already present in the local ledger. Invalid or unknown output is rejected.
+   - The model does not calculate amounts, classify transactions, make payments or change records. All financial values and answers are produced by the deterministic Dart services using local data.
+   - If neither model is available or inference fails, recognised deterministic questions continue to work and unknown questions return a safe fallback.
+   - No cloud inference or financial-data upload is used. The user question itself is processed locally by Gemini Nano/AICore or the imported LiteRT-LM model.
 
 ## Validation
 
@@ -69,3 +73,14 @@ The feature branch is stacked on the on-device Advisor foundation. The current b
 ## Current integrated validation gate — 30 Dec 2026
 
 This branch now includes SQLCipher/encrypted recovery, the on-device Advisor foundation, and Financial Intelligence V2. The CI workflow builds both core and Gemini variants, audits their permissions/manifests, and exercises migration plus AI smoke flows. This exact branch head still needs a fresh full CI pass; the previous build failure was caused by the missing LiteRT-LM Gradle dependency, which has now been added to the combined workflow.
+
+
+## On-device model integration — 31 Dec 2026
+
+- Added the Android method-channel bridge for Gemini Nano and LiteRT-LM.
+- Gemini Nano availability, explicit model download, and local text generation use ML Kit GenAI Prompt API 1.0.0.
+- LiteRT-LM uses the Kotlin Engine API. A user-selected `.litertlm` file is copied atomically into private app storage; inference reuses a loaded engine until the selected model file changes.
+- The Advisor now tries deterministic parsing first and invokes an available local model only when the question is not confidently recognised.
+- Model output is limited to approved intent names and locally verified category names. The model never supplies financial amounts.
+- Added unit tests for model-intent allowlisting, malformed output rejection, local category grounding, everyday question wording and Sinhala category matching.
+- This implementation is not considered validated until the latest Android CI run passes and device-level Gemini Nano / LiteRT-LM inference has been exercised on supported hardware. Emulator tests can validate channel/build/fallback behavior but cannot prove that Gemini Nano is available on every handset.
