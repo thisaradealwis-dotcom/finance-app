@@ -642,6 +642,11 @@ class _EmailScreenState extends State<EmailScreen> {
           Text(analysis.summary, style: const TextStyle(fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),
           Text('${message.from} · ${message.date}', style: Theme.of(context).textTheme.bodySmall),
+          if (!message.verified) Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text('Sender not verified by Gmail. Check the original message before relying on these details.',
+                style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          ),
           for (final detail in details) Padding(
             padding: const EdgeInsets.only(top: 3),
             child: Text(detail),
@@ -730,7 +735,7 @@ class _EmailScreenState extends State<EmailScreen> {
   Widget build(BuildContext context) {
     final file = _file;
     final rows = <Widget>[
-      const Text('The importer reads selected finance emails in your Google account and writes an email export to Google Drive. The export is not end-to-end encrypted and contains financial information. Keep the Drive folder private and do not share the file. Email extraction and classification in this app use local rules; no Gemini or cloud AI call is used by the app or importer. A future direct Gmail-to-phone import is still needed to remove the plaintext Drive intermediate file.'),
+      const Text('The importer reads selected finance emails in your Google account and writes an email export to Google Drive. The export is not end-to-end encrypted and contains financial information. Keep the Drive folder private and do not share the file. Email extraction and classification in this app use local rules; no AI service is called by the app or importer. A future direct Gmail-to-phone import is still needed to remove the plaintext Drive intermediate file.'),
       CheckboxListTile(
         contentPadding: EdgeInsets.zero,
         value: _driveExportAcknowledged,
