@@ -185,6 +185,13 @@ class _EmailScreenState extends State<EmailScreen> {
     super.dispose();
   }
 
+  Future<String> _liabilitySourceFingerprint(Receipt receipt) async {
+    final digest = await Sha256().hash(utf8.encode(
+      '${receipt.id}|${receipt.amountCents}|${receipt.kind.name}',
+    ));
+    return 'email-${base64UrlEncode(digest.bytes).replaceAll('=', '')}';
+  }
+
   /// Finds which receipts are already recorded.
   Future<void> _check() async {
     final ids = await widget.store.allIds();
@@ -202,6 +209,16 @@ class _EmailScreenState extends State<EmailScreen> {
             fromStatement(links, r.receipt.amountCents, r.receipt.date))
           r.receipt.id
     };
+    for (final item in _receipts) {
+      final receipt = item.receipt;
+      if (receipt.kind != ReceiptKind.cardRepayment &&
+          receipt.kind != ReceiptKind.loanRepayment) continue;
+      if (await widget.store.hasLiabilityPayment(
+        await _liabilitySourceFingerprint(receipt),
+      )) {
+        _added.add(receipt.id);
+      }
+    }
   }
 
   /// Runs one step at a time and shows what went wrong.
@@ -320,11 +337,7 @@ class _EmailScreenState extends State<EmailScreen> {
   }
 
   Future<void> _matchLiabilityReceipt(Receipt receipt) async {
-    final digest = await Sha256().hash(utf8.encode(
-      '${receipt.id}|${receipt.amountCents}|${receipt.kind.name}',
-    ));
-    final fingerprint = base64UrlEncode(digest.bytes).replaceAll('=', '');
-    final sourceFingerprint = 'email-$fingerprint';
+    final sourceFingerprint = await _liabilitySourceFingerprint(receipt);
     if (await widget.store.hasLiabilityPayment(sourceFingerprint)) {
       if (mounted) setState(() => _added.add(receipt.id));
       return;
