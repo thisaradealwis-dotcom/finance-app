@@ -198,6 +198,13 @@ void main() {
     expect(isSafeReceiptEmailText(safe), isTrue);
   });
 
+  test('redacts account identifiers embedded in utility bill subjects', () {
+    final ceb = redactSensitiveEmailSubject('ebill@ceb.lk', 'CEB e-Bill - 3822010707');
+    final water = redactSensitiveEmailSubject('noreply@waterboard.lk', 'NWSDB e-Bill - 10/43/388/587/15');
+    expect(ceb, isNot(contains('3822010707')));
+    expect(water, isNot(contains('10/43/388/587/15')));
+  });
+
   test('known financial sender registry is limited to observed addresses', () {
     expect(isKnownFinancialEmailSender('WEB.JMS@KEELLS.COM'), isTrue);
     expect(isKnownFinancialEmailSender('unknown@example.com'), isFalse);
