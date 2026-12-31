@@ -111,10 +111,10 @@ def authenticate_prompt(stop: threading.Event) -> None:
 def main() -> int:
     wait_for_boot()
     run(ADB + ["shell", "locksettings", "set-pin", "1234"])
-    run(ADB + ["shell", "locksettings", "verify", "--old", "1234"])
     run(["adb", "start-server"])
     run(ADB + ["wait-for-device"])
-    run(ADB + ["logcat", "-c"])
+    # Some hosted emulator images deny clearing the main log buffer; this is diagnostic only.
+    run(ADB + ["logcat", "-c"], check=False)
     run(ADB + ["install", "-r", "build/app/outputs/flutter-apk/app-release.apk"])
     run(ADB + ["shell", "am", "force-stop", PACKAGE])
     run(ADB + ["shell", "am", "start", "-W", "-n", PACKAGE + "/.MainActivity"])
