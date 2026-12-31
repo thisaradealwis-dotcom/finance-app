@@ -276,15 +276,15 @@ function isOneTimeCode_(subject, text) {
 // Full card and account numbers are not needed: keep the last four digits.
 function hideNumbers_(text) {
   // Redact labelled personal identifiers before exporting message text.
-  text = text.replace(/\b(?:from\s+)?account\s*(?:number|no\.?|#)?\s*[:#-]?\s*["']?([\d/ -]{6,24})/gi,
+  text = text.replace(/\b(?:from\s+)?account\s*(?:number|no\.?|#)?\s*[|:#-]?\s*["']?([\d/ -]{6,24})/gi,
     function (whole, number) {
       var digits = number.replace(/\D/g, '');
       return digits.length < 6 ? whole : 'account ****' + digits.slice(-4);
     });
-  text = text.replace(/\b(?:mobile|phone|contact)\s*(?:number|no\.?)?\s*[:#-]?\s*["']?(\d{9,12})/gi,
+  text = text.replace(/\b(?:mobile|phone|contact)\s*(?:number|no\.?)?\s*[|:#-]?\s*["']?(\d{9,12})/gi,
     function (whole, number) { return 'phone ****' + number.slice(-4); });
-  text = text.replace(/\b(?:user|customer|cardholder|account holder)\s+name\s*[:\-]?\s*[^|\n]+/gi, 'Name: [redacted]');
-  text = text.replace(/\b(?:user\s+location|vehicle\s+number|vehicle\s+registration|service\s+address|billing\s+address|residential\s+address)\s*[:\-]?\s*[^|\n]+/gi, 'Personal detail: [redacted]');
+  text = text.replace(/\b(?:user|customer|cardholder|account holder)\s+name\s*[|:\-]?\s*[^|\n]+/gi, 'Name: [redacted]');
+  text = text.replace(/\b(?:user\s+location|vehicle\s+number|vehicle\s+registration|service\s+address|billing\s+address|residential\s+address)\s*[|:\-]?\s*[^|\n]+/gi, 'Personal detail: [redacted]');
   text = text.replace(/[^|\n]*\b(?:password|passphrase)\b[^|\n]*/gi, '[password instructions removed]');
   text = text.replace(/\bDear\s+[^,\n]+/gi, 'Dear customer');
   // The message ID, not a long financial identifier, is used for de-duplication.
