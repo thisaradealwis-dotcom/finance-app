@@ -79,14 +79,14 @@ class Receipt {
 String redactSensitiveEmailIdentifiers(String text) {
   var value = text;
   value = value.replaceAllMapped(
-    RegExp(r'\b(?:from\s+)?account\s*(?:number|no\.?|#)?\s*[:#-]?\s*["\x27]?([\d/ -]{6,24})', caseSensitive: false),
+    RegExp(r'\b(?:from\s+)?account\s*(?:number|no\.?|#)?\s*[|:#-]?\s*["\x27]?([\d/ -]{6,24})', caseSensitive: false),
     (m) {
       final digits = m.group(1)!.replaceAll(RegExp(r'\D'), '');
       return digits.length < 6 ? m.group(0)! : 'account ****' + digits.substring(digits.length - 4);
     },
   );
   value = value.replaceAllMapped(
-    RegExp(r'\b(?:mobile|phone|contact)\s*(?:number|no\.?)?\s*[:#-]?\s*["\x27]?(\d{9,12})', caseSensitive: false),
+    RegExp(r'\b(?:mobile|phone|contact)\s*(?:number|no\.?)?\s*[|:#-]?\s*["\x27]?(\d{9,12})', caseSensitive: false),
     (m) => 'phone ****' + m.group(1)!.substring(m.group(1)!.length - 4),
   );
   value = value.replaceAllMapped(
@@ -94,11 +94,11 @@ String redactSensitiveEmailIdentifiers(String text) {
     (m) => 'CARD ****' + m.group(0)!.replaceAll(RegExp(r'\D'), '').substring(m.group(0)!.replaceAll(RegExp(r'\D'), '').length - 4),
   );
   value = value.replaceAll(
-    RegExp(r'\b(?:user|customer|cardholder|account holder)\s+name\s*[:\-]?\s*[^|\n]+', caseSensitive: false),
+    RegExp(r'\b(?:user|customer|cardholder|account holder)\s+name\s*[|:\-]?\s*[^|\n]+', caseSensitive: false),
     'Name: [redacted]',
   );
   value = value.replaceAll(
-    RegExp(r'\b(?:user\s+location|vehicle\s+number|vehicle\s+registration)\s*[:\-]?\s*[^|\n]+', caseSensitive: false),
+    RegExp(r'\b(?:user\s+location|vehicle\s+number|vehicle\s+registration|cashier\s+id)\s*[:\-]?\s*[^|\n]+', caseSensitive: false),
     'Personal detail: [redacted]',
   );
   value = value.replaceAll(
@@ -107,7 +107,7 @@ String redactSensitiveEmailIdentifiers(String text) {
   );
   value = value.replaceAll(RegExp(r'\bDear\s+[^,\n]+', caseSensitive: false), 'Dear customer');
   value = value.replaceAll(
-    RegExp(r'\b(?:service|billing|store|residential)\s+address\s*[:\-]?\s*[^|\n]+', caseSensitive: false),
+    RegExp(r'\b(?:service|billing|store|residential)\s+address\s*[|:\-]?\s*[^|\n]+', caseSensitive: false),
     'Address: [redacted]',
   );
   return value;
