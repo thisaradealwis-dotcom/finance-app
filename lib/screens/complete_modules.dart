@@ -58,7 +58,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
       final rows = await widget.store.all();
       if (!mounted) return;
       setState(() {
-        _entries = rows.where((e) => !e.deleted).toList()
+        _entries = rows.where((e) => !e.deleted && !_mutatingIds.contains(e.id)).toList()
           ..sort((a, b) => b.date.compareTo(a.date));
         _hasLoaded = true;
         _loading = false;
