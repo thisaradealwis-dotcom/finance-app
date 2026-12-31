@@ -19,13 +19,14 @@ void main() {
     final target = find.byType(PressableSurface);
     final center = tester.getCenter(target);
     final gesture = await tester.startGesture(center);
-    await tester.pump(const Duration(milliseconds: 16));
-    expect(find.byType(Transform), findsWidgets);
-    final pressTransform = tester.widget<Transform>(find.byType(Transform).first);
+    await tester.pump(const Duration(milliseconds: 32));
+    final pressTransform = tester.widget<Transform>(
+      find.descendant(of: target, matching: find.byType(Transform)).first,
+    );
     expect(pressTransform.transform.getMaxScaleOnAxis(), lessThan(1));
 
     await gesture.moveTo(Offset(center.dx + 220, center.dy + 180));
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 32));
     await gesture.up();
     await tester.pumpAndSettle();
     expect(taps, 0);
@@ -47,6 +48,13 @@ void main() {
       ),
     ));
     expect(find.bySemanticsLabel('Save transaction'), findsOneWidget);
+    expect(tester.getSemantics(find.byType(PressableSurface)), matchesSemantics(
+      label: 'Save transaction',
+      isButton: true,
+      hasEnabledState: true,
+      isEnabled: true,
+      hasTapAction: true,
+    ));
     semantics.dispose();
   });
 }
