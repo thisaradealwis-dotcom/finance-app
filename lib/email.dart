@@ -17,6 +17,9 @@ enum ReceiptKind {
 
   /// A loan or lease instalment; principal and interest need separate treatment.
   loanRepayment,
+
+  /// A gateway acknowledgement that still requires settlement confirmation.
+  pendingPayment,
 }
 
 /// Classifies payment intent without creating an accounting entry.
@@ -70,6 +73,29 @@ class Receipt {
         note: shop,
         updatedAt: DateTime.now().millisecondsSinceEpoch,
       );
+}
+
+/// Redacts identifiers that are not needed for local transaction extraction.
+String redactSensitiveEmailIdentifiers(String text) {
+  var value = text;
+  value = value.replaceAllMapped(
+    RegExp(r'\b(?:from\s+)?account\s*(?:number|no\.?|#)?\s*[:#-]?\s*["\x27]?(\d{6,18})', caseSensitive: false),
+    (m) => 'account ****' + m.group(1)!.substring(m.group(1)!.length - 4),
+  );
+  value = value.replaceAllMapped(
+    RegExp(r'\b(?:mobile|phone|contact)\s*(?:number|no\.?)?\s*[:#-]?\s*["\x27]?(\d{9,12})', caseSensitive: false),
+    (m) => 'phone ****' + m.group(1)!.substring(m.group(1)!.length - 4),
+  );
+  value = value.replaceAllMapped(
+    RegExp(r'(?<!\d)(?:\d[ -]?){13,19}(?!\d)'),
+    (m) => 'CARD ****' + m.group(0)!.replaceAll(RegExp(r'\D'), '').substring(m.group(0)!.replaceAll(RegExp(r'\D'), '').length - 4),
+  );
+  value = value.replaceAll(RegExp(r'\bDear\s+[^,\n]+', caseSensitive: false), 'Dear customer');
+  value = value.replaceAll(
+    RegExp(r'\b(?:service|billing|store|residential)\s+address\s*[:\-]?\s*[^|\n]+', caseSensitive: false),
+    'Address: [redacted]',
+  );
+  return value;
 }
 
 /// Reject shared content that looks like a credential or security message.
