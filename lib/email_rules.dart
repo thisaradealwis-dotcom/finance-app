@@ -210,6 +210,15 @@ SortedEmail sortEmail(EmailFile file, SenderChoices choices) {
       sorted.manual.add(message);
       continue;
     }
+    final rule = status == approved ? choices.rules[message.from] : null;
+    final receipt = rule == null ? null : applyRule(rule, message);
+    if (receipt != null) {
+      if (seenReceiptIds.add(receipt.id)) {
+        sorted.receipts.add(FileReceipt(receipt, verified: message.verified, sender: message.from));
+      }
+      continue;
+    }
+
     if (isKnownFinancialEmailSender(message.from)) {
       sorted.manual.add(message);
       continue;
@@ -218,13 +227,7 @@ SortedEmail sortEmail(EmailFile file, SenderChoices choices) {
       sorted.waiting[message.from] = (sorted.waiting[message.from] ?? 0) + 1;
       continue;
     }
-    final rule = choices.rules[message.from];
-    final receipt = rule == null ? null : applyRule(rule, message);
-    if (receipt != null) {
-      sorted.receipts.add(FileReceipt(receipt, verified: message.verified, sender: message.from));
-    } else {
-      sorted.manual.add(message);
-    }
+    sorted.manual.add(message);
   }
 
   sorted.receipts.sort((a, b) => b.receipt.date.compareTo(a.receipt.date));
