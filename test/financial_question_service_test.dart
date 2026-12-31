@@ -49,6 +49,15 @@ void main() {
     expect(answer, contains('expenses total LKR 1,000.00'));
   });
 
+  test('answers income-only and expense-only month questions precisely', () {
+    final snapshot = basicSnapshot();
+    final income = questions.answer('How much did I earn this month?', snapshot);
+    final expenses = questions.answer('What were my expenses last month?', snapshot);
+    expect(income, contains('income totals LKR 2,000.00'));
+    expect(income, isNot(contains('expenses total')));
+    expect(expenses, contains('expenses totalled LKR 0.00'));
+    expect(expenses, isNot(contains('income')));
+  });
   test('answers category-specific spending questions', () {
     final answer = questions.answer('How much did I spend on Food?', basicSnapshot());
     expect(answer, contains('Food'));
