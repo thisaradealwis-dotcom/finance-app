@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../ui/interaction.dart';
 
@@ -42,6 +43,8 @@ class TransactionsScreen extends StatefulWidget {
 class _TransactionsScreenState extends State<TransactionsScreen> {
   List<Entry> _entries = [];
   bool _loading = true;
+  bool _hasLoaded = false;
+  final Set<String> _mutatingIds = {};
   String _filter = 'All';
   String _query = '';
 
@@ -52,20 +55,21 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
+    if (!_hasLoaded) setState(() => _loading = true);
     try {
       final rows = await widget.store.all();
       if (!mounted) return;
       setState(() {
         _entries = rows.where((e) => !e.deleted).toList()
           ..sort((a, b) => b.date.compareTo(a.date));
+        _hasLoaded = true;
         _loading = false;
       });
     } catch (_) {
       if (mounted) {
         setState(() => _loading = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not load transactions.')),
+          const SnackBar(content: Text('Could not refresh transactions. Previously loaded records remain visible.')),
         );
       }
     }
@@ -100,9 +104,26 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         ],
       ),
     );
-    if (yes != true) return;
-    await widget.store.delete(entry.id);
-    if (mounted) _load();
+    if (yes != true || _mutatingIds.contains(entry.id)) return;
+    setState(() => _mutatingIds.add(entry.id));
+    try {
+      await widget.store.delete(entry.id);
+      if (!mounted) return;
+      setState(() {
+        _entries.removeWhere((row) => row.id == entry.id);
+        _mutatingIds.remove(entry.id);
+      });
+      HapticFeedback.mediumImpact();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Transaction deleted.')),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _mutatingIds.remove(entry.id));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not delete the transaction. Your records were kept.')),
+      );
+    }
   }
 
   @override
@@ -151,8 +172,14 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
           ),
         ),
         Expanded(
-          child: _loading
-              ? const Center(child: CircularProgressIndicator())
+          child: _loading && !_hasLoaded
+              ? ListView(padding: const EdgeInsets.all(16), children: const [
+                  FinanceSkeleton(height: 52), SizedBox(height: 10),
+                  FinanceSkeleton(height: 76), SizedBox(height: 8),
+                  FinanceSkeleton(height: 76), SizedBox(height: 8),
+                  FinanceSkeleton(height: 76), SizedBox(height: 8),
+                  FinanceSkeleton(height: 76),
+                ])
               : RefreshIndicator(
                   onRefresh: _load,
                   child: rows.isEmpty
