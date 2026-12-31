@@ -143,7 +143,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
             final modelName = provider == AdvisorModelProvider.geminiNano
                 ? 'Gemini Nano'
                 : 'LiteRT-LM';
-            answer = '$answer\\n\\nQuestion intent interpreted locally by $modelName. Financial calculations remain deterministic.';
+            answer = '$answer\n\nQuestion intent interpreted locally by $modelName. Financial calculations remain deterministic.';
           } else {
             answer = '$answer\\n\\nThe on-device model could not map the question to a supported topic. Try a clearer question or another wording.';
           }
