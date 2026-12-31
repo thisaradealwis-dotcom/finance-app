@@ -79,7 +79,9 @@ class _EmailScreenState extends State<EmailScreen> {
   /// An approved sender no rule reads: the user types the amount.
   Future<void> _typeAmount(EmailMessage m) async {
     final paymentKind = classifyEmailReceiptKind(m.text, payee: m.from);
-    var classificationConfirmed = paymentKind == ReceiptKind.spend;
+    var classificationConfirmed = paymentKind == ReceiptKind.spend ||
+        paymentKind == ReceiptKind.cardRepayment ||
+        paymentKind == ReceiptKind.loanRepayment;
     var typed = '';
     var moneyIn = false;
     var senderConfirmed = m.verified;
