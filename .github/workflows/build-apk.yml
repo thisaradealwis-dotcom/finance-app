@@ -54,14 +54,13 @@ jobs:
       # Generates the android/ folder. Existing files are not overwritten.
       - run: flutter create --platforms=android --org com.thisara --project-name finance_app .
 
-      # The app remains installable from API 24. Gemini Nano is guarded at
-      # runtime on API 26+; LiteRT-LM and deterministic Q&A remain available
-      # below that level. The manifest explicitly overrides only this library.
-      - name: Preserve API 24 compatibility with guarded Gemini Nano
+      # ML Kit GenAI Prompt requires Android API 26+. Do not override the
+      # library's minimum SDK requirement; this app targets API 26 and newer.
+      - name: Set minimum Android API for on-device Gemini Nano
         run: |
           G=android/app/build.gradle.kts
-          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/' "$G"
-          grep -q 'minSdk = 24' "$G"
+          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 26/' "$G"
+          grep -q 'minSdk = 26' "$G"
 
       - name: Enforce isolated feature branch scope
         if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'feature/')
