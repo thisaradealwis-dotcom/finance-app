@@ -59,7 +59,7 @@ int? _money(String s) {
 }
 
 int? _amount(String body, String label) {
-  final pattern = RegExp.escape(label) + r'\s*[:\-]?\s*(?:LKR|Rs\.?)?\s*([\d,]+(?:\.\d{1,2})?)';
+  final pattern = RegExp.escape(label) + r'\s*[:|\-]?\s*(?:LKR|Rs\.?)?\s*([\d,]+(?:\.\d{1,2})?)';
   final m = RegExp(pattern, caseSensitive: false).firstMatch(body);
   return m == null ? null : _money(m.group(1)!);
 }
@@ -127,7 +127,7 @@ EmailTemplateMatch? analyzeEmailTemplate({
 
   if (from == 'noreply@ipayglobal.ai') {
     final type = _field(body, 'Type'), payee = _field(body, 'To'), status = _field(body, 'Status');
-    final m = RegExp(r'(?:LKR|Rs\.?)\s*([\d,]+(?:\.\d{1,2})?)\s+Transaction Date', caseSensitive: false).firstMatch(body);
+    final m = RegExp(r'(?:LKR|Rs\.?)\s*([\d,]+(?:\.\d{1,2})?)\s*\|?\s*Transaction Date', caseSensitive: false).firstMatch(body);
     final amount = m == null ? null : _money(m.group(1)!);
     final date = _dateAfter(body, 'Transaction Date');
     if (type == null || payee == null || amount == null || date == null || status?.toUpperCase() != 'SUCCESS') return null;
