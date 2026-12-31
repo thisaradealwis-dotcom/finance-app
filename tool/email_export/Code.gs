@@ -13,10 +13,10 @@
 var SENDERS = {
   receipt: ['support@pickme.lk', 'noreply@ipayglobal.ai'],
   finance: [
-    'web.jms@keells.com', 'ebill@edl.lk', 'noreply@waterboard.lk',
+    'web.jms@keells.com', 'ebill@edl.lk', 'ebill@ceb.lk', 'noreply@waterboard.lk',
     'noreply-pay@ceb.lk', 'commercial_bk@combank.net', 'combankqplus@combank.net',
     'cdswarrantdetails@cse.lk', 'cdse-warrants@cds.lk',
-    'documentation@nestorstockbrokers.lk', 'dbauto.email14@db.com',
+    'documentation@nestorstockbrokers.lk', 'dbauto.email14@db.com', 'dbauto.email21@db.com',
     'no-reply-cmp@dialog.lk', 'noreply@erl2.gov.lk'
   ],
   bank: [
