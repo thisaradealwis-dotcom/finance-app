@@ -355,9 +355,9 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
             const Text('On-device AI engines', style: TextStyle(fontWeight: FontWeight.w800)),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Allow Gemini Nano on this device'),
+              title: const Text('I am 18+ and allow Gemini Nano on this device'),
               subtitle: const Text(
-                'Gemini Nano processes the question locally. ML Kit sends Google diagnostics/usage metrics: device and app details, identifiers, latency, API configuration, input/output size, feature version, event type and error codes. Google says these metrics are encrypted in transit and not shared with third parties. The question and financial records are not sent. AICore may contact Google for model downloads, updates and compatibility information. This session-only choice is required before the app checks or uses Gemini Nano.',
+                'Gemini Nano processes the question locally. ML Kit sends Google diagnostics/usage metrics: device and app details, identifiers, latency, API configuration, input/output size, feature version, event type and error codes. Google says these metrics are encrypted in transit and not shared with third parties. The question and financial records are not sent. AICore may contact Google for model downloads, updates and compatibility information. This feature is only for users aged 18 or older and is subject to Google's ML Kit GenAI API Additional Terms. This session-only choice confirms your age and acknowledges the diagnostics disclosure before the app checks or uses Gemini Nano.',
               ),
               value: _geminiTelemetryAcknowledged,
               onChanged: _aiBusy
