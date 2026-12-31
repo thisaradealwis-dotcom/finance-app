@@ -132,7 +132,7 @@ EmailFile? parseEmailFile(String text) {
       continue;
     }
 
-    final safeSubject = redactSensitiveEmailIdentifiers(subject);
+    final safeSubject = redactSensitiveEmailSubject(from, subject);
     final safeBody = redactSensitiveEmailIdentifiers(body);
 
     // Re-check content locally after redacting identifiers not needed for
