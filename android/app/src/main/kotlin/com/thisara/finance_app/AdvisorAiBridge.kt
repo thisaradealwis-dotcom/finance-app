@@ -1,0 +1,134 @@
+package com.thisara.finance_app
+
+import android.content.Context
+import android.os.Build
+import com.google.ai.edge.litertlm.Contents
+import com.google.ai.edge.litertlm.ConversationConfig
+import com.google.ai.edge.litertlm.Engine
+import com.google.ai.edge.litertlm.EngineConfig
+import com.google.mlkit.genai.prompt.FeatureStatus
+import com.google.mlkit.genai.prompt.Generation
+import java.io.File
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.runBlocking
+
+/**
+ * Local-only model bridge for the Advisor.
+ *
+ * The caller may pass the user's question for intent interpretation. Financial
+ * ledger rows, balances, account identifiers and merchant history are never
+ * passed to either model. All financial calculations remain in Dart.
+ */
+class AdvisorAiBridge(context: Context) {
+    private val appContext = context.applicationContext
+    private val executor: ExecutorService = Executors.newSingleThreadExecutor()
+    private val modelFile = File(appContext.filesDir, "advisor_models/selected.litertlm")
+
+    fun geminiStatus(): Map<String, Any> {
+        if (Build.VERSION.SDK_INT < 26) {
+            return mapOf("status" to "unsupported", "available" to false)
+        }
+        return try {
+            val status = runBlocking { Generation.getClient().use { it.checkStatus() } }
+            val label = when (status) {
+                FeatureStatus.AVAILABLE -> "available"
+                FeatureStatus.DOWNLOADABLE -> "downloadable"
+                FeatureStatus.DOWNLOADING -> "downloading"
+                else -> "unavailable"
+            }
+            mapOf("status" to label, "available" to (status == FeatureStatus.AVAILABLE))
+        } catch (_: Exception) {
+            mapOf("status" to "unavailable", "available" to false)
+        }
+    }
+
+    fun downloadGemini(): Map<String, Any> {
+        if (Build.VERSION.SDK_INT < 26) {
+            return mapOf("status" to "unsupported", "available" to false)
+        }
+        return try {
+            val status = runBlocking {
+                Generation.getClient().use { model ->
+                    model.download().collect { /* Progress is intentionally not logged. */ }
+                    model.checkStatus()
+                }
+            }
+            val available = status == FeatureStatus.AVAILABLE
+            mapOf("status" to if (available) "available" else "unavailable", "available" to available)
+        } catch (_: Exception) {
+            mapOf("status" to "download_failed", "available" to false)
+        }
+    }
+
+    fun generateWithGemini(prompt: String): String {
+        require(Build.VERSION.SDK_INT >= 26) { "Gemini Nano requires Android 8.0 or newer." }
+        require(prompt.isNotBlank() && prompt.length <= MAX_PROMPT_CHARS) { "The local AI request is empty or too long." }
+        return runBlocking {
+            Generation.getClient().use { model ->
+                check(model.checkStatus() == FeatureStatus.AVAILABLE) {
+                    "Gemini Nano is not available on this device. Check its availability first."
+                }
+                model.generateContent(prompt).candidates.firstOrNull()?.text.orEmpty()
+            }
+        }.take(MAX_RESPONSE_CHARS)
+    }
+
+    fun liteRtStatus(): Map<String, Any> = mapOf(
+        "status" to if (modelFile.isFile && modelFile.length() > 0L) "model_ready" else "model_missing",
+        "available" to (modelFile.isFile && modelFile.length() > 0L),
+        "modelBytes" to if (modelFile.isFile) modelFile.length() else 0L,
+    )
+
+    fun generateWithLiteRt(prompt: String): String {
+        require(prompt.isNotBlank() && prompt.length <= MAX_PROMPT_CHARS) { "The local AI request is empty or too long." }
+        check(modelFile.isFile && modelFile.length() > 0L) {
+            "Import a compatible .litertlm model before using LiteRT-LM."
+        }
+        return runBlocking {
+            val config = EngineConfig(modelPath = modelFile.absolutePath, cacheDir = appContext.cacheDir.absolutePath)
+            Engine(config).use { engine ->
+                engine.initialize()
+                val conversationConfig = ConversationConfig(
+                    systemInstruction = Contents.of(
+                        "You are a question-intent parser for a private finance app. " +
+                            "Return only the requested compact JSON. Never calculate or invent financial values."
+                    )
+                )
+                engine.createConversation(conversationConfig).use { conversation ->
+                    conversation.sendMessage(prompt).toString()
+                }
+            }
+        }.take(MAX_RESPONSE_CHARS)
+    }
+
+    fun execute(method: String, arguments: Any?, callback: (Result<Any?>) -> Unit) {
+        executor.execute {
+            val result = try {
+                val values = arguments as? Map<*, *> ?: emptyMap<Any?, Any?>()
+                val value = when (method) {
+                    "geminiStatus" -> geminiStatus()
+                    "geminiDownload" -> downloadGemini()
+                    "geminiGenerate" -> generateWithGemini(values["prompt"] as? String ?: "")
+                    "liteRtStatus" -> liteRtStatus()
+                    "liteRtGenerate" -> generateWithLiteRt(values["prompt"] as? String ?: "")
+                    else -> throw NotImplementedError("Unsupported Advisor AI method")
+                }
+                Result.success(value)
+            } catch (error: Throwable) {
+                Result.failure(error)
+            }
+            callback(result)
+        }
+    }
+
+    fun close() {
+        executor.shutdownNow()
+    }
+
+    companion object {
+        private const val MAX_PROMPT_CHARS = 6000
+        private const val MAX_RESPONSE_CHARS = 4000
+    }
+}
