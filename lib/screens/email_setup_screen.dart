@@ -5,8 +5,16 @@ import '../design.dart';
 import '../lock.dart';
 
 /// How to install the Google script, with buttons that copy its two files.
-class EmailSetupScreen extends StatelessWidget {
+class EmailSetupScreen extends StatefulWidget {
   const EmailSetupScreen({super.key});
+
+  @override
+  State<EmailSetupScreen> createState() => _EmailSetupScreenState();
+}
+
+class _EmailSetupScreenState extends State<EmailSetupScreen> {
+  /// Files copied so far, so the button says so after the message has gone.
+  final _copied = <String>{};
 
   static const _steps = [
     'In Chrome open script.google.com, turn on "Desktop site" and press New project.',
@@ -20,14 +28,12 @@ class EmailSetupScreen extends StatelessWidget {
     'Back here, press Import email file: Drive, folder Finance Email, finance-email.json.',
   ];
 
-  Future<void> _copy(BuildContext context, String name) async {
+  Future<void> _copy(String name) async {
     try {
       await copyPrivately(await rootBundle.loadString('tool/email_export/$name'));
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$name copied.')));
-      }
+      if (mounted) setState(() => _copied.add(name));
     } catch (error) {
-      if (context.mounted) {
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not copy: $error')));
       }
     }
@@ -43,15 +49,15 @@ class EmailSetupScreen extends StatelessWidget {
                 'account, can only read mail, and checks every hour.'),
             const SizedBox(height: 16),
             OutlinedButton.icon(
-              onPressed: () => _copy(context, 'appsscript.json'),
+              onPressed: () => _copy('appsscript.json'),
               icon: const Icon(Icons.copy_rounded),
-              label: const Text('Copy settings file'),
+              label: Text(_copied.contains('appsscript.json') ? 'Settings file copied' : 'Copy settings file'),
             ),
             const SizedBox(height: 8),
             FilledButton.icon(
-              onPressed: () => _copy(context, 'Code.gs'),
+              onPressed: () => _copy('Code.gs'),
               icon: const Icon(Icons.copy_rounded),
-              label: const Text('Copy script'),
+              label: Text(_copied.contains('Code.gs') ? 'Script copied' : 'Copy script'),
             ),
             const SizedBox(height: 16),
             for (var i = 0; i < _steps.length; i++)
