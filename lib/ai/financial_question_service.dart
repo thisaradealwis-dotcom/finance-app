@@ -20,7 +20,7 @@ class FinancialQuestionService {
 
     if (_matches(query, [
       r'\boverdue\b', r'\bpast due\b', r'\blate bill\b',
-      r'\bmissed payment\b', r'\bpayment overdue\b', r'\bnot paid\b', r'\bpayment pending\b',
+      r'\bmissed payment\b', r'\bpayment overdue\b', r'\bnot paid\b', r'\bpayment pending\b', r'හිඟ', r'ප්‍රමාද', r'தாமதம்',
     ])) {
       return 'Your recorded overdue commitments total LKR ${formatCents(snapshot.overdueDuesCents)}. Check each bill to confirm it is still unpaid.';
     }
@@ -28,13 +28,13 @@ class FinancialQuestionService {
     if (_matches(query, [
       r'\bupcoming bills?\b', r'\bnext bills?\b', r'\bwhat bills? (?:are )?due\b',
       r'\bwhen (?:is|are) .* due\b', r'\bpayments? due\b',
-      r'\bnext 30 days\b', r'\bupcoming payments?\b', r'\bdue soon\b', r'\bwhat should i pay\b',
+      r'\bnext 30 days\b', r'\bupcoming payments?\b', r'\bdue soon\b', r'\bwhat should i pay\b', r'ගෙවිය යුතු', r'ඉදිරි ගෙවීම්', r'செலுத்த வேண்டிய',
     ])) {
       return 'Your recorded unpaid commitments due within 30 days total LKR ${formatCents(snapshot.upcomingDuesCents)}.';
     }
 
     if (_matches(query, [
-      r'\btransfer', r'\bmoved money\b', r'\bown accounts?\b',
+      r'\btransfer', r'\bmoved money\b', r'\bown accounts?\b', r'ගිණුම් අතර මාරු', r'பரிமாற்றம்',
       r'\bbetween accounts\b', r'\baccount to account\b',
     ])) {
       if (advanced == null) {
@@ -49,7 +49,7 @@ class FinancialQuestionService {
 
     if (_matches(query, [
       r'\brecurring\b', r'\bsubscription', r'\bstanding order', r'\bregular payment',
-      r'\brepeat(?:ing|ed)? payments?\b', r'\bmonthly payment pattern\b', r'\bautopay\b', r'\bmonthly subscription\b',
+      r'\brepeat(?:ing|ed)? payments?\b', r'\bmonthly payment pattern\b', r'\bautopay\b', r'\bmonthly subscription\b', r'මාසික ගෙවීම්', r'மாதாந்திர கட்டணம்',
     ])) {
       if (advanced != null) {
         final items = advanced.recurringPayments;
@@ -68,7 +68,7 @@ class FinancialQuestionService {
 
     if (_matches(query, [
       r'\bunusual\b', r'\babnormal\b', r'\bsuspicious transaction\b',
-      r'\bstrange transaction\b', r'\blarge transaction\b',
+      r'\bstrange transaction\b', r'\blarge transaction\b', r'අසාමාන්‍ය', r'வழக்கத்திற்கு மாறான',
       r'\bspike in spending\b', r'\boverspend(?:ing)?\b', r'\btoo much spending\b', r'\bhigh expense\b',
     ])) {
       if (advanced == null) {
@@ -84,7 +84,7 @@ class FinancialQuestionService {
     if (_matches(query, [
       r'\bdebt\b', r'\bloan\b', r'\blease\b', r'\bcredit card\b',
       r'\bowe\b', r'\bborrow(?:ed|ing)?\b', r'\brepay(?:ment|ments)?\b',
-      r'\bpay off\b', r'\binterest rate\b', r'\binstalments?\b', r'\binstallments?\b', r'\bwhat i owe\b',
+      r'\bpay off\b', r'\binterest rate\b', r'\binstalments?\b', r'\binstallments?\b', r'\bwhat i owe\b', r'ණය', r'கடன்',
     ])) {
       if (snapshot.outstandingDebtCents == 0) {
         return 'No outstanding debt balance is recorded in your active financial accounts.';
@@ -108,7 +108,7 @@ class FinancialQuestionService {
     }
 
     if (_matches(query, [
-      r'\bforecast\b', r'\bnext month\b', r'\bmonth end\b',
+      r'\bforecast\b', r'\bnext month\b', r'\bmonth end\b', r'අනාගත වියදම්', r'முன்கணிப்பு',
       r'\bproject(?:ion|ed)?\b', r'\bexpected spending\b',
       r'\bhow much will i spend\b', r'\bhow much can i save\b',
     ])) {
@@ -124,7 +124,7 @@ class FinancialQuestionService {
       r'\bcompare spending\b', r'\bspending trend\b', r'\bspending increased\b',
       r'\bspending decreased\b', r'\bspending up\b', r'\bspending down\b',
       r'\bmore than last month\b', r'\bless than last month\b',
-      r'\bcategory trend\b', r'\bwhere am i spending more\b',
+      r'\bcategory trend\b', r'\bwhere am i spending more\b', r'වියදම් වෙනස', r'செலவு மாற்றம்',
     ])) {
       if (advanced == null || advanced.spendingTrends.isEmpty) {
         return 'There is not enough category history to compare your spending pace yet.';
@@ -141,14 +141,14 @@ class FinancialQuestionService {
     }
 
     if (_matches(query, [
-      r'\blast month\b', r'\bprevious month\b', r'\blast month total',
+      r'\blast month\b', r'\bprevious month\b', r'\blast month total', r'පසුගිය මාසය', r'கடந்த மாதம்',
     ])) {
       return 'Last month’s recorded totals were LKR ${formatCents(snapshot.previousMonthIncomeCents)} income and LKR ${formatCents(snapshot.previousMonthExpenseCents)} expenses.';
     }
 
     if (_matches(query, [
       r'\bthis month\b', r'\bcurrent month\b', r'\bmonth to date\b',
-      r'\bso far this month\b',
+      r'\bso far this month\b', r'මෙම මාසය', r'இந்த மாதம்',
     ])) {
       return 'This month’s recorded totals so far are LKR ${formatCents(snapshot.currentMonthIncomeCents)} income and LKR ${formatCents(snapshot.currentMonthExpenseCents)} expenses.';
     }
@@ -177,21 +177,21 @@ class FinancialQuestionService {
 
     if (_matches(query, [
       r'\bincome\b', r'\bearn(?:ing|ings)?\b', r'\bsalary\b',
-      r'\bmoney received\b', r'\bhow much did i make\b',
+      r'\bmoney received\b', r'\bhow much did i make\b', r'ආදායම', r'வருமானம்',
     ])) {
       return 'Across all valid recorded transactions, income totals LKR ${formatCents(snapshot.incomeCents)}.';
     }
 
     if (_matches(query, [
       r'\bspend(?:ing)?\b', r'\bexpenses?\b', r'\bpaid\b',
-      r'\bpurchase\b', r'\bmoney out\b', r'\bhow much did i use\b',
+      r'\bpurchase\b', r'\bmoney out\b', r'\bhow much did i use\b', r'වියදම්', r'செலவு',
     ])) {
       return 'Across all valid recorded transactions, expenses total LKR ${formatCents(snapshot.expenseCents)}.';
     }
 
     if (_matches(query, [
       r'\bsaving(?:s)?\b', r'\bcash flow\b', r'\bnet income\b',
-      r'\bavailable money\b', r'\bhow much left\b', r'\bfinancial position\b',
+      r'\bavailable money\b', r'\bhow much left\b', r'\bfinancial position\b', r'ඉතිරි මුදල්', r'மீதமுள்ள பணம்',
     ])) {
       final ratio = snapshot.savingsRate == null
           ? 'unavailable'
