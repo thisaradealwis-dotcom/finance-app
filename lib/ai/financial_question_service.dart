@@ -46,7 +46,10 @@ class FinancialQuestionService {
     ]);
 
     if (_matches(query, [
+      r'\btoday\b', r'\byesterday\b', r'\bdaily\b', r'\bper day\b',
       r'\bthis week\b', r'\blast week\b', r'\bweekly\b',
+      r'\bon \d{4}-\d{2}-\d{2}\b', r'\bin 20\d{2}\b',
+      r'අද', r'ඊයේ', r'දිනපතා', r'இன்று', r'நேற்று', r'தினசரி',
       r'\bthis year\b', r'\blast year\b', r'\byear to date\b',
       r'\bthis quarter\b', r'\blast quarter\b',
       r'\b(?:last|past|previous) \d+ (?:days?|weeks?|months?|years?)\b',
@@ -60,7 +63,7 @@ class FinancialQuestionService {
       r'මේ අවුරුද්දේ', r'පසුගිය අවුරුද්දේ',
       r'இந்த வாரம்', r'கடந்த வாரம்', r'இந்த ஆண்டு', r'கடந்த ஆண்டு',
     ])) {
-      return 'Weekly, quarterly, yearly and custom date-range totals are not supported yet. I can answer all-time, current-month and previous-month questions; I will not substitute an all-time figure for a narrower period.';
+      return 'Daily, weekly, quarterly, yearly and custom date-range totals are not supported yet. I can answer all-time, current-month and previous-month questions; I will not substitute an all-time figure for a narrower period.'
     }
 
     if (_matches(query, [
