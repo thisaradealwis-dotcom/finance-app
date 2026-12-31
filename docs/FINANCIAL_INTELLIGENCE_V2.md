@@ -48,7 +48,7 @@ Turn the existing local ledger, statement links, bills and financial-account rec
 
 6. Offline Q&A and on-device language models
    - The deterministic question service handles supported intents first. It is expanded with everyday English wording and local Sinhala/Tamil category matching.
-   - Gemini Nano is accessed through ML Kit GenAI Prompt API and Android AICore. The app checks availability and offers an explicit download action when the device reports the model as downloadable. It is unavailable on unsupported devices and Android versions below API 26.
+   - Gemini Nano is accessed through ML Kit GenAI Prompt API and Android AICore. The app checks availability and offers an explicit download action when the device reports the model as downloadable. The app minimum Android API is 26 to meet the library requirement; Gemini Nano itself remains limited to supported AICore devices.
    - LiteRT-LM is accessed through the Kotlin Engine API. The user imports a trusted `.litertlm` file from local storage; the file is copied into the app's private files directory and loaded on-device. No model is bundled in the APK or downloaded by this app.
    - If deterministic parsing cannot confidently identify a question, the selected available local model receives only the current question text and a fixed intent-classification instruction. No ledger rows, balances, transaction identifiers, account names, merchant history, categories, notes, SMS/email content or statement data are included in the prompt.
    - Model output is parsed against a fixed allowlist. A proposed category is accepted only if it exactly matches a category already present in the local ledger. Invalid or unknown output is rejected.
