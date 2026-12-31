@@ -44,6 +44,10 @@ The parser uses actual transaction/bill date labels. It does not substitute the 
 
 Password-protected statement PDFs must be opened with a password supplied by the user at import time. The app must not derive statement passwords from dates of birth or account numbers, and must not save them by default.
 
+## Local sender-rule learning
+
+The app also retains the existing encrypted SenderChoices store. A user can approve a sender and define amount/date labels, merchant text and income direction. These rules are simple text-label patterns, not executable code. They can act as a fallback when a known sender changes its email template, but only after the user approves the sender and accepts the rule. A missing transaction date never falls back to the Gmail received date. This is user-guided local rule learning, not automatic cloud model training.
+
 ## Extraction and accounting safeguards
 
 - Use exact sender addresses and separate templates for different message types from the same sender.
