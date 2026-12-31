@@ -102,7 +102,7 @@ String redactSensitiveEmailIdentifiers(String text) {
     'Personal detail: [redacted]',
   );
   value = value.replaceAll(
-    RegExp(r'[^|\n]*\b(?:password|passphrase)\b[^|\n]*', caseSensitive: false),
+    RegExp(r'[^|\n]*\b(?:password|passphrase)\b[^|\n]*(?:\|\s*[^|\n]*)?', caseSensitive: false),
     '[password instructions removed]',
   );
   value = value.replaceAll(RegExp(r'\bDear\s+[^,\n]+', caseSensitive: false), 'Dear customer');
