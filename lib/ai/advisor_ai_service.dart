@@ -139,6 +139,6 @@ Question: $trimmed
   static String _normaliseCategory(String value) => value
       .trim()
       .toLowerCase()
-      .replaceAll(RegExp(r'[^a-z0-9\\s]'), '')
-      .replaceAll(RegExp(r'\\s+'), ' ');
+      .replaceAll(RegExp(r'[^a-z0-9\s\u0D80-\u0DFF\u0B80-\u0BFF]'), '')
+      .replaceAll(RegExp(r'\s+'), ' ');
 }
