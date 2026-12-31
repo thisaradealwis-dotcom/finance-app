@@ -150,6 +150,8 @@ class _StatementScreenState extends State<StatementScreen> {
               dividend.issuer.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-'),
               formatDate(dividend.paymentDate),
               dividend.netCents.toString(),
+              (dividend.shareCount ?? 0).toString(),
+              (dividend.perShareCents ?? 0).toString(),
               (dividend.bankReference ?? 'no-ref').replaceAll(RegExp(r'[^A-Za-z0-9]'), ''),
             ].join('-');
             final existing = (await widget.store.all()).any((e) => e.id == id && !e.deleted);
