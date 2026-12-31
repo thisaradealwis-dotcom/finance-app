@@ -48,9 +48,13 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
     );
   }
 
-  void _ask(FinancialSnapshot snapshot) {
+  void _ask(_AdvisorData data) {
     setState(() {
-      _answer = const FinancialQuestionService().answer(_question.text, snapshot);
+      _answer = const FinancialQuestionService().answer(
+        _question.text,
+        data.basic,
+        advanced: data.advanced,
+      );
     });
   }
 
@@ -165,11 +169,11 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                 TextField(
                   controller: _question,
                   textInputAction: TextInputAction.send,
-                  onSubmitted: (_) => _ask(data.basic),
+                  onSubmitted: (_) => _ask(data),
                   decoration: InputDecoration(
                     hintText: 'e.g. How much did I spend last month?',
                     suffixIcon: IconButton(
-                      onPressed: () => _ask(data.basic),
+                      onPressed: () => _ask(data),
                       icon: const Icon(Icons.send),
                     ),
                     border: const OutlineInputBorder(),
