@@ -95,9 +95,20 @@ DateTime? _dateAfter(String body, String label) {
   return _dateValue(body.substring(i + label.length).replaceFirst(RegExp(r'^\s*[:\-]?\s*'), ''));
 }
 
-String? _field(String body, String label) =>
-    RegExp(RegExp.escape(label) + r'\s*[:\-]?\s*([^|\n]+)', caseSensitive: false)
-        .firstMatch(body)?.group(1)?.trim();
+String? _field(String body, String label) {
+  const labels = [
+    'Transaction ID', 'Type', 'To', 'Remarks', 'Status', 'Payment Method',
+    'Date', 'Amount Paid', 'Account Number', 'Bill Reference', 'Service Address',
+    'Due Date', 'Reference Number', 'Payment Order ID', 'Issuer Name',
+    'Security Code', 'Dividend/Coupon Payment', 'Record Date', 'Bill No',
+    'Billed Store', 'Bill Date', 'Monthly Bill', 'Total Due', 'Total Net Amount',
+    'Payment Type', 'Vehicle Number', 'User Name', 'User Location', 'Transaction Date',
+  ];
+  final next = labels.where((item) => item.toLowerCase() != label.toLowerCase())
+      .map(RegExp.escape).join('|');
+  final pattern = RegExp.escape(label) + r'\s*[:\-]?\s*(.+?)(?=\s+(?:' + next + r')\s*[:\-]?|\s*$)';
+  return RegExp(pattern, caseSensitive: false).firstMatch(body)?.group(1)?.trim();
+}
 
 Receipt _receipt(String id, int amount, DateTime date, String shop, String category,
         {ReceiptKind kind = ReceiptKind.spend, bool cash = false}) =>
@@ -121,7 +132,10 @@ EmailTemplateMatch? analyzeEmailTemplate({
     if (type == null || payee == null || amount == null || date == null || status?.toUpperCase() != 'SUCCESS') return null;
     final transfer = type.toLowerCase() == 'fund transfer';
     final bank = RegExp(r'\b(bank|credit card|loan|lease)\b', caseSensitive: false).hasMatch(payee);
-    final kind = transfer ? ReceiptKind.transfer : bank ? classifyEmailReceiptKind(body, payee: payee) : ReceiptKind.spend;
+    final bankKind = classifyEmailReceiptKind(body, payee: payee);
+    final kind = transfer ? ReceiptKind.transfer
+        : bank ? (bankKind == ReceiptKind.spend ? ReceiptKind.bankPayment : bankKind)
+        : ReceiptKind.spend;
     final category = kind == ReceiptKind.cardRepayment ? 'Card repayment'
         : kind == ReceiptKind.loanRepayment ? 'Loan or lease payment'
         : kind == ReceiptKind.bankPayment ? 'Bank payment'
