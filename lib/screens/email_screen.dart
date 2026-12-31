@@ -78,6 +78,8 @@ class _EmailScreenState extends State<EmailScreen> {
 
   /// An approved sender no rule reads: the user types the amount.
   Future<void> _typeAmount(EmailMessage m) async {
+    final paymentKind = classifyEmailReceiptKind(m.text, payee: m.from);
+    var classificationConfirmed = paymentKind == ReceiptKind.spend;
     var typed = '';
     var moneyIn = false;
     var senderConfirmed = m.verified;
@@ -109,6 +111,16 @@ class _EmailScreenState extends State<EmailScreen> {
                   onChanged: (v) => redraw(() => moneyIn = v),
                   title: const Text('Money received'),
                 ),
+                if (paymentKind == ReceiptKind.transfer || paymentKind == ReceiptKind.bankPayment) ...[
+                  const SizedBox(height: 8),
+                  const Text('This may be a transfer or bank payment. Check that it is not an own-account transfer or a card/loan repayment before counting it as income or expense.'),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: classificationConfirmed,
+                    onChanged: (value) => redraw(() => classificationConfirmed = value == true),
+                    title: const Text('I checked the payment and confirm its income/expense direction.'),
+                  ),
+                ],
                 Text(m.text.length > 1200 ? m.text.substring(0, 1200) : m.text,
                     style: const TextStyle(fontSize: 12)),
               ],
@@ -117,7 +129,7 @@ class _EmailScreenState extends State<EmailScreen> {
           actions: [
             TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
             FilledButton(
-              onPressed: (!m.verified && !senderConfirmed) ? null : () => Navigator.pop(context, true),
+              onPressed: ((!m.verified && !senderConfirmed) || !classificationConfirmed) ? null : () => Navigator.pop(context, true),
               child: const Text('Save'),
             ),
           ],
@@ -126,9 +138,8 @@ class _EmailScreenState extends State<EmailScreen> {
     );
     final cents = parseCents(typed);
     final suggestedDate = DateTime.tryParse(m.date) ?? DateTime.now();
-    final paymentKind = classifyEmailReceiptKind(m.text, payee: m.from);
     if (ok != true) return;
-    if (!moneyIn && paymentKind != ReceiptKind.spend) {
+    if (paymentKind == ReceiptKind.cardRepayment || paymentKind == ReceiptKind.loanRepayment) {
       setState(() => _status = paymentKind == ReceiptKind.cardRepayment
           ? 'This is a credit-card repayment. It must settle the card balance, not be recorded as a second expense.'
           : paymentKind == ReceiptKind.loanRepayment
@@ -445,6 +456,38 @@ class _EmailScreenState extends State<EmailScreen> {
     return null;
   }
 
+  Future<void> _confirmAndAddWithDirection(Receipt receipt, {required bool moneyIn}) async {
+    if (receipt.kind == ReceiptKind.bankPayment || receipt.kind == ReceiptKind.transfer) {
+      var confirmed = false;
+      final accepted = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (dialogContext, redraw) => AlertDialog(
+            title: const Text('Confirm payment classification'),
+            content: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Text('This email may describe a transfer or a payment to a bank. Do not count an own-account transfer, card repayment or loan principal as new income or spending.'),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: confirmed,
+                onChanged: (value) => redraw(() => confirmed = value == true),
+                title: const Text('I checked the original email and confirm this is genuine income/expense.'),
+              ),
+            ]),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+              FilledButton(
+                onPressed: confirmed ? () => Navigator.pop(dialogContext, true) : null,
+                child: const Text('Continue'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (accepted != true) return;
+    }
+    await _addWithDirection(receipt, moneyIn: moneyIn);
+  }
+
   Future<void> _addWithDirection(Receipt receipt, {required bool moneyIn}) => _add(
         Receipt(
           id: receipt.id,
@@ -495,13 +538,13 @@ class _EmailScreenState extends State<EmailScreen> {
               const SizedBox(height: 12),
               Row(children: [
                 Expanded(child: OutlinedButton.icon(
-                  onPressed: _busy ? null : () => _addWithDirection(receipt, moneyIn: true),
+                  onPressed: _busy ? null : () => _confirmAndAddWithDirection(receipt, moneyIn: true),
                   icon: const Icon(Icons.south_west_rounded),
                   label: const Text('Add as income'),
                 )),
                 const SizedBox(width: 8),
                 Expanded(child: FilledButton.icon(
-                  onPressed: _busy ? null : () => _addWithDirection(receipt, moneyIn: false),
+                  onPressed: _busy ? null : () => _confirmAndAddWithDirection(receipt, moneyIn: false),
                   icon: const Icon(Icons.north_east_rounded),
                   label: const Text('Add as expense'),
                 )),
