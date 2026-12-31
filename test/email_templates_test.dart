@@ -85,6 +85,25 @@ void main() {
     expect(result.receipt, isNull);
   });
 
+  test('CEB e-bill separates monthly charge from bill balance and parses reading date', () {
+    final result = parse(
+      'ebill@ceb.lk',
+      'BILL-453-3822010707-20260516133816 '
+      'Monthly Electricity Statement - MAY 2026 '
+      'Account Number | account ****0707 | Reading Date | 2026-May-16 '
+      '| Monthly Bill | Rs. 526.15 | Total Due | Rs. 317.87',
+    )!;
+    expect(result.kind, EmailDocumentKind.billNotice);
+    expect(result.amountCents, 52615);
+    expect(result.amountLabel, 'Current monthly charge');
+    expect(result.secondaryAmountCents, 31787);
+    expect(result.secondaryAmountLabel, 'Total due');
+    expect(result.date, DateTime(2026, 5, 16));
+    expect(result.dateLabel, 'Reading date');
+    expect(result.dueDate, isNull);
+    expect(result.receipt, isNull);
+  });
+
   test('CEB gateway acknowledgement is pending settlement, not final paid', () {
     final result = parse('noreply-pay@ceb.lk',
       'Acknowledgement of Payment Reference Number 2117209505 '
