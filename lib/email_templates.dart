@@ -27,6 +27,7 @@ const observedEmailTemplates = <EmailTemplateDefinition>[
   EmailTemplateDefinition('cds_statement_v1', 'cdsestatements@cse.lk', 'CDS portfolio statement', 'Password-protected investment statement PDF.'),
   EmailTemplateDefinition('cse_dividend_entitlement_v1', 'cdswarrantdetails@cse.lk', 'CDS dividend entitlement', 'Per-share dividend and record date; not proof of payment.'),
   EmailTemplateDefinition('cds_dividend_warrant_v1', 'cdse-warrants@cds.lk', 'CDS dividend e-warrant', 'Dividend warrant and tax-certificate attachments.'),
+  EmailTemplateDefinition('cds_dividend_warrant_v1', 'cdse-warrants@cse.lk', 'CDS dividend e-warrant', 'Alternate sender for the same password-protected warrant format.'),
   EmailTemplateDefinition('nestor_trade_confirmation_v1', 'documentation@nestorstockbrokers.lk', 'Nestor trade confirmation', 'PDF trade date, settlement date, shares, fees and net settlement.'),
   EmailTemplateDefinition('deutsche_dividend_advice_v1', 'dbauto.email14@db.com', 'Dividend payment advice', 'PDF gross dividend, tax, net remittance and bank reference.'),
   EmailTemplateDefinition('deutsche_dividend_advice_v1', 'dbauto.email21@db.com', 'Dividend payment advice', 'Same Deutsche dividend advice format from the alternate sender.'),
@@ -305,7 +306,7 @@ EmailTemplateMatch? analyzeEmailTemplate({
     );
   }
 
-  if (from == 'cdse-warrants@cds.lk') return const EmailTemplateMatch(
+  if (from == 'cdse-warrants@cds.lk' || from == 'cdse-warrants@cse.lk') return const EmailTemplateMatch(
     templateId: 'cds_dividend_warrant_v1', kind: EmailDocumentKind.dividendEntitlement,
     summary: 'CDS dividend e-warrant and tax-certificate attachment',
     note: 'The PDF is password-protected using the CDS account number. Ask the user to enter it for local import; do not derive, transmit or store it. The PDF contains the actual warrant/tax details and net remittance amount.',
