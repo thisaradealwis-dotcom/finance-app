@@ -87,6 +87,7 @@ class _PressableSurfaceState extends State<PressableSurface>
   }
 
   void _pointerMove(PointerMoveEvent event) {
+    assert(() { debugPrint('POINTER_MOVE id=${event.pointer} active=$_activePointer'); return true; }());
     if (event.pointer != _activePointer || _cancelledTap) return;
     final renderObject = context.findRenderObject();
     if (renderObject is! RenderBox) return;
@@ -98,6 +99,7 @@ class _PressableSurfaceState extends State<PressableSurface>
   }
 
   void _pointerFinish(int pointer) {
+    assert(() { debugPrint('POINTER_FINISH id=$pointer active=$_activePointer'); return true; }());
     if (pointer != _activePointer) return;
     _pressOut();
     _activePointer = null;
@@ -131,9 +133,9 @@ class _PressableSurfaceState extends State<PressableSurface>
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           excludeFromSemantics: true,
-          onTapDown: (_) => _pressIn(),
-          onTapUp: (_) => _pressOut(),
-          onTapCancel: _pressOut,
+          onTapDown: (_) { assert(() { debugPrint('GESTURE_TAP_DOWN'); return true; }()); _pressIn(); },
+          onTapUp: (_) { assert(() { debugPrint('GESTURE_TAP_UP'); return true; }()); _pressOut(); },
+          onTapCancel: () { assert(() { debugPrint('GESTURE_TAP_CANCEL'); return true; }()); _pressOut(); },
           onTap: () {
             if (!_cancelledTap && widget.enabled) widget.onPressed?.call();
           },
