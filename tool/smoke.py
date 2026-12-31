@@ -112,7 +112,10 @@ def unlock_if_needed():
 
 def start(step, expect_home=True):
     adb('shell', 'am', 'force-stop', PKG)
-    adb('logcat', '-c')
+    # Android may restart logd during emulator/app transitions. Clearing logcat
+    # is diagnostic hygiene, not a prerequisite for the launch smoke test.
+    # Do not fail a valid install/launch solely because logd is unavailable.
+    adb('logcat', '-c', check=False)
     adb('shell', 'am', 'start', '-W', '-n', PKG + '/.MainActivity')
     alive(step, 2)
     if expect_home:
