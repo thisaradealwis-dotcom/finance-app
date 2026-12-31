@@ -2,10 +2,11 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import 'backup.dart';
 import 'bill_item.dart';
+import 'database_encryption.dart';
 import 'due.dart';
 import 'entry.dart';
 import 'matching.dart';
@@ -42,8 +43,12 @@ class Store {
   final Directory billDir;
 
   static Future<Store> open() async {
+    final path = p.join(await getDatabasesPath(), 'finance.db');
+    final key = await databaseKey();
+    await encryptPlainDatabase(path, key);
     final db = await openDatabase(
-      p.join(await getDatabasesPath(), 'finance.db'),
+      path,
+      password: key,
       version: 11,
       onCreate: (db, _) async {
         await db.execute('''
@@ -87,7 +92,8 @@ class Store {
       final docs = await getApplicationDocumentsDirectory();
       final billDir = Directory(p.join(docs.path, 'bills'));
       await billDir.create(recursive: true);
-      return Store._(db, billDir);
+      await removePlainCopy(path);
+    return Store._(db, billDir);
     } catch (_) {
       await db.close();
       rethrow;

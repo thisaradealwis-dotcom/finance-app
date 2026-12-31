@@ -9,3 +9,7 @@
 -keep class androidx.work.** { *; }
 -keep class androidx.startup.** { *; }
 -keep class * extends androidx.room.RoomDatabase { *; }
+
+# The encrypted database is loaded by name from native code.
+-keep class net.sqlcipher.** { *; }
+-keep class net.zetetic.** { *; }

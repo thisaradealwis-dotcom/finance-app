@@ -260,6 +260,43 @@ def app_lock():
         fail('records visible without a phone PIN')
 
 
+def see_part(text, step):
+    """Waits for [text] anywhere on the screen, scrolling down then up."""
+    for attempt in range(12):
+        if text in screen():
+            print('ok:', step)
+            return
+        if attempt < 6:
+            adb('shell', 'input', 'swipe', '500', '1600', '500', '900', '300')
+        else:
+            adb('shell', 'input', 'swipe', '500', '900', '500', '1600', '300')
+        time.sleep(2)
+    print(screen()[:20000])
+    fail(f'{step}: "{text}" is not on the screen')
+
+
+def add_record(amount):
+    tap('Add record', 'new record')
+    tap_field(0, amount)
+    if 'mInputShown=true' in adb('shell', 'dumpsys', 'input_method'):
+        adb('shell', 'input', 'keyevent', '4')
+    time.sleep(2)
+    tap('Save', 'record saved')
+
+
+def database_is_encrypted():
+    adb('root', check=False)
+    adb('wait-for-device')
+    time.sleep(5)
+    path = f'/data/data/{PKG}/databases/finance.db'
+    head = adb('shell', f'od -An -tx1 -N15 {path}').split()
+    if len(head) != 15:
+        fail('could not read the database file: ' + str(head))
+    if bytes.fromhex(''.join(head)) == b'SQLite format 3':
+        fail('the database is not encrypted')
+    print('ok: database file is encrypted')
+
+
 def start_app():
     adb('shell', 'am', 'force-stop', PKG)
     adb('logcat', '-c')
@@ -273,13 +310,17 @@ def main():
         adb('uninstall', PKG, check=False)
         adb('install', old)
         start('old version ' + old)
+        add_record('4321')
         adb('install', '-r', apk)
         start('update over ' + old)
+        # A record written before the database was encrypted is still there.
+        see_part('4,321.00', 'record kept after the update')
     adb('uninstall', PKG, check=False)
     adb('install', apk)
     start('fresh install')
     adb('shell', 'pm', 'grant', PKG, 'android.permission.READ_SMS')
     start('second start')
+    database_is_encrypted()
     tap('Backup and export', 'home menu')
     tap('Customise Home', 'customising Home')
     see('Tick a card', 'card list')
