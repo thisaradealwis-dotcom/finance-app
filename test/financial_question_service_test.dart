@@ -43,6 +43,26 @@ void main() {
     expect(answer, contains('LKR 750.00'));
   });
 
+  test('answers category spending for the requested month', () {
+    final snapshot = engine.analyse(
+      entries: [
+        Entry(id: 'food-nov', isIncome: false, amountCents: 50000,
+            category: 'Food', date: '2026-11-10', updatedAt: 1),
+        Entry(id: 'food-dec', isIncome: false, amountCents: 75000,
+            category: 'Food', date: '2026-12-10', updatedAt: 1),
+      ],
+      dues: [],
+      accounts: [],
+      asOf: DateTime(2026, 12, 29),
+    );
+
+    final previous = questions.answer('How much did I spend on Food last month?', snapshot);
+    final current = questions.answer('How much did I spend on Food this month?', snapshot);
+    expect(previous, contains('LKR 500.00'));
+    expect(current, contains('LKR 750.00'));
+    expect(previous, isNot(contains('LKR 750.00')));
+  });
+
   test('offline debt answer discloses missing rate data', () {
     final snapshot = engine.analyse(
       entries: [],
