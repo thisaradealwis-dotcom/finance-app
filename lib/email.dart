@@ -185,7 +185,7 @@ bool isSafeReceiptEmailText(String text) {
   }
   // Reject an unlabelled full card number as well. Receipt IDs in the
   // supported templates are shorter and remain eligible for parsing.
-  if (RegExp(r'(?<!\d)(?:\d[ -]?){13,19}(?!\d)').hasMatch(text)) {
+  if (_hasLuhnCardNumber(text)) {
     return false;
   }
   return true;
