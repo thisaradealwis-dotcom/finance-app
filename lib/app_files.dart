@@ -8,7 +8,9 @@ import 'package:sqflite/sqflite.dart';
 const sendersFile = 'email_senders.json';
 const taxInputsFile = 'tax_inputs.json';
 const skippedBillsFile = 'bills_skipped.json';
-const appFiles = [sendersFile, taxInputsFile, skippedBillsFile];
+const homeCardsFile = 'home_cards.json';
+const goalsFile = 'goals.json';
+const appFiles = [sendersFile, taxInputsFile, skippedBillsFile, homeCardsFile, goalsFile];
 
 Future<File> _file(String name) async => File(p.join(await getDatabasesPath(), name));
 

@@ -147,6 +147,10 @@ class SortedEmail {
 
   /// New senders waiting for a decision, with how many emails each sent.
   final waiting = <String, int>{};
+
+  /// Banks and shops the script already knows, whose emails nothing reads yet.
+  /// The user can give them a rule too.
+  final noRule = <String, int>{};
 }
 
 SortedEmail sortEmail(EmailFile file, SenderChoices choices) {
@@ -165,11 +169,14 @@ SortedEmail sortEmail(EmailFile file, SenderChoices choices) {
     final rule = choices.rules[m.from];
     final receipt = rule == null ? null : applyRule(rule, m);
     if (receipt != null) {
-      sorted.receipts.add(FileReceipt(receipt, verified: m.verified));
+      sorted.receipts
+          .add(FileReceipt(receipt, verified: m.verified, fromBank: m.kind == 'bank'));
     } else if (m.kind == 'new' && status != approved) {
       sorted.waiting[m.from] = (sorted.waiting[m.from] ?? 0) + 1;
     } else if (status == approved) {
       sorted.manual.add(m);
+    } else {
+      sorted.noRule[m.from] = (sorted.noRule[m.from] ?? 0) + 1;
     }
   }
   sorted.receipts.sort((a, b) => b.receipt.date.compareTo(a.receipt.date));

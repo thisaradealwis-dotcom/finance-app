@@ -8,7 +8,9 @@ import '../files.dart';
 import '../matching.dart';
 import '../sms.dart';
 import '../store.dart';
+import 'email_setup_screen.dart';
 import 'senders_screen.dart';
+import 'statement_screen.dart';
 
 /// Reads receipt emails, pasted or from the file the Google script makes.
 /// Nothing is saved without a tap.
@@ -21,6 +23,10 @@ class EmailScreen extends StatefulWidget {
 }
 
 class _EmailScreenState extends State<EmailScreen> {
+  /// The last imported file, kept only while the app runs. Email text is not
+  /// written to the phone.
+  static EmailFile? _last;
+
   final _text = TextEditingController();
   List<FileReceipt> _receipts = [];
   EmailFile? _file;
@@ -35,9 +41,37 @@ class _EmailScreenState extends State<EmailScreen> {
   @override
   void initState() {
     super.initState();
-    SenderChoices.load().then((c) {
-      if (mounted) setState(() => _choices = c);
-    });
+    _restore();
+  }
+
+  Future<void> _restore() => _run(() async {
+        _choices = await SenderChoices.load();
+        _file = _last;
+        if (_file != null) {
+          _sort();
+          _status = _summary(_file!);
+          await _check();
+        }
+      });
+
+  String _summary(EmailFile file) => 'File made on ${file.created}. Receipts: ${_receipts.length}, '
+      'offers: ${file.offers.length}.';
+
+  /// Keeps the promotions, so the Offers screen and suggestions can use them.
+  Future<void> _saveOffers(EmailFile file) async {
+    for (final o in file.offers) {
+      final date = DateTime.tryParse(o.date);
+      if (date == null || _choices.status[o.from] == rejected) continue;
+      await widget.store.saveSmsOffer(
+          sender: o.from,
+          fingerprint: o.subject,
+          receivedAt: date.millisecondsSinceEpoch,
+          maskedBody: mask(o.subject));
+    }
+  }
+
+  Future<void> _open(Widget page) async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => page));
   }
 
   /// Applies the sender choices to the imported file.
@@ -185,10 +219,11 @@ class _EmailScreenState extends State<EmailScreen> {
         _waiting = 0;
         _sort();
         _text.clear();
+        _last = file;
+        if (file != null) await _saveOffers(file);
         _status = file == null
             ? 'This is not the email file. Choose finance-email.json.'
-            : 'File made on ${file.created}. Receipts: ${_receipts.length}, '
-                'offers: ${file.offers.length}.';
+            : _summary(file);
         await _check();
       });
 
@@ -206,6 +241,9 @@ class _EmailScreenState extends State<EmailScreen> {
     final r = item.receipt;
     if (_added.contains(r.id)) return 'This receipt was already added.';
     if (!item.verified) return 'Gmail could not confirm who sent this. Check it before adding.';
+    if (item.fromBank) {
+      return 'From a bank email. Do not add a card payment or money moved between your own accounts.';
+    }
     if (r.kind == ReceiptKind.bankPayment) {
       return 'Paid to a bank. If it paid a credit card, do not add it: the card purchases are already spending.';
     }
@@ -260,6 +298,16 @@ class _EmailScreenState extends State<EmailScreen> {
           'or paste one PickMe or iPay receipt.'),
       const SizedBox(height: 12),
       FilledButton(onPressed: _busy ? null : _import, child: const Text('Import email file')),
+      Wrap(
+        spacing: 8,
+        children: [
+          TextButton(
+              onPressed: () => _open(const EmailSetupScreen()), child: const Text('Set up the script')),
+          TextButton(
+              onPressed: () => _open(StatementScreen(store: widget.store)),
+              child: const Text('Import a statement PDF')),
+        ],
+      ),
       const SizedBox(height: 12),
       TextField(
         controller: _text,
@@ -274,6 +322,8 @@ class _EmailScreenState extends State<EmailScreen> {
       OutlinedButton(onPressed: _busy ? null : _read, child: const Text('Read receipt')),
       if (_status.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_status)),
       const SizedBox(height: 8),
+      if (file != null)
+        const Text('Statement PDFs are in Drive: Finance Email, statements. Import them with the button above.'),
       TextButton(
           onPressed: _busy ? null : _senders,
           child: Text(_waiting > 0 ? 'New senders: $_waiting. Review' : 'Email senders')),
@@ -291,7 +341,7 @@ class _EmailScreenState extends State<EmailScreen> {
         ),
       if (file != null && file.unread.isNotEmpty) ...[
         const SizedBox(height: 16),
-        const Text('Not read yet (check these in your email):'),
+        const Text('Not read yet. Press Email senders to set a reading rule, or check your email:'),
         for (final e in file.unread.entries) Text('${e.key}: ${e.value}'),
       ],
       if (file != null && file.offers.isNotEmpty) ...[
