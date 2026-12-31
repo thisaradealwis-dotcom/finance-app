@@ -274,6 +274,19 @@ function isOneTimeCode_(subject, text) {
 }
 
 // Full card and account numbers are not needed: keep the last four digits.
+function luhnCard_(value) {
+  var digits = String(value).replace(/\D/g, '');
+  if (digits.length < 13 || digits.length > 19) return false;
+  var sum = 0, doubleDigit = false;
+  for (var i = digits.length - 1; i >= 0; i--) {
+    var n = Number(digits.charAt(i));
+    if (doubleDigit) { n *= 2; if (n > 9) n -= 9; }
+    sum += n;
+    doubleDigit = !doubleDigit;
+  }
+  return sum % 10 === 0;
+}
+
 function hideNumbers_(text) {
   // Redact labelled personal identifiers before exporting message text.
   text = text.replace(/\b(?:from\s+)?account\s*(?:number|no\.?|#)?\s*[|:#-]?\s*["']?([\d/ -]{6,24})/gi,
@@ -283,13 +296,15 @@ function hideNumbers_(text) {
     });
   text = text.replace(/\b(?:mobile|phone|contact)\s*(?:number|no\.?)?\s*[|:#-]?\s*["']?(\d{9,12})/gi,
     function (whole, number) { return 'phone ****' + number.slice(-4); });
+  text = text.replace(/\b(?:card|credit card|debit card|pan)\s*(?:number|no\.?|#)?\s*[|:#-]?\s*["']?((?:\d[ -]?){13,19})/gi,
+    function (whole, number) { return 'CARD ****' + number.replace(/\D/g, '').slice(-4); });
   text = text.replace(/\b(?:user|customer|cardholder|account holder)\s+name\s*[|:\-]?\s*[^|\n]+/gi, 'Name: [redacted]');
-  text = text.replace(/\b(?:user\s+location|vehicle\s+number|vehicle\s+registration|cashier\s+id|service\s+address|billing\s+address|store\s+address|residential\s+address)\s*[|:\-]?\s*[^|\n]+/gi, 'Personal detail: [redacted]');
+  text = text.replace(/\b(?:user\s+location|vehicle\s+number|vehicle\s+registration|cashier\s+id|nexus\s+no|service\s+address|billing\s+address|store\s+address|residential\s+address)\s*[|:\-]?\s*[^|\n]+/gi, 'Personal detail: [redacted]');
   text = text.replace(/[^|\n]*\b(?:password|passphrase)\b[^|\n]*(?:\|\s*[^|\n]*)?/gi, '[password instructions removed]');
   text = text.replace(/\bDear\s+[^,\n]+/gi, 'Dear customer');
-  // The message ID, not a long financial identifier, is used for de-duplication.
+  // Preserve transaction references; mask only numbers that pass the card Luhn check.
   return text.replace(/\b\d(?:[ -]?\d){11,18}\b/g, function (number) {
-    return 'xxxx' + number.replace(/\D/g, '').slice(-4);
+    return luhnCard_(number) ? 'xxxx' + number.replace(/\D/g, '').slice(-4) : number;
   });
 }
 
