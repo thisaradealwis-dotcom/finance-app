@@ -393,7 +393,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                 const SizedBox(height: 20),
                 const Text(
                   'These are estimates based on the records you entered or imported. They are not bank-confirmed balances or guaranteed forecasts. Review every candidate before acting.',
-                  style: TextStyle(fontSize: 12, color: Colors.blueGrey),
+                  style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
               ],
             );
