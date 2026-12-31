@@ -639,7 +639,7 @@ class _HomeScreenState extends State<HomeScreen> {
         Text('Your month starts here', style: TextStyle(
           color: Theme.of(context).colorScheme.onSurface, fontSize: 18, fontWeight: FontWeight.w800)),
         const SizedBox(height: 7),
-        const Text(
+        Text(
           'Add your first income or expense to see your money clearly. You can also import eligible transactions from SMS.',
           textAlign: TextAlign.center,
           style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.45, fontSize: 13),
