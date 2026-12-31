@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../ai/financial_intelligence.dart';
 import '../ai/financial_intelligence_v2.dart';
@@ -19,11 +20,15 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
   late Future<_AdvisorData> _data;
   final _question = TextEditingController();
   String? _answer;
+  static const MethodChannel _aiChannel = MethodChannel('finance/advisor_ai');
+  Map<String, dynamic> _aiStatus = {};
+  bool _aiBusy = false;
 
   @override
   void initState() {
     super.initState();
     _data = _load();
+    _refreshAiStatus();
   }
 
   Future<_AdvisorData> _load() async {
@@ -48,15 +53,142 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
     );
   }
 
-  void _ask(_AdvisorData data) {
+  Future<void> _refreshAiStatus() async {
+    try {
+      final values = await Future.wait([
+        _aiChannel.invokeMapMethod<String, dynamic>('geminiStatus'),
+        _aiChannel.invokeMapMethod<String, dynamic>('liteRtStatus'),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _aiStatus = {
+          'gemini': values[0] ?? <String, dynamic>{'status': 'unknown'},
+          'liteRt': values[1] ?? <String, dynamic>{'status': 'unknown'},
+        };
+      });
+    } catch (_) {
+      if (mounted) setState(() => _aiStatus = {});
+    }
+  }
+
+  Future<void> _downloadGemini() async {
+    setState(() => _aiBusy = true);
+    try {
+      await _aiChannel.invokeMethod<dynamic>('geminiDownload');
+    } catch (_) {
+      // The deterministic Advisor remains available if AICore is unavailable.
+    } finally {
+      if (mounted) {
+        setState(() => _aiBusy = false);
+        await _refreshAiStatus();
+      }
+    }
+  }
+
+  Future<void> _pickLiteRtModel() async {
+    setState(() => _aiBusy = true);
+    try {
+      await _aiChannel.invokeMethod<dynamic>('pickLiteRtModel');
+    } catch (_) {
+      // A missing model never blocks the rule-based Advisor.
+    } finally {
+      if (mounted) {
+        setState(() => _aiBusy = false);
+        await _refreshAiStatus();
+      }
+    }
+  }
+
+  Future<void> _ask(_AdvisorData data) async {
+    final originalQuestion = _question.text.trim();
+    if (originalQuestion.isEmpty || _aiBusy) return;
     setState(() {
-      _answer = const FinancialQuestionService().answer(
-        _question.text,
-        data.basic,
-        advanced: data.advanced,
-      );
+      _aiBusy = true;
+      _answer = 'Understanding your question on this device…';
+    });
+
+    String? intent;
+    String? backend;
+    final prompt = _intentPrompt(originalQuestion);
+    try {
+      final gemini = _aiStatus['gemini'] as Map<String, dynamic>? ?? {};
+      final liteRt = _aiStatus['liteRt'] as Map<String, dynamic>? ?? {};
+      String? response;
+      if (gemini['available'] == true) {
+        response = await _aiChannel.invokeMethod<String>(
+          'geminiGenerate',
+          {'prompt': prompt},
+        );
+        backend = 'Gemini Nano';
+      } else if (liteRt['available'] == true) {
+        response = await _aiChannel.invokeMethod<String>(
+          'liteRtGenerate',
+          {'prompt': prompt},
+        );
+        backend = 'LiteRT-LM';
+      }
+      intent = _extractIntent(response ?? '');
+    } catch (_) {
+      // Fall back to the local deterministic parser if an on-device model fails.
+    }
+
+    final routedQuestion = _questionForIntent(intent, originalQuestion);
+    final answer = const FinancialQuestionService().answer(
+      routedQuestion,
+      data.basic,
+      advanced: data.advanced,
+    );
+    if (!mounted) return;
+    setState(() {
+      _answer = backend == null
+          ? answer
+          : '$answer\\n\\nQuestion intent interpreted locally by $backend. Financial calculations remain deterministic.';
+      _aiBusy = false;
     });
   }
+
+  String _intentPrompt(String question) => '''
+Classify the user's question for a private personal-finance app.
+Do not answer it and do not calculate any financial values.
+Return exactly one JSON object with one key named "intent".
+Allowed values: overdue, upcoming_bills, transfers, recurring, unusual, debt,
+forecast, spending_trend, last_month, this_month, category_spending,
+largest_category, income, expenses, cashflow, unknown.
+Use unknown if the question is ambiguous or outside these intents.
+Question: ${question.substring(0, question.length > 500 ? 500 : question.length)}
+''';
+
+  String? _extractIntent(String response) {
+    const allowed = {
+      'overdue', 'upcoming_bills', 'transfers', 'recurring', 'unusual',
+      'debt', 'forecast', 'spending_trend', 'last_month', 'this_month',
+      'category_spending', 'largest_category', 'income', 'expenses',
+      'cashflow', 'unknown',
+    };
+    final match = RegExp(r'"intent"\\s*:\\s*"([a-z_]+)"', caseSensitive: false)
+        .firstMatch(response);
+    final value = match?.group(1)?.toLowerCase();
+    return value != null && allowed.contains(value) ? value : null;
+  }
+
+  String _questionForIntent(String? intent, String original) => switch (intent) {
+        'overdue' => 'overdue',
+        'upcoming_bills' => 'upcoming bills',
+        'transfers' => 'transfers',
+        'recurring' => 'recurring payments',
+        'unusual' => 'unusual transactions',
+        'debt' => 'debt',
+        'forecast' => 'forecast',
+        'spending_trend' => 'spending trend',
+        'last_month' => 'last month',
+        'this_month' => 'this month',
+        'largest_category' => 'largest category',
+        'income' => 'income',
+        'expenses' => 'expenses',
+        'cashflow' => 'cash flow',
+        'category_spending' => original,
+        _ => original,
+      };
 
   @override
   void dispose() {
@@ -101,9 +233,10 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                   child: ListTile(
                     leading: Icon(Icons.phonelink_lock_outlined),
                     title: Text('Private, on-device analysis'),
-                    subtitle: Text('Rule-based analysis and statistical patterns run on this phone. No financial records are sent to a cloud AI service; this is not a generative AI chat model.'),
+                    subtitle: Text('Gemini Nano or an imported LiteRT-LM model may interpret the question on this phone. Only the question text is sent to the local model; financial calculations use the local ledger and deterministic rules. No cloud AI is used.'),
                   ),
                 ),
+                _aiAvailabilityCard(),
                 _summary(data.basic),
                 const SizedBox(height: 16),
                 _sectionTitle('Key observations'),
@@ -166,6 +299,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                   ),
                 const SizedBox(height: 16),
                 _sectionTitle('Ask about your records'),
+                const Text('The on-device model only identifies the question type. Exact amounts and comparisons are calculated from your local records.'),
                 TextField(
                   controller: _question,
                   textInputAction: TextInputAction.send,
@@ -179,6 +313,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                     border: const OutlineInputBorder(),
                   ),
                 ),
+                if (_aiBusy) const LinearProgressIndicator(),
                 if (_answer != null) ...[
                   const SizedBox(height: 10),
                   Card(
@@ -198,6 +333,52 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
           },
         ),
       );
+
+  Widget _aiAvailabilityCard() {
+    final gemini = _aiStatus['gemini'] as Map<String, dynamic>? ?? {};
+    final liteRt = _aiStatus['liteRt'] as Map<String, dynamic>? ?? {};
+    final geminiStatus = gemini['status']?.toString() ?? 'checking';
+    final liteRtStatus = liteRt['status']?.toString() ?? 'checking';
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('On-device AI engines', style: TextStyle(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
+            Text('Gemini Nano: $geminiStatus'),
+            Text('LiteRT-LM: $liteRtStatus'),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (geminiStatus == 'downloadable')
+                  OutlinedButton(
+                    onPressed: _aiBusy ? null : _downloadGemini,
+                    child: const Text('Download Gemini Nano'),
+                  ),
+                OutlinedButton(
+                  onPressed: _aiBusy ? null : _pickLiteRtModel,
+                  child: const Text('Import LiteRT-LM model'),
+                ),
+                IconButton(
+                  tooltip: 'Refresh AI availability',
+                  onPressed: _aiBusy ? null : _refreshAiStatus,
+                  icon: const Icon(Icons.refresh),
+                ),
+              ],
+            ),
+            const Text(
+              'Gemini Nano depends on device support. LiteRT-LM requires a compatible .litertlm model file. If neither is available, the deterministic Advisor still works.',
+              style: TextStyle(fontSize: 12, color: Colors.blueGrey),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _summary(FinancialSnapshot data) => Card(
         child: Padding(
