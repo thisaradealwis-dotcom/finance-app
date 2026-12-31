@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'lock.dart';
 import 'screens/app_shell.dart';
 import 'store.dart';
+import 'theme_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -37,6 +38,7 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
     }
     try {
       final store = await Store.open();
+      await AppThemeController.load(store);
       if (!mounted) {
         await store.close();
         return;
@@ -130,10 +132,12 @@ class FinanceApp extends StatelessWidget {
     const ink = Color(0xFF172B4D);
     const canvas = Color(0xFFF5F7FA);
     final scheme = ColorScheme.fromSeed(seedColor: teal, brightness: Brightness.light);
-    return MaterialApp(
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: AppThemeController.mode,
+      builder: (context, selectedThemeMode, _) => MaterialApp(
       title: 'Finance App',
       debugShowCheckedModeBanner: false,
-      themeMode: ThemeMode.system,
+      themeMode: selectedThemeMode,
       theme: ThemeData(
         useMaterial3: true,
         colorScheme: scheme,
@@ -261,6 +265,7 @@ class FinanceApp extends StatelessWidget {
         ),
       ),
       home: FinanceShell(store: store),
+      ),
     );
   }
 }
