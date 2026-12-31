@@ -153,6 +153,20 @@ void main() {
     expect(result.receipt, isNull);
   });
 
+  test('Ceylinco dividend warrant notice extracts paid date but not PDF amount', () {
+    final result = parse(
+      'noreply@ceyins.lk',
+      'Please find attached dividend warrant in respect of final dividend paid on 27.05.2025',
+      subject: 'DIVIDEND WARRANT - CEYLINCO HOLDINGS PLC',
+    )!;
+    expect(result.kind, EmailDocumentKind.paymentConfirmation);
+    expect(result.date, DateTime(2025, 5, 27));
+    expect(result.dateLabel, 'Payment date');
+    expect(result.merchant, 'CEYLINCO HOLDINGS PLC');
+    expect(result.amountCents, isNull);
+    expect(result.receipt, isNull);
+  });
+
   test('statement notice is recognised without parsing attachment as a transaction', () {
     final result = parse('hnbcardstatement@hnb.lk',
       'The detailed credit card e-statement is attached. [password instructions removed]',
