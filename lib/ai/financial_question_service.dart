@@ -140,6 +140,31 @@ class FinancialQuestionService {
       return 'The largest category movement is ${item.category}: this month-to-date is LKR ${formatCents(item.currentMonthToDateCents)}, which is LKR ${formatCents(difference.abs())} ${direction} than the same elapsed period last month. This is a partial-month comparison.';
     }
 
+    final requestedCategory = _findCategory(query, snapshot.categoryExpenseCents.keys);
+    if (requestedCategory != null) {
+      if (_matches(query, [
+        r'\blast month\b', r'\bprevious month\b', r'පසුගිය මාසය', r'கடந்த மாதம்',
+      ])) {
+        final total = snapshot.previousMonthCategoryExpenseCents[requestedCategory] ?? 0;
+        return 'Last month, recorded expenses in $requestedCategory total LKR ${formatCents(total)}.';
+      }
+      if (_matches(query, [
+        r'\bthis month\b', r'\bcurrent month\b', r'\bmonth to date\b',
+        r'මෙම මාසය', r'இந்த மாதம்',
+      ])) {
+        final total = snapshot.currentMonthCategoryExpenseCents[requestedCategory] ?? 0;
+        return 'This month so far, recorded expenses in $requestedCategory total LKR ${formatCents(total)}.';
+      }
+      final total = snapshot.categoryExpenseCents[requestedCategory] ?? 0;
+      final matchingTrends = advanced?.spendingTrends.where((item) =>
+          item.category.toLowerCase() == requestedCategory.toLowerCase()).toList() ?? [];
+      final trend = matchingTrends.isEmpty ? null : matchingTrends.first;
+      final comparison = trend == null
+          ? ''
+          : ' This month-to-date is LKR ${formatCents(trend.currentMonthToDateCents)} versus LKR ${formatCents(trend.previousMonthToDateCents)} for the same elapsed period last month.';
+      return 'Recorded expenses in $requestedCategory total LKR ${formatCents(total)} across the available history.$comparison';
+    }
+
     if (_matches(query, [
       r'\blast month\b', r'\bprevious month\b', r'\blast month total', r'පසුගිය මාසය', r'கடந்த மாதம்',
     ])) {
@@ -151,18 +176,6 @@ class FinancialQuestionService {
       r'\bso far this month\b', r'මෙම මාසය', r'இந்த மாதம்',
     ])) {
       return 'This month’s recorded totals so far are LKR ${formatCents(snapshot.currentMonthIncomeCents)} income and LKR ${formatCents(snapshot.currentMonthExpenseCents)} expenses.';
-    }
-
-    final requestedCategory = _findCategory(query, snapshot.categoryExpenseCents.keys);
-    if (requestedCategory != null) {
-      final total = snapshot.categoryExpenseCents[requestedCategory] ?? 0;
-      final matchingTrends = advanced?.spendingTrends.where((item) =>
-          item.category.toLowerCase() == requestedCategory.toLowerCase()).toList() ?? [];
-      final trend = matchingTrends.isEmpty ? null : matchingTrends.first;
-      final comparison = trend == null
-          ? ''
-          : ' This month-to-date is LKR ${formatCents(trend.currentMonthToDateCents)} versus LKR ${formatCents(trend.previousMonthToDateCents)} for the same elapsed period last month.';
-      return 'Recorded expenses in ${requestedCategory} total LKR ${formatCents(total)} across the available history.$comparison';
     }
 
     if (_matches(query, [
