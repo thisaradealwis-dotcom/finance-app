@@ -44,53 +44,74 @@ function setup() {
 
 /** The last DAYS days, rewritten into one file. Runs every hour. */
 function collect() {
-  var folder = folderId_('folder', FOLDER_NAME, null);
-  var pdfFolder = folderId_('statements', 'statements', folder);
-  var run = { blocked: blocked_(), havePdf: names_(pdfFolder), pdfFolder: pdfFolder,
-    old: byId_(read_('file')), limit: 6000, counts: [] };
-  var messages = gather_(run, 'newer_than:' + DAYS + 'd');
-  var rules = rules_(messages);
-  saveFile_('file', folder, FILE_NAME, content_(messages, rules));
-  console.log('Saved ' + messages.length + ' emails.\n' + run.counts.join('\n'));
+  return withScriptLock_('collect', function () {
+    var folder = folderId_('folder', FOLDER_NAME, null);
+    var pdfFolder = folderId_('statements', 'statements', folder);
+    var run = { blocked: blocked_(), havePdf: names_(pdfFolder), pdfFolder: pdfFolder,
+      old: byId_(read_('file')), limit: 6000, counts: [] };
+    var messages = gather_(run, 'newer_than:' + DAYS + 'd');
+    var rules = rules_(messages);
+    saveFile_('file', folder, FILE_NAME, content_(messages, rules));
+    console.log('Saved ' + messages.length + ' emails.\\n' + run.counts.join('\\n'));
+  });
 }
 
 /** Everything since HISTORY_FROM, a month at a time. Carries on by itself. */
 function importHistory() {
-  deleteTriggers_('importHistory');
-  var store = PropertiesService.getScriptProperties();
-  var started = Date.now();
-  var from = HISTORY_FROM.split('/').map(Number);
-  var month = store.getProperty('historyMonth') || (from[0] * 12 + from[1] - 1) + '';
-  var now = new Date();
-  var last = now.getFullYear() * 12 + now.getMonth();
-  var folder = folderId_('folder', FOLDER_NAME, null);
-  var pdfFolder = folderId_('statements', 'statements', folder);
-  for (var m = Number(month); m <= last; m++) {
-    if (Date.now() - started > 4 * 60 * 1000) {
-      store.setProperty('historyMonth', m + '');
-      ScriptApp.newTrigger('importHistory').timeBased().after(60 * 1000).create();
-      console.log('More to read. It continues in one minute.');
-      return;
+  return withScriptLock_('importHistory', function () {
+    deleteTriggers_('importHistory');
+    var store = PropertiesService.getScriptProperties();
+    var started = Date.now();
+    var from = HISTORY_FROM.split('/').map(Number);
+    var month = store.getProperty('historyMonth') || (from[0] * 12 + from[1] - 1) + '';
+    var now = new Date();
+    var last = now.getFullYear() * 12 + now.getMonth();
+    var folder = folderId_('folder', FOLDER_NAME, null);
+    var pdfFolder = folderId_('statements', 'statements', folder);
+    for (var m = Number(month); m <= last; m++) {
+      if (Date.now() - started > 4 * 60 * 1000) {
+        store.setProperty('historyMonth', m + '');
+        ScriptApp.newTrigger('importHistory').timeBased().after(60 * 1000).create();
+        console.log('More to read. It continues in one minute.');
+        return;
+      }
+      var year = Math.floor(m / 12);
+      var start = new Date(year, m % 12, 1).getTime() / 1000;
+      var end = new Date(year, m % 12 + 1, 1).getTime() / 1000;
+      // One file for each tax year, April to March.
+      var taxYear = m % 12 >= 3 ? year : year - 1;
+      var key = 'history' + taxYear;
+      var kept = read_(key);
+      var run = { blocked: blocked_(), havePdf: names_(pdfFolder), pdfFolder: pdfFolder,
+        old: byId_(kept), limit: 2000, counts: [] };
+      var all = byId_(kept);
+      gather_(run, 'after:' + start + ' before:' + end).forEach(function (x) { all[x.id] = x; });
+      var messages = Object.keys(all).map(function (id) { return all[id]; })
+        .filter(function (x) { return !run.blocked[x.from]; });
+      saveFile_(key, folder, 'finance-email-history-' + taxYear + '.json',
+        content_(messages, rules_(messages)));
+      console.log(year + '-' + (m % 12 + 1) + ': ' + messages.length + ' emails in the ' + taxYear + ' file.');
     }
-    var year = Math.floor(m / 12);
-    var start = new Date(year, m % 12, 1).getTime() / 1000;
-    var end = new Date(year, m % 12 + 1, 1).getTime() / 1000;
-    // One file for each tax year, April to March.
-    var taxYear = m % 12 >= 3 ? year : year - 1;
-    var key = 'history' + taxYear;
-    var kept = read_(key);
-    var run = { blocked: blocked_(), havePdf: names_(pdfFolder), pdfFolder: pdfFolder,
-      old: byId_(kept), limit: 2000, counts: [] };
-    var all = byId_(kept);
-    gather_(run, 'after:' + start + ' before:' + end).forEach(function (x) { all[x.id] = x; });
-    var messages = Object.keys(all).map(function (id) { return all[id]; })
-      .filter(function (x) { return !run.blocked[x.from]; });
-    saveFile_(key, folder, 'finance-email-history-' + taxYear + '.json',
-      content_(messages, rules_(messages)));
-    console.log(year + '-' + (m % 12 + 1) + ': ' + messages.length + ' emails in the ' + taxYear + ' file.');
+    store.deleteProperty('historyMonth');
+    console.log('History is complete.');
+  });
+}
+
+function withScriptLock_(name, task) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) {
+    if (name === 'importHistory') {
+      deleteTriggers_('importHistory');
+      ScriptApp.newTrigger('importHistory').timeBased().after(60 * 1000).create();
+    }
+    console.log('Another email import is active. ' + name + ' will retry when needed.');
+    return;
   }
-  store.deleteProperty('historyMonth');
-  console.log('History is complete.');
+  try {
+    return task();
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function deleteTriggers_(name) {
