@@ -91,6 +91,7 @@ class _EmailScreenState extends State<EmailScreen> {
     var typed = '';
     var moneyIn = false;
     var senderConfirmed = m.verified;
+    var selectedDate = DateTime.tryParse(m.date) ?? DateTime.now();
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -113,11 +114,28 @@ class _EmailScreenState extends State<EmailScreen> {
                     title: const Text('I checked the original email and trust this sender.'),
                   ),
                 ],
-                SwitchListTile(
+                ListTile(
                   contentPadding: EdgeInsets.zero,
-                  value: moneyIn,
-                  onChanged: (v) => redraw(() => moneyIn = v),
-                  title: const Text('Money received'),
+                  title: const Text('Actual transaction date'),
+                  subtitle: Text(formatDate(selectedDate)),
+                  trailing: const Icon(Icons.calendar_today),
+                  onTap: () async {
+                    final picked = await showDatePicker(
+                      context: context,
+                      initialDate: selectedDate,
+                      firstDate: DateTime(2000),
+                      lastDate: DateTime.now().add(const Duration(days: 366)),
+                    );
+                    if (picked != null) redraw(() => selectedDate = DateTime(picked.year, picked.month, picked.day));
+                  },
+                ),
+                SegmentedButton<bool>(
+                  segments: const [
+                    ButtonSegment(value: false, label: Text('Expense')),
+                    ButtonSegment(value: true, label: Text('Income')),
+                  ],
+                  selected: {moneyIn},
+                  onSelectionChanged: (values) => redraw(() => moneyIn = values.first),
                 ),
                 Text(m.text.length > 1200 ? m.text.substring(0, 1200) : m.text,
                     style: const TextStyle(fontSize: 12)),
@@ -135,7 +153,7 @@ class _EmailScreenState extends State<EmailScreen> {
       ),
     );
     final cents = parseCents(typed);
-    final date = DateTime.tryParse(m.date);
+    final date = selectedDate;
     final paymentKind = classifyEmailReceiptKind(m.text, payee: m.from);
     if (ok != true) return;
     if (paymentKind != ReceiptKind.spend) {
@@ -247,6 +265,113 @@ class _EmailScreenState extends State<EmailScreen> {
                 'offers: ${file.offers.length}.';
         await _check();
       });
+
+  Future<void> _reviewAndAdd(FileReceipt item) async {
+    final original = item.receipt;
+    if (_added.contains(original.id) || original.kind != ReceiptKind.spend) return;
+    final amount = TextEditingController(text: formatCents(original.amountCents));
+    var date = original.date;
+    var moneyIn = original.moneyIn;
+    var senderConfirmed = item.verified;
+    var duplicateConfirmed = !_repeated.contains(original.id);
+    try {
+      final reviewed = await showDialog<Receipt>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (dialogContext, refresh) => AlertDialog(
+            title: const Text('Review imported bill or receipt'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(original.shop, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: amount,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'Amount (LKR)'),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text('Actual bill or transaction date'),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final picked = await showDatePicker(
+                        context: dialogContext,
+                        initialDate: date,
+                        firstDate: DateTime(2000),
+                        lastDate: DateTime.now().add(const Duration(days: 366)),
+                      );
+                      if (picked != null) refresh(() => date = DateTime(picked.year, picked.month, picked.day));
+                    },
+                    icon: const Icon(Icons.calendar_today),
+                    label: Text(formatDate(date)),
+                  ),
+                  const SizedBox(height: 8),
+                  SegmentedButton<bool>(
+                    segments: const [
+                      ButtonSegment(value: false, label: Text('Expense'), icon: Icon(Icons.north_east)),
+                      ButtonSegment(value: true, label: Text('Income'), icon: Icon(Icons.south_west)),
+                    ],
+                    selected: {moneyIn},
+                    onSelectionChanged: (values) => refresh(() => moneyIn = values.first),
+                  ),
+                  if (!item.verified) ...[
+                    const SizedBox(height: 8),
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: senderConfirmed,
+                      onChanged: (value) => refresh(() => senderConfirmed = value == true),
+                      title: const Text('I checked the original email and trust this sender.'),
+                    ),
+                  ],
+                  if (!duplicateConfirmed) ...[
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: duplicateConfirmed,
+                      onChanged: (value) => refresh(() => duplicateConfirmed = value == true),
+                      title: const Text('I checked the ledger and this is not a duplicate.'),
+                    ),
+                  ],
+                  const Text(
+                    'The email date may be the received date, not the actual bill date. Confirm it against the original email or bill.',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+              FilledButton(
+                onPressed: (!item.verified && !senderConfirmed) ||
+                        (!duplicateConfirmed) ||
+                        (parseCents(amount.text) ?? 0) <= 0
+                    ? null
+                    : () {
+                        final cents = parseCents(amount.text);
+                        if (cents == null || cents <= 0) return;
+                        Navigator.pop(dialogContext, Receipt(
+                          id: original.id,
+                          amountCents: cents,
+                          date: date,
+                          shop: original.shop,
+                          category: original.category,
+                          kind: original.kind,
+                          cash: original.cash,
+                          moneyIn: moneyIn,
+                        ));
+                      },
+                child: const Text('Confirm and add'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (reviewed != null) await _add(reviewed);
+    } finally {
+      amount.dispose();
+    }
+  }
 
   Future<void> _add(Receipt receipt) => _run(() async {
         final added = await widget.store.saveNewEntries([receipt.toEntry()]);
@@ -475,11 +600,11 @@ class _EmailScreenState extends State<EmailScreen> {
                 child: const Text('Match repayment to liability'),
               ),
             ],
-            if (!_added.contains(receipt.id) && warning == null) ...[
+            if (!_added.contains(receipt.id) && receipt.kind == ReceiptKind.spend) ...[
               const SizedBox(height: 12),
               OutlinedButton(
-                onPressed: _busy ? null : () => _add(receipt),
-                child: Text(receipt.moneyIn ? 'Add income' : 'Add expense'),
+                onPressed: _busy ? null : () => _reviewAndAdd(item),
+                child: const Text('Review and add as income or expense'),
               ),
             ],
           ],
@@ -520,9 +645,6 @@ class _EmailScreenState extends State<EmailScreen> {
       TextButton(
           onPressed: _busy ? null : _senders,
           child: Text(_waiting > 0 ? 'Senders awaiting approval: $_waiting. Review' : 'Email senders')),
-      if (file != null && _receipts.any((r) => _warning(r) == null))
-        FilledButton.tonal(
-            onPressed: _busy ? null : _addSafe, child: const Text('Add all safe receipts')),
       for (final r in _receipts) _card(r),
       for (final m in _manual)
         ListTile(
