@@ -189,6 +189,7 @@ class _AppLockSwitchState extends State<AppLockSwitch> {
   Future<void> _change(bool on) async {
     if (!await askUnlock()) return;
     await _channel.invokeMethod<void>('set', on);
+    HapticFeedback.selectionClick();
     await _load();
   }
 
