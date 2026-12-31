@@ -70,7 +70,9 @@ income, expenses, cash_flow, current_month, previous_month,
 overdue_bills, upcoming_bills, debt, transfers, recurring,
 unusual_transactions, spending_trends, forecast, largest_category,
 category_expenses, unknown.
+Recognise natural English, Sinhala and Tamil phrasing.
 Use category_expenses only when the user asks about one named spending category.
+Copy the category wording from the question exactly; do not invent or translate it.
 For every other intent set category to an empty string.
 Do not calculate, estimate, advise, invent records, or answer the question.
 If the intent is unclear, return {"intent":"unknown","category":""}.
