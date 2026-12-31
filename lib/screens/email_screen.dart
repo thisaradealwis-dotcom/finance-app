@@ -213,8 +213,9 @@ class _EmailScreenState extends State<EmailScreen> {
     };
     _repeated = {
       for (final r in _receipts)
-        if (looksRepeated(r.receipt.amountCents, r.receipt.date, r.receipt.shop, records) ||
-            fromStatement(links, r.receipt.amountCents, r.receipt.date))
+        if (r.receipt.amountCents > 0 &&
+            (looksRepeated(r.receipt.amountCents, r.receipt.date, r.receipt.shop, records) ||
+             fromStatement(links, r.receipt.amountCents, r.receipt.date)))
           r.receipt.id
     };
   }
@@ -277,8 +278,10 @@ class _EmailScreenState extends State<EmailScreen> {
   Future<void> _reviewAndAdd(FileReceipt item) async {
     final original = item.receipt;
     if (_added.contains(original.id) || original.kind != ReceiptKind.spend) return;
-    final amount = TextEditingController(text: formatCents(original.amountCents));
-    var date = original.date;
+    final amount = TextEditingController(
+      text: item.amountNeedsReview ? '' : formatCents(original.amountCents),
+    );
+    var date = item.dateNeedsReview ? DateTime.now() : original.date;
     var moneyIn = original.moneyIn;
     var category = moneyIn
         ? (incomeCategories.contains(original.category) ? original.category : 'Other income')
@@ -299,6 +302,10 @@ class _EmailScreenState extends State<EmailScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(original.shop, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  if (item.amountNeedsReview)
+                    const Text('The amount was not extracted. Enter it from the original email or bill.'),
+                  if (item.dateNeedsReview)
+                    const Text('The date was not extracted reliably. Choose the actual bill or transaction date.'),
                   const SizedBox(height: 8),
                   TextField(
                     controller: amount,
@@ -626,7 +633,7 @@ class _EmailScreenState extends State<EmailScreen> {
           children: [
             Text(receipt.shop, style: const TextStyle(fontWeight: FontWeight.w800)),
             const SizedBox(height: 4),
-            Text('LKR ${formatCents(receipt.amountCents)}  •  ${formatDate(receipt.date)}'),
+            Text('${item.amountNeedsReview ? 'Amount needs review' : 'LKR ${formatCents(receipt.amountCents)}'}  •  ${item.dateNeedsReview ? 'Date needs review' : formatDate(receipt.date)}'),
             Text('${receipt.moneyIn ? 'Money received  •  ' : ''}${receipt.category}'
                 '${receipt.cash ? '  •  Paid by cash' : ''}'),
             if (warning != null) ...[
