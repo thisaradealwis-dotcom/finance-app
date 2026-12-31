@@ -141,6 +141,13 @@ void main() {
     expect(answer, contains('LKR 100.00 outgoing'));
   });
 
+  test('recognises more natural wording for bills, spending and cash flow', () {
+    final snapshot = basicSnapshot();
+    expect(questions.answer('What bills are coming up?', snapshot), contains('commitments due within 30 days'));
+    expect(questions.answer('Where did my money go?', snapshot), contains('largest recorded expense category'));
+    expect(questions.answer('How much money remains?', snapshot), contains('income minus expenses'));
+    expect(questions.answer('What changed in spending?', snapshot, advanced: advancedEngine.analyse(entries: [], links: [], accounts: [], asOf: DateTime(2026, 12, 29))), contains('category history'));
+  });
   test('understands additional everyday payment and subscription wording', () {
     final snapshot = engine.analyse(
       entries: [],
