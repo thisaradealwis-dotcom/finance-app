@@ -20,7 +20,7 @@ class FinancialQuestionService {
 
     if (_matches(query, [
       r'\boverdue\b', r'\bpast due\b', r'\blate bill\b',
-      r'\bmissed payment\b', r'\bpayment overdue\b',
+      r'\bmissed payment\b', r'\bpayment overdue\b', r'\bnot paid\b', r'\bpayment pending\b',
     ])) {
       return 'Your recorded overdue commitments total LKR ${formatCents(snapshot.overdueDuesCents)}. Check each bill to confirm it is still unpaid.';
     }
@@ -28,7 +28,7 @@ class FinancialQuestionService {
     if (_matches(query, [
       r'\bupcoming bills?\b', r'\bnext bills?\b', r'\bwhat bills? (?:are )?due\b',
       r'\bwhen (?:is|are) .* due\b', r'\bpayments? due\b',
-      r'\bnext 30 days\b', r'\bupcoming payments?\b',
+      r'\bnext 30 days\b', r'\bupcoming payments?\b', r'\bdue soon\b', r'\bwhat should i pay\b',
     ])) {
       return 'Your recorded unpaid commitments due within 30 days total LKR ${formatCents(snapshot.upcomingDuesCents)}.';
     }
@@ -49,7 +49,7 @@ class FinancialQuestionService {
 
     if (_matches(query, [
       r'\brecurring\b', r'\bsubscription', r'\bstanding order', r'\bregular payment',
-      r'\brepeat(?:ing|ed)? payments?\b', r'\bmonthly payment pattern\b',
+      r'\brepeat(?:ing|ed)? payments?\b', r'\bmonthly payment pattern\b', r'\bautopay\b', r'\bmonthly subscription\b',
     ])) {
       if (advanced != null) {
         final items = advanced.recurringPayments;
@@ -69,7 +69,7 @@ class FinancialQuestionService {
     if (_matches(query, [
       r'\bunusual\b', r'\babnormal\b', r'\bsuspicious transaction\b',
       r'\bstrange transaction\b', r'\blarge transaction\b',
-      r'\bspike in spending\b', r'\boverspend(?:ing)?\b',
+      r'\bspike in spending\b', r'\boverspend(?:ing)?\b', r'\btoo much spending\b', r'\bhigh expense\b',
     ])) {
       if (advanced == null) {
         return 'Unusual-transaction analysis is not available in this view yet.';
@@ -84,7 +84,7 @@ class FinancialQuestionService {
     if (_matches(query, [
       r'\bdebt\b', r'\bloan\b', r'\blease\b', r'\bcredit card\b',
       r'\bowe\b', r'\bborrow(?:ed|ing)?\b', r'\brepay(?:ment|ments)?\b',
-      r'\bpay off\b', r'\binterest rate\b',
+      r'\bpay off\b', r'\binterest rate\b', r'\binstalments?\b', r'\binstallments?\b', r'\bwhat i owe\b',
     ])) {
       if (snapshot.outstandingDebtCents == 0) {
         return 'No outstanding debt balance is recorded in your active financial accounts.';
@@ -168,7 +168,7 @@ class FinancialQuestionService {
     if (_matches(query, [
       r'\blargest category\b', r'\btop spending category\b', r'\bhighest spending category\b',
       r'\bwhere (?:do|does) (?:i|my money) spend\b',
-      r'\bwhat do i spend most on\b', r'\bmost expensive category\b',
+      r'\bwhat do i spend most on\b', r'\bmost expensive category\b', r'\bbiggest expense category\b', r'\bwhere does most of my money go\b',
     ])) {
       final category = snapshot.largestCategory;
       if (category == null) return 'There is not enough recorded expense data to identify a largest category.';
@@ -204,7 +204,10 @@ class FinancialQuestionService {
 
   static String _normalise(String value) => value
       .toLowerCase()
-      .replaceAll(RegExp(r'[.,?!;:()]+'), ' ')
+      // Preserve Sinhala and Tamil letters so local category matching works
+      // for multilingual labels as well as English.
+      .replaceAll(RegExp(r'[^a-z0-9\\s\\u0D80-\\u0DFF\\u0B80-\\u0BFF]'), ' ')
+      .replaceAll(RegExp(r'\\s+'), ' ')
       .trim();
 
   static bool _matches(String query, List<String> patterns) =>
@@ -212,8 +215,12 @@ class FinancialQuestionService {
 
   static String? _findCategory(String query, Iterable<String> categories) {
     final matches = categories.where((category) {
-      final value = category.trim().toLowerCase();
-      return value.length >= 3 && RegExp('\\b${RegExp.escape(value)}\\b').hasMatch(query);
+      final value = _normalise(category);
+      if (value.length < 3) return false;
+      return query == value ||
+          query.startsWith('$value ') ||
+          query.endsWith(' $value') ||
+          query.contains(' $value ');
     }).toList()
       ..sort((a, b) => b.length.compareTo(a.length));
     return matches.isEmpty ? null : matches.first;
