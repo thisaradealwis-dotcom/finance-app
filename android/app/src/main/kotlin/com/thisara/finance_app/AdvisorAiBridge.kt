@@ -2,6 +2,7 @@ package com.thisara.finance_app
 
 import android.content.Context
 import android.os.Build
+import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
@@ -130,6 +131,7 @@ class AdvisorAiBridge(context: Context) {
         val engine = Engine(
             EngineConfig(
                 modelPath = modelFile.absolutePath,
+                backend = Backend.CPU(),
                 cacheDir = appContext.cacheDir.absolutePath,
             )
         )
