@@ -14,7 +14,8 @@ This document records the UI/UX changes made on the encrypted integration branch
 - Report and Advisor initial loading use skeleton layouts. Advisor refresh keeps the last analysis visible until the refreshed result is ready.
 - Transaction delete is guarded against duplicate execution and optimistically removes the row; a failed encrypted-store operation restores it at its prior position and offers a retry.
 - Advisor includes guided question shortcuts. The deterministic local engine remains responsible for financial amounts and calculations; on-device model use is limited to classifying unsupported question wording.
-- Light/dark themes follow the Android system setting. Common icon buttons have 48 dp minimum hit targets; primary buttons retain padded targets.
+- Appearance can be selected in More → Settings & security as System, Light or Dark. The selection is stored as authenticated ciphertext through the existing SQLCipher-derived private-settings key; no database schema change is required. Common icon buttons have 48 dp minimum hit targets; primary buttons retain padded targets.
+- Advisor income and expense figures use high-contrast semantic colours in both themes; negative net cash flow uses the theme error colour.
 - Dashboard labels net recorded cash flow rather than implying a bank account balance. Reports already distinguish recorded cash flow from bank-verified balances.
 - Android `FLAG_SECURE` already protects financial screens from screenshots, recordings and task previews; no change to that security boundary was required.
 
@@ -34,4 +35,4 @@ This document records the UI/UX changes made on the encrypted integration branch
 - Cached dashboard data is in-memory only. A process restart still performs the initial encrypted local read.
 - Skeletons are used for key dashboard, transaction, report and Advisor views; not yet every screen.
 - Optimistic behaviour is deliberately limited to operations where the encrypted store has confirmed success. More complex multi-step operations require their own rollback design before being made optimistic.
-- User-facing theme selection currently follows the system theme; an in-app manual theme preference is not yet persisted.
+- Re-run the complete test suite and verify the new persisted theme control after process restart and app relaunch. Audit fixed colours in older feature screens for contrast in both themes.
