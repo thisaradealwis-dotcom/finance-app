@@ -48,12 +48,12 @@ Turn the existing local ledger, statement links, bills and financial-account rec
 
 6. Offline Q&A and on-device language models
    - The deterministic question service handles supported intents first. It is expanded with everyday English wording and local Sinhala/Tamil category matching.
-   - Gemini Nano is accessed through ML Kit GenAI Prompt API and Android AICore. The app checks availability and offers an explicit download action when the device reports the model as downloadable. The app minimum Android API is 26 to meet the library requirement; Gemini Nano itself remains limited to supported AICore devices.
+   - Gemini Nano is accessed through ML Kit GenAI Prompt API and Android AICore. The app checks availability and offers an explicit download action when the device reports the model as downloadable. The app minimum Android API remains 24. The Gemini Nano library's API 26 requirement is explicitly overridden in the manifest and every Gemini call is guarded by an Android API 26+ runtime check; API 24–25 devices retain LiteRT-LM and deterministic Q&A. Gemini Nano itself remains limited to supported AICore devices.
    - LiteRT-LM is accessed through the Kotlin Engine API. The user imports a trusted `.litertlm` file from local storage; the file is copied into the app's private files directory and loaded on-device. No model is bundled in the APK or downloaded by this app.
    - If deterministic parsing cannot confidently identify a question, the selected available local model receives only the current question text and a fixed intent-classification instruction. No ledger rows, balances, transaction identifiers, account names, merchant history, categories, notes, SMS/email content or statement data are included in the prompt.
    - Model output is parsed against a fixed allowlist. A proposed category is accepted only if it exactly matches a category already present in the local ledger. Invalid or unknown output is rejected.
    - The model does not calculate amounts, classify transactions, make payments or change records. All financial values and answers are produced by the deterministic Dart services using local data.
-   - If neither model is available or inference fails, recognised deterministic questions continue to work and unknown questions return a safe fallback.
+   - If neither model is available or inference fails, recognised deterministic questions continue to work and unknown questions return a safe fallback. Weekly, quarterly, yearly and custom date-range totals are explicitly reported as unsupported rather than answered with all-time figures.
    - No cloud inference or financial-data upload is used. The user question itself is processed locally by Gemini Nano/AICore or the imported LiteRT-LM model.
 
 ## Validation
@@ -61,13 +61,13 @@ Turn the existing local ledger, statement links, bills and financial-account rec
 - Unit tests for cadence, variable amounts, merchant normalization, transfer pairing/ambiguity, debt payoff math, missing rates, partial-month comparisons, robust outliers, invalid/future/deleted rows and prompt minimisation.
 - Android emulator smoke checks verify the single combined APK starts and the native AI bridge reports safe runtime availability; Gemini Nano availability is device-dependent and a missing LiteRT-LM model must fail safely.
 - Synthetic 10,000-entry analysis and 5,000-pair statement-transfer performance tests.
-- Flutter analyzer, Dart tests, the combined APK release build, merged-manifest/permission audit and Android API 24 emulator smoke tests.
+- Flutter analyzer, Dart tests, the combined APK release build, merged-manifest/permission audit and Android API 24 emulator smoke tests. API 24–25 devices do not invoke Gemini Nano.
 - No production database migration, merge, release or deployment is authorised by this workstream.
 
 
 ## Validation gate — 30 Dec 2026
 
-The feature branch is stacked on the on-device Advisor foundation. The current branch has been reconciled with `main`, but this exact head must complete analyzer, unit/widget tests, API 24/API 26+ APK builds, and Android 11/Android 14 emulator smoke tests before it is considered merge-ready. Physical-device performance and supported Gemini Nano/LiteRT-LM model validation remain separate release gates. Financial data remains synthetic-only until SQLCipher and encrypted recovery (PR #31) are accepted.
+The feature branch is stacked on the on-device Advisor foundation. The current branch has been reconciled with `main`, but this exact head must complete analyzer, unit/widget tests, the minSdk 24 combined APK build and Android API 24 emulator smoke test before it is considered merge-ready. Physical-device performance and supported Gemini Nano/LiteRT-LM model validation remain separate release gates. Financial data remains synthetic-only until SQLCipher and encrypted recovery (PR #31) are accepted.
 
 
 ## Current integrated validation gate — 30 Dec 2026
@@ -79,7 +79,7 @@ This branch now includes SQLCipher/encrypted recovery, the on-device Advisor fou
 
 - Added the Android method-channel bridge for Gemini Nano and LiteRT-LM.
 - Gemini Nano availability, explicit model download, and local text generation use ML Kit GenAI Prompt API 1.0.0.
-- LiteRT-LM uses the Kotlin Engine API. A user-selected `.litertlm` file is copied atomically into private app storage; inference reuses a loaded engine until the selected model file changes.
+- LiteRT-LM uses the Kotlin Engine API. A user-selected `.litertlm` file is copied atomically into private app storage, loaded and smoke-tested with a local inference before replacing the previous model; inference reuses the loaded engine until the selected model file changes.
 - The Advisor now tries deterministic parsing first and invokes an available local model only when the question is not confidently recognised.
 - Model output is limited to approved intent names and locally verified category names. The model never supplies financial amounts.
 - Added unit tests for model-intent allowlisting, malformed output rejection, local category grounding, everyday question wording and Sinhala category matching.
