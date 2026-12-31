@@ -74,7 +74,7 @@ class FinancialQuestionService {
     }
 
     if (_matches(query, [
-      r'\bupcoming bills?\b', r'\bnext bills?\b', r'\bwhat bills? (?:are )?due\b',
+      r'\bupcoming bills?\b', r'\bbills? coming up\b', r'\bnext bills?\b', r'\bwhat bills? (?:are )?due\b',
       r'\bwhen (?:is|are) .* due\b', r'\bpayments? due\b',
       r'\bnext 30 days\b', r'\bupcoming payments?\b', r'\bdue soon\b', r'\bwhat should i pay\b', r'ගෙවිය යුතු', r'ඉදිරි ගෙවීම්', r'செலுத்த வேண்டிய',
     ])) {
@@ -197,7 +197,7 @@ class FinancialQuestionService {
     }
 
     if (_matches(query, [
-      r'\bcompare spending\b', r'\bspending trend\b', r'\bspending increased\b',
+      r'\bcompare spending\b', r'\bchanges? in spending\b', r'\bspending trend\b', r'\bspending increased\b',
       r'\bspending decreased\b', r'\bspending up\b', r'\bspending down\b',
       r'\bmore than last month\b', r'\bless than last month\b',
       r'\bcategory trend\b', r'\bwhere am i spending more\b', r'වියදම් වෙනස', r'செலவு மாற்றம்',
@@ -243,7 +243,7 @@ class FinancialQuestionService {
 
     if (_matches(query, [
       r'\blargest category\b', r'\btop spending category\b', r'\bhighest spending category\b',
-      r'\bwhere (?:do|does) (?:i|my money) spend\b',
+      r'\bwhere (?:do|does) (?:i|my money) spend\b', r'\bwhere did my money go\b',
       r'\bwhat do i spend most on\b', r'\bmost expensive category\b', r'\bbiggest expense category\b', r'\bwhere does most of my money go\b',
     ])) {
       final category = snapshot.largestCategory;
@@ -270,7 +270,7 @@ class FinancialQuestionService {
 
     if (_matches(query, [
       r'\bsaving(?:s)?\b', r'\bcash flow\b', r'\bnet income\b',
-      r'\bavailable money\b', r'\bhow much left\b', r'\bfinancial position\b', r'ඉතිරි මුදල්', r'மீதமுள்ள பணம்',
+      r'\bavailable money\b', r'\bhow much left\b', r'\bmoney remaining\b', r'\bwhat remains\b', r'\bfinancial position\b', r'ඉතිරි මුදල්', r'மீதமுள்ள பணம்',
     ])) {
       final ratio = snapshot.savingsRate == null
           ? 'unavailable'
