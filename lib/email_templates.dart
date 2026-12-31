@@ -38,15 +38,17 @@ bool isKnownFinancialEmailSender(String sender) =>
 class EmailTemplateMatch {
   const EmailTemplateMatch({
     required this.templateId, required this.kind, required this.summary,
-    this.receipt, this.amountCents, this.secondaryAmountCents, this.date,
-    this.dueDate, this.reference, this.paymentMethod, this.status,
-    this.merchant, this.note,
+    this.receipt, this.amountCents, this.secondaryAmountCents, this.amountLabel = 'Amount',
+    this.secondaryAmountLabel, this.date, this.dueDate, this.reference,
+    this.paymentMethod, this.status, this.merchant, this.note,
   });
   final String templateId;
   final EmailDocumentKind kind;
   final String summary;
   final Receipt? receipt;
   final int? amountCents, secondaryAmountCents;
+  final String amountLabel;
+  final String? secondaryAmountLabel;
   final DateTime? date, dueDate;
   final String? reference, paymentMethod, status, merchant, note;
 }
@@ -181,7 +183,7 @@ EmailTemplateMatch? analyzeEmailTemplate({
       return EmailTemplateMatch(
         templateId: 'nwsdb_bill_v1', kind: EmailDocumentKind.billNotice,
         summary: 'Water bill notice · ' + (amount == null ? 'amount unavailable' : 'LKR ' + formatCents(amount) + ' due') + (due == null ? '' : ' · due ' + formatDate(due)),
-        amountCents: amount, dueDate: due, reference: _field(body, 'Bill Reference'),
+        amountCents: amount, amountLabel: 'Amount due', dueDate: due, reference: _field(body, 'Bill Reference'),
         merchant: 'National Water Supply & Drainage Board',
         note: 'A bill notice is not proof of payment and must not be recorded as an expense.',
       );
@@ -194,7 +196,8 @@ EmailTemplateMatch? analyzeEmailTemplate({
     return EmailTemplateMatch(
       templateId: 'edl_bill_v1', kind: EmailDocumentKind.billNotice,
       summary: 'Electricity bill · current charge ' + (monthly == null ? 'unavailable' : 'LKR ' + formatCents(monthly)) + ' · total due ' + (total == null ? 'unavailable' : 'LKR ' + formatCents(total)),
-      amountCents: monthly, secondaryAmountCents: total, merchant: 'Electricity Distribution Lanka',
+      amountCents: monthly, amountLabel: 'Current monthly charge', secondaryAmountCents: total,
+      secondaryAmountLabel: 'Total due', merchant: 'Electricity Distribution Lanka',
       note: 'Monthly Bill is the current-period charge. Total Due can include arrears. No reliable due date was present in the email body.',
     );
   }
@@ -208,7 +211,8 @@ EmailTemplateMatch? analyzeEmailTemplate({
     return EmailTemplateMatch(
       templateId: 'ceb_gateway_payment_v1', kind: EmailDocumentKind.paymentConfirmation,
       summary: 'CEB payment acknowledged · total LKR ' + formatCents(total) + ' · ' + formatDate(date),
-      receipt: receipt, amountCents: total, secondaryAmountCents: toCeb, date: date, reference: ref,
+      receipt: receipt, amountCents: total, amountLabel: 'Total amount (settlement pending)',
+      secondaryAmountCents: toCeb, secondaryAmountLabel: 'Amount paid to CEB', date: date, reference: ref,
       status: 'BANK_CONFIRMED_SETTLEMENT_PENDING',
       note: 'The email says bill settlement is successful only after the bank completes the cash transaction. Verify the final debit before saving.',
     );
@@ -259,7 +263,7 @@ EmailTemplateMatch? analyzeEmailTemplate({
     return EmailTemplateMatch(
       templateId: 'combank_qplus_declined_v1', kind: EmailDocumentKind.failedPayment,
       summary: 'ComBank Q+ payment declined' + (amount == null ? '' : ' · LKR ' + formatCents(amount)),
-      amountCents: amount, status: 'DECLINED', note: 'A declined payment is not a completed expense.',
+      amountCents: amount, amountLabel: 'Declined amount', status: 'DECLINED', note: 'A declined payment is not a completed expense.',
     );
   }
 
@@ -270,7 +274,7 @@ EmailTemplateMatch? analyzeEmailTemplate({
     return EmailTemplateMatch(
       templateId: 'cse_dividend_entitlement_v1', kind: EmailDocumentKind.dividendEntitlement,
       summary: 'Dividend entitlement' + (issuer == null ? '' : ' · ' + issuer) + (amount == null ? '' : ' · LKR ' + formatCents(amount) + ' per share'),
-      amountCents: amount, date: recordDate, reference: code, merchant: issuer,
+      amountCents: amount, amountLabel: 'Dividend per share', date: recordDate, reference: code, merchant: issuer,
       note: 'Per-share value and record date are not the net amount received. Wait for payment advice or a bank credit.',
     );
   }
