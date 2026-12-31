@@ -36,6 +36,15 @@ class FinancialQuestionService {
       return 'Ask about your income, spending, bills, debt, transfers, recurring payments or trends.';
     }
 
+    final asksIncome = _matches(query, [
+      r'\bincome\b', r'\bearn(?:ed|ing|ings)?\b', r'\bsalary\b',
+      r'\bmoney received\b', r'\bpay(?:check|cheque)?\b', r'ආදායම', r'வருமானம்',
+    ]);
+    final asksExpenses = _matches(query, [
+      r'\bspend(?:ing)?\b', r'\bexpenses?\b', r'\bpaid\b',
+      r'\bpurchase(?:s)?\b', r'\bmoney out\b', r'වියදම්', r'செலவு',
+    ]);
+
     if (_matches(query, [
       r'\bthis week\b', r'\blast week\b', r'\bweekly\b',
       r'\bthis year\b', r'\blast year\b', r'\byear to date\b',
@@ -207,6 +216,12 @@ class FinancialQuestionService {
     if (_matches(query, [
       r'\blast month\b', r'\bprevious month\b', r'\blast month total', r'පසුගිය මාසය', r'கடந்த மாதம்',
     ])) {
+      if (asksIncome && !asksExpenses) {
+        return 'Last month, recorded income totalled LKR ${_formatCents(snapshot.previousMonthIncomeCents)}.';
+      }
+      if (asksExpenses && !asksIncome) {
+        return 'Last month, recorded expenses totalled LKR ${_formatCents(snapshot.previousMonthExpenseCents)}.';
+      }
       return 'Last month’s recorded totals were LKR ${_formatCents(snapshot.previousMonthIncomeCents)} income and LKR ${_formatCents(snapshot.previousMonthExpenseCents)} expenses.';
     }
 
@@ -214,6 +229,12 @@ class FinancialQuestionService {
       r'\bthis month\b', r'\bcurrent month\b', r'\bmonth to date\b',
       r'\bso far this month\b', r'මෙම මාසය', r'இந்த மாதம்',
     ])) {
+      if (asksIncome && !asksExpenses) {
+        return 'This month so far, recorded income totals LKR ${_formatCents(snapshot.currentMonthIncomeCents)}.';
+      }
+      if (asksExpenses && !asksIncome) {
+        return 'This month so far, recorded expenses total LKR ${_formatCents(snapshot.currentMonthExpenseCents)}.';
+      }
       return 'This month’s recorded totals so far are LKR ${_formatCents(snapshot.currentMonthIncomeCents)} income and LKR ${_formatCents(snapshot.currentMonthExpenseCents)} expenses.';
     }
 
@@ -227,14 +248,6 @@ class FinancialQuestionService {
       return 'Your largest recorded expense category is $category, totalling LKR ${_formatCents(snapshot.largestCategoryCents)} across the available history.';
     }
 
-    final asksIncome = _matches(query, [
-      r'\bincome\b', r'\bearn(?:ing|ings)?\b', r'\bsalary\b',
-      r'\bmoney received\b', r'\bpay(?:check|cheque)?\b', r'ආදායම', r'வருமானம்',
-    ]);
-    final asksExpenses = _matches(query, [
-      r'\bspend(?:ing)?\b', r'\bexpenses?\b', r'\bpaid\b',
-      r'\bpurchase(?:s)?\b', r'\bmoney out\b', r'වියදම්', r'செலவு',
-    ]);
     if (asksIncome && asksExpenses) {
       return 'Across all valid recorded transactions, income totals LKR ${_formatCents(snapshot.incomeCents)} and expenses total LKR ${_formatCents(snapshot.expenseCents)}. The recorded difference is LKR ${_formatCents(snapshot.netCents)}. This is not your bank balance or verified available cash.';
     }
