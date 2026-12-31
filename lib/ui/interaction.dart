@@ -144,6 +144,7 @@ class _PressableSurfaceState extends State<PressableSurface>
             ),
             builder: (context, child) =>
                 Transform.scale(
+                  key: const ValueKey('press-feedback-transform'),
                   scale: _pressed ? widget.scale : _controller.value,
                   child: child,
                 ),
