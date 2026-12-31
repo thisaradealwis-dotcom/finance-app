@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../ai/advisor_ai_service.dart';
 import '../ai/financial_intelligence.dart';
 import '../ai/financial_intelligence_v2.dart';
-import '../ai/financial_question_service.dart';
+import '../ai/financial_question_service.dart' show FinancialQuestionService;
 import '../entry.dart';
 import '../store.dart';
 
