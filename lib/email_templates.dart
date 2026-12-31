@@ -101,8 +101,9 @@ String? _field(String body, String label) {
     'Date', 'Amount Paid', 'Account Number', 'Bill Reference', 'Service Address',
     'Due Date', 'Reference Number', 'Payment Order ID', 'Issuer Name',
     'Security Code', 'Dividend/Coupon Payment', 'Record Date', 'Bill No',
-    'Billed Store', 'Bill Date', 'Monthly Bill', 'Total Due', 'Total Net Amount',
-    'Payment Type', 'Vehicle Number', 'User Name', 'User Location', 'Transaction Date',
+    'Billed Store', 'Store Address', 'Address', 'Bill Date', 'Billed Time',
+    'Nexus No', 'Cashier ID', 'Store Mobile', 'Monthly Bill', 'Total Due', 'Total Net Amount',
+    'Payment Type', 'Vehicle Number', 'User Name', 'User Location', 'Name', 'Personal detail', 'Transaction Date',
   ];
   final next = labels.where((item) => item.toLowerCase() != label.toLowerCase())
       .map(RegExp.escape).join('|');
