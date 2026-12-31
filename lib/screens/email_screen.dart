@@ -12,6 +12,7 @@ import '../matching.dart';
 import '../sms.dart';
 import '../store.dart';
 import 'senders_screen.dart';
+import 'statement_screen.dart';
 
 /// Reads receipt emails, pasted or from the file the Google script makes.
 /// Nothing is saved without a tap.
@@ -677,6 +678,16 @@ class _EmailScreenState extends State<EmailScreen> {
       const Text('Import the file from Drive (folder Finance Email), or share/paste one PickMe or iPay receipt.'),
       const SizedBox(height: 12),
       FilledButton(onPressed: _busy || !_driveExportAcknowledged ? null : _import, child: const Text('Import email file')),
+      const SizedBox(height: 8),
+      OutlinedButton.icon(
+        onPressed: _busy
+            ? null
+            : () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => StatementScreen(store: widget.store)),
+                ),
+        icon: const Icon(Icons.picture_as_pdf_outlined),
+        label: const Text('Import statement PDFs from Drive'),
+      ),
       const SizedBox(height: 12),
       TextField(
         controller: _text,
