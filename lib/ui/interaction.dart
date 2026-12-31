@@ -60,7 +60,11 @@ class _PressableSurfaceState extends State<PressableSurface>
   void _pressIn() {
     if (!widget.enabled || widget.onPressed == null || _pressed) return;
     _pressed = true;
-    _springTo(widget.scale);
+    // Apply the tactile compression on the pointer-down frame. The release
+    // still uses the spring simulation; this avoids a one-frame delay when
+    // the test/device scheduler starts the ticker at the end of a frame.
+    _controller.stop();
+    _controller.value = widget.scale;
     if (widget.haptic) HapticFeedback.selectionClick();
   }
 
