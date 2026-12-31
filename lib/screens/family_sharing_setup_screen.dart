@@ -21,7 +21,7 @@ class FamilySharingSetupScreen extends StatefulWidget {
 class _FamilySharingSetupScreenState extends State<FamilySharingSetupScreen> {
   static const _files = MethodChannel('finance/files');
   bool _enabled = false, _loading = true, _busy = false;
-  String? _error, _qr, _fingerprint;
+  String? _error, _qr, _fingerprint, _encryptedTransferText;
   DateTime? _expires;
   FamilyTransferQr? _transferQr;
 
@@ -42,7 +42,7 @@ class _FamilySharingSetupScreenState extends State<FamilySharingSetupScreen> {
     try {
       await widget.store.writeEncryptedPrivateSetting('family_sharing_enabled', value ? 'true' : 'false');
       if (mounted) setState(() {
-        _enabled = value; _busy = false; _qr = null; _fingerprint = null; _expires = null; _transferQr = null;
+        _enabled = value; _busy = false; _qr = null; _fingerprint = null; _expires = null; _transferQr = null; _encryptedTransferText = null;
       });
     } catch (_) {
       if (mounted) setState(() { _busy = false; _error = 'Could not save this setting.'; });
@@ -86,7 +86,7 @@ class _FamilySharingSetupScreenState extends State<FamilySharingSetupScreen> {
     if (!_enabled || _busy) return;
     final pass = await _passphrase(true);
     if (pass == null) return;
-    setState(() { _busy = true; _error = null; _qr = null; });
+    setState(() { _busy = true; _error = null; _qr = null; _encryptedTransferText = null; });
     try {
       final data = await EncryptedBackupBundle.create(
         backup: await widget.store.backup(),
@@ -102,13 +102,27 @@ class _FamilySharingSetupScreenState extends State<FamilySharingSetupScreen> {
         'name': 'finance-family-transfer.json', 'text': utf8.decode(data),
       });
       if (!mounted) return;
-      setState(() { _busy = false; _qr = saved == true ? qr : null; });
+      setState(() { _busy = false; _qr = saved == true ? qr : null; _encryptedTransferText = saved == true ? utf8.decode(data) : null; });
       if (saved == true) _message('Encrypted file saved. Show the QR to the recipient.');
     } on PlatformException {
       _fail('Could not save the encrypted file. Try another location.');
     } on FormatException catch (e) {
       _fail(e.message);
     } catch (_) { _fail('Could not create the encrypted backup.'); }
+  }
+
+  Future<void> _shareEncryptedFile() async {
+    final text = _encryptedTransferText;
+    if (!_enabled || _busy || text == null) return;
+    setState(() { _busy = true; _error = null; });
+    try {
+      await _files.invokeMethod<bool>('share', {'text': text});
+      if (mounted) _message('Choose Quick Share, Bluetooth or another trusted transfer method.');
+    } on PlatformException {
+      _fail('Could not open Android sharing. The encrypted file remains saved; share it from Files instead.');
+    } finally {
+      if (mounted && _busy) setState(() => _busy = false);
+    }
   }
 
   Future<void> _scan() async {
@@ -187,6 +201,12 @@ class _FamilySharingSetupScreenState extends State<FamilySharingSetupScreen> {
         const Text('Valid for 24 hours. The QR matches one encrypted file and contains no financial data or passphrase.',
           textAlign: TextAlign.center, style: TextStyle(fontSize: 12)),
       ]))),
+      if (_encryptedTransferText != null)
+        FilledButton.icon(
+          onPressed: _busy ? null : _shareEncryptedFile,
+          icon: const Icon(Icons.share_rounded),
+          label: const Text('Share file to another phone'),
+        ),
       OutlinedButton.icon(onPressed: !_enabled || _busy ? null : _scan,
         icon: const Icon(Icons.qr_code_scanner), label: const Text('Scan family transfer QR')),
       if (_fingerprint != null) ...[
