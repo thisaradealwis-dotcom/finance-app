@@ -654,8 +654,8 @@ class _EmailScreenState extends State<EmailScreen> {
     final analysis = _analyses[message.id];
     if (analysis == null) return const SizedBox.shrink();
     final details = <String>[
-      if (analysis.amountCents != null) 'Amount: LKR ${formatCents(analysis.amountCents!)}',
-      if (analysis.secondaryAmountCents != null) 'Additional amount: LKR ${formatCents(analysis.secondaryAmountCents!)}',
+      if (analysis.amountCents != null) '${analysis.amountLabel}: LKR ${formatCents(analysis.amountCents!)}',
+      if (analysis.secondaryAmountCents != null) '${analysis.secondaryAmountLabel ?? 'Additional amount'}: LKR ${formatCents(analysis.secondaryAmountCents!)}',
       if (analysis.date != null) 'Date: ${formatDate(analysis.date!)}',
       if (analysis.dueDate != null) 'Due date: ${formatDate(analysis.dueDate!)}',
       if (analysis.reference != null) 'Reference: ${analysis.reference}',
