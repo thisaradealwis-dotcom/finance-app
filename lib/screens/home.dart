@@ -467,6 +467,11 @@ class _HomeScreenState extends State<HomeScreen> {
                           const SizedBox(width: 16),
                           Expanded(child: _metric('Expenses', expense, Icons.north_east_rounded)),
                         ]),
+                        const SizedBox(height: 12),
+                        const Text(
+                          'Calculated from records entered in this app; not a bank-verified account balance.',
+                          style: TextStyle(color: Color(0xFFD6E9ED), fontSize: 10, height: 1.35),
+                        ),
                       ],
                     ),
                   ),
