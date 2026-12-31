@@ -471,8 +471,10 @@ class _StatementScreenState extends State<StatementScreen> {
       const SizedBox(height: 8),
       FilledButton(
         onPressed: _busy ? null : _import,
-        child: Text(_busy ? 'Please wait…' : 'Choose statement PDF'),
+        child: Text(_busy ? 'Please wait…' : 'Choose statement or dividend PDF'),
       ),
+      const SizedBox(height: 6),
+      const Text('Bank statements, dividend payment advice and warrants are read locally. Password-protected PDFs require a password at import. Dividend income is previewed before saving; personal account and identity details are not retained.'),
       if (_savedPasswords > 0)
         TextButton(
           onPressed: _busy
