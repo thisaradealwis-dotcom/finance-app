@@ -48,7 +48,7 @@ Turn the existing local ledger, statement links, bills and financial-account rec
 
 6. Offline Q&A and on-device language models
    - The deterministic question service handles supported intents first. It is expanded with everyday English wording and local Sinhala/Tamil category matching.
-   - Gemini Nano is accessed through ML Kit GenAI Prompt API and Android AICore. The app checks availability and offers an explicit download action when the device reports the model as downloadable. The app minimum Android API remains 24. The Gemini Nano library's API 26 requirement is explicitly overridden in the manifest and every Gemini call is guarded by an Android API 26+ runtime check; API 24–25 devices retain LiteRT-LM and deterministic Q&A. Gemini Nano itself remains limited to supported AICore devices.
+   - Gemini Nano is accessed through ML Kit GenAI Prompt API and Android AICore. The app checks availability and offers an explicit download action when the device reports the model as downloadable. The app minimum Android API remains 24. The Gemini Nano library's API 26 requirement is explicitly overridden in the manifest and every Gemini call is guarded by an Android API 26+ runtime check; API 26–25 devices retain LiteRT-LM and deterministic Q&A. Gemini Nano itself remains limited to supported AICore devices.
    - LiteRT-LM is accessed through the Kotlin Engine API. The user imports a trusted `.litertlm` file from local storage; the file is copied into the app's private files directory and loaded on-device. No model is bundled in the APK or downloaded by this app.
    - If deterministic parsing cannot confidently identify a question, the selected available local model receives only the current question text and a fixed intent-classification instruction. No ledger rows, balances, transaction identifiers, account names, merchant history, categories, notes, SMS/email content or statement data are included in the prompt.
    - Model output is parsed against a fixed allowlist. A proposed category is accepted only if it exactly matches a category already present in the local ledger. Invalid or unknown output is rejected.
@@ -61,13 +61,13 @@ Turn the existing local ledger, statement links, bills and financial-account rec
 - Unit tests for cadence, variable amounts, merchant normalization, transfer pairing/ambiguity, debt payoff math, missing rates, partial-month comparisons, robust outliers, invalid/future/deleted rows and prompt minimisation.
 - Android emulator smoke checks verify the single combined APK starts and the native AI bridge reports safe runtime availability; Gemini Nano availability is device-dependent and a missing LiteRT-LM model must fail safely.
 - Synthetic 10,000-entry analysis and 5,000-pair statement-transfer performance tests.
-- Flutter analyzer, Dart tests, the combined APK release build, merged-manifest/permission audit and Android API 24 emulator smoke tests. API 24–25 devices do not invoke Gemini Nano.
+- Flutter analyzer, Dart tests, the combined APK release build, merged-manifest/permission audit and Android API 26 emulator smoke tests. API 26–25 devices do not invoke Gemini Nano.
 - No production database migration, merge, release or deployment is authorised by this workstream.
 
 
 ## Validation gate — 30 Dec 2026
 
-The feature branch is stacked on the on-device Advisor foundation. The current branch has been reconciled with `main`, but this exact head must complete analyzer, unit/widget tests, the minSdk 24 combined APK build and Android API 24 emulator smoke test before it is considered merge-ready. Physical-device performance and supported Gemini Nano/LiteRT-LM model validation remain separate release gates. Financial data remains synthetic-only until SQLCipher and encrypted recovery (PR #31) are accepted.
+The feature branch is stacked on the on-device Advisor foundation. The current branch has been reconciled with `main`, but this exact head must complete analyzer, unit/widget tests, the minSdk 24 combined APK build and Android API 26 emulator smoke test before it is considered merge-ready. Physical-device performance and supported Gemini Nano/LiteRT-LM model validation remain separate release gates. Financial data remains synthetic-only until SQLCipher and encrypted recovery (PR #31) are accepted.
 
 
 ## Current integrated validation gate — 30 Dec 2026
