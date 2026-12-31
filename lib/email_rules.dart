@@ -113,12 +113,14 @@ Receipt? applyRule(SenderRule rule, EmailMessage message) {
   if (amounts.length != 1) return null;
   DateTime? date;
   final dateLabel = rule.dateLabel.trim();
-  if (dateLabel.isEmpty) {
-    date = DateTime.tryParse(message.date);
-  } else {
+  if (dateLabel.isNotEmpty) {
     final at = body.toLowerCase().indexOf(dateLabel.toLowerCase());
-    if (at >= 0) date = _dateAt(body.substring(at + dateLabel.length).trimLeft());
+    if (at >= 0) {
+      date = _dateAt(body.substring(at + dateLabel.length).trimLeft());
+    }
   }
+  // Never substitute Gmail's received timestamp for the transaction date.
+  // A missing or unreadable date goes to manual review instead of being misdated.
   if (date == null) return null;
   final kind = rule.moneyIn
       ? ReceiptKind.spend
