@@ -539,7 +539,9 @@ class _EmailScreenState extends State<EmailScreen> {
     final receipt = item.receipt;
     var senderConfirmed = item.verified;
     var classificationConfirmed =
-        receipt.kind != ReceiptKind.bankPayment && receipt.kind != ReceiptKind.transfer;
+        receipt.kind != ReceiptKind.bankPayment &&
+        receipt.kind != ReceiptKind.transfer &&
+        receipt.kind != ReceiptKind.pendingPayment;
     if (!item.verified ||
         receipt.kind == ReceiptKind.bankPayment ||
         receipt.kind == ReceiptKind.transfer ||
@@ -711,19 +713,26 @@ class _EmailScreenState extends State<EmailScreen> {
                     receipt.kind == ReceiptKind.transfer ||
                     receipt.kind == ReceiptKind.pendingPayment)) ...[
               const SizedBox(height: 12),
-              Row(children: [
-                Expanded(child: OutlinedButton.icon(
-                  onPressed: _busy ? null : () => _confirmAndAddWithDirection(item, moneyIn: true),
-                  icon: const Icon(Icons.south_west_rounded),
-                  label: const Text('Add as income'),
-                )),
-                const SizedBox(width: 8),
-                Expanded(child: FilledButton.icon(
+              if (receipt.kind == ReceiptKind.pendingPayment)
+                FilledButton.icon(
                   onPressed: _busy ? null : () => _confirmAndAddWithDirection(item, moneyIn: false),
                   icon: const Icon(Icons.north_east_rounded),
-                  label: const Text('Add as expense'),
-                )),
-              ]),
+                  label: const Text('Verify bank debit & add expense'),
+                )
+              else
+                Row(children: [
+                  Expanded(child: OutlinedButton.icon(
+                    onPressed: _busy ? null : () => _confirmAndAddWithDirection(item, moneyIn: true),
+                    icon: const Icon(Icons.south_west_rounded),
+                    label: const Text('Add as income'),
+                  )),
+                  const SizedBox(width: 8),
+                  Expanded(child: FilledButton.icon(
+                    onPressed: _busy ? null : () => _confirmAndAddWithDirection(item, moneyIn: false),
+                    icon: const Icon(Icons.north_east_rounded),
+                    label: const Text('Add as expense'),
+                  )),
+                ]),
             ],
           ],
         ),
