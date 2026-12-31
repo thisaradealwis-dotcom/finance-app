@@ -162,6 +162,25 @@ void main() {
         deleted: deleted,
       );
 
+
+  test('income stores net cash and separately records withheld tax', () async {
+    final dividend = Entry(
+      id: 'dividend-net-tax',
+      isIncome: true,
+      amountCents: 1000,
+      category: 'Dividends',
+      date: '2026-12-31',
+      note: 'Synthetic dividend test',
+      taxCents: 1500,
+      updatedAt: 2,
+    );
+    await store.save(dividend);
+    final saved = (await store.all()).singleWhere((e) => e.id == dividend.id);
+    expect(saved.amountCents, 1000);
+    expect(saved.taxCents, 1500);
+    expect(saved.isIncome, isTrue);
+  });
+
   test('card and loan repayments are enabled for conservative liability review', () async {
     expect(Store.smsMessageKinds, contains('cardRepayment'));
     expect(Store.smsMessageKinds, contains('loanRepayment'));
