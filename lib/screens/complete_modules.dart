@@ -123,7 +123,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
       setState(() {
         _mutatingIds.remove(entry.id);
         if (originalIndex >= 0 && !_entries.any((row) => row.id == entry.id)) {
-          final index = originalIndex.clamp(0, _entries.length);
+          final index = originalIndex.clamp(0, _entries.length).toInt();
           _entries.insert(index, entry);
         }
       });
