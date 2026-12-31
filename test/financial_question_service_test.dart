@@ -43,6 +43,15 @@ void main() {
     expect(answer, contains('LKR 750.00'));
   });
 
+  test('does not confuse transfers between accounts with date ranges', () {
+    final answer = questions.answer(
+      'How much did I transfer from my savings account to my current account?',
+      basicSnapshot(),
+    );
+    expect(answer, isNot(contains('date-range totals are not supported')));
+    expect(answer, contains('Transfer analysis is not available'));
+  });
+
   test('does not answer unsupported weekly or yearly questions with all-time totals', () {
     final weekly = questions.answer('How much did I spend on Food last week?', basicSnapshot());
     final yearly = questions.answer('What were my expenses this year?', basicSnapshot());
