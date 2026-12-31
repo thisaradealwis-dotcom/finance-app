@@ -15,7 +15,6 @@ import 'goals_screen.dart';
 import 'offers_screen.dart';
 import 'entry_form.dart';
 import 'feature_screens.dart';
-import 'sms_screen.dart';
 import '../lock.dart';
 import 'statement_screen.dart';
 
