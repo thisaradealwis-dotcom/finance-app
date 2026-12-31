@@ -26,8 +26,6 @@ import '../lock.dart';
 import 'statement_screen.dart';
 import '../features/tax_reporting/tax_reporting_screen.dart';
 
-const _ink = Color(0xFF172B4D);
-const _muted = Color(0xFF758398);
 const _teal = Color(0xFF087F8C);
 
 String _money(int cents) => 'LKR ${formatCents(cents)}';
