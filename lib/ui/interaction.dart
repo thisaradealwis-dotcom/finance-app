@@ -58,7 +58,6 @@ class _PressableSurfaceState extends State<PressableSurface>
   }
 
   void _pressIn() {
-    assert(() { debugPrint('PRESS_IN pressed=$_pressed enabled=${widget.enabled} callback=${widget.onPressed != null}'); return true; }());
     if (!widget.enabled || widget.onPressed == null || _pressed) return;
     _pressed = true;
     // Apply the tactile compression on the pointer-down frame. The release
@@ -71,7 +70,6 @@ class _PressableSurfaceState extends State<PressableSurface>
   }
 
   void _pressOut() {
-    assert(() { debugPrint('PRESS_OUT pressed=$_pressed'); return true; }());
     if (!_pressed) return;
     _pressed = false;
     _springTo(1);
@@ -79,7 +77,6 @@ class _PressableSurfaceState extends State<PressableSurface>
   }
 
   void _pointerDown(PointerDownEvent event) {
-    assert(() { debugPrint('POINTER_DOWN id=${event.pointer}'); return true; }());
     if (_activePointer != null || !widget.enabled || widget.onPressed == null) return;
     _activePointer = event.pointer;
     _cancelledTap = false;
@@ -87,7 +84,6 @@ class _PressableSurfaceState extends State<PressableSurface>
   }
 
   void _pointerMove(PointerMoveEvent event) {
-    assert(() { debugPrint('POINTER_MOVE id=${event.pointer} active=$_activePointer'); return true; }());
     if (event.pointer != _activePointer || _cancelledTap) return;
     final renderObject = context.findRenderObject();
     if (renderObject is! RenderBox) return;
@@ -99,7 +95,6 @@ class _PressableSurfaceState extends State<PressableSurface>
   }
 
   void _pointerFinish(int pointer) {
-    assert(() { debugPrint('POINTER_FINISH id=$pointer active=$_activePointer'); return true; }());
     if (pointer != _activePointer) return;
     _pressOut();
     _activePointer = null;
@@ -133,9 +128,9 @@ class _PressableSurfaceState extends State<PressableSurface>
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           excludeFromSemantics: true,
-          onTapDown: (_) { assert(() { debugPrint('GESTURE_TAP_DOWN'); return true; }()); _pressIn(); },
-          onTapUp: (_) { assert(() { debugPrint('GESTURE_TAP_UP'); return true; }()); _pressOut(); },
-          onTapCancel: () { assert(() { debugPrint('GESTURE_TAP_CANCEL'); return true; }()); _pressOut(); },
+          onTapDown: (_) => _pressIn(),
+          onTapUp: (_) => _pressOut(),
+          onTapCancel: _pressOut,
           onTap: () {
             if (!_cancelledTap && widget.enabled) widget.onPressed?.call();
           },
@@ -148,7 +143,6 @@ class _PressableSurfaceState extends State<PressableSurface>
               child: widget.child,
             ),
             builder: (context, child) {
-              assert(() { debugPrint('PRESS_BUILD pressed=$_pressed scale=${widget.scale} controller=${_controller.value}'); return true; }());
               return Transform.scale(
                 key: const ValueKey('press-feedback-transform'),
                 scale: _pressed ? widget.scale : _controller.value,
