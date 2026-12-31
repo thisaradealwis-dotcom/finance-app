@@ -137,7 +137,11 @@ class FinanceApp extends StatelessWidget {
       theme: ThemeData(
         useMaterial3: true,
         colorScheme: scheme,
+        visualDensity: VisualDensity.standard,
         scaffoldBackgroundColor: canvas,
+        iconButtonTheme: IconButtonThemeData(
+          style: IconButton.styleFrom(minimumSize: const Size(48, 48), padding: const EdgeInsets.all(12)),
+        ),
         appBarTheme: const AppBarTheme(
           backgroundColor: canvas,
           foregroundColor: ink,
@@ -188,7 +192,11 @@ class FinanceApp extends StatelessWidget {
       darkTheme: ThemeData(
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(seedColor: teal, brightness: Brightness.dark),
+        visualDensity: VisualDensity.standard,
         scaffoldBackgroundColor: const Color(0xFF10171D),
+        iconButtonTheme: IconButtonThemeData(
+          style: IconButton.styleFrom(minimumSize: const Size(48, 48), padding: const EdgeInsets.all(12)),
+        ),
         appBarTheme: const AppBarTheme(
           backgroundColor: Color(0xFF10171D),
           foregroundColor: Color(0xFFF1F5F8),
