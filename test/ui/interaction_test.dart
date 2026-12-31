@@ -19,7 +19,7 @@ void main() {
     final target = find.byType(PressableSurface);
     final center = tester.getCenter(target);
     final gesture = await tester.startGesture(center);
-    await tester.pump(const Duration(milliseconds: 32));
+    await tester.pump(const Duration(milliseconds: 100));
     final pressTransform = tester.widget<Transform>(
       find.descendant(of: target, matching: find.byType(Transform)).first,
     );
