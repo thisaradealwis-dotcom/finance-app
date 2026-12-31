@@ -77,4 +77,51 @@ void main() {
     expect(answer, contains('1 pair(s)'));
     expect(answer, contains('LKR 100.00 outgoing'));
   });
+
+  test('understands additional everyday payment and subscription wording', () {
+    final snapshot = engine.analyse(
+      entries: [],
+      dues: [],
+      accounts: [],
+      asOf: DateTime(2026, 12, 29),
+    );
+    expect(
+      questions.answer('What should I pay in the next few weeks?', snapshot),
+      contains('commitments due within 30 days'),
+    );
+    expect(
+      questions.answer('Do I have autopay or monthly subscriptions?', snapshot),
+      contains('recurring'),
+    );
+  });
+
+  test('matches Sinhala spending category labels locally', () {
+    final snapshot = engine.analyse(
+      entries: [
+        Entry(
+          id: 'sinhala-food',
+          isIncome: false,
+          amountCents: 125000,
+          category: 'ආහාර',
+          date: '2026-12-02',
+          updatedAt: 1,
+        ),
+      ],
+      dues: [],
+      accounts: [],
+      asOf: DateTime(2026, 12, 29),
+    );
+    final answer = questions.answer('How much have I spent on ආහාර?', snapshot);
+    expect(answer, contains('ආහාර'));
+    expect(answer, contains('LKR 1,250.00'));
+  });
+
+  test('understands a plain-language largest-expense question', () {
+    final answer = questions.answer(
+      'What is my biggest expense category?',
+      basicSnapshot(),
+    );
+    expect(answer, contains('largest recorded expense category'));
+  });
+
 }
