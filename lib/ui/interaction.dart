@@ -33,12 +33,19 @@ class _PressableSurfaceState extends State<PressableSurface>
   late final AnimationController _controller =
       AnimationController.unbounded(vsync: this, value: 1);
   bool _pressed = false;
+  bool _disableAnimations = false;
   bool _cancelledTap = false;
   int? _activePointer;
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _disableAnimations = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+  }
+
   void _springTo(double target, {double velocity = 0}) {
     if (!mounted) return;
-    if (MediaQuery.maybeOf(context)?.disableAnimations ?? false) {
+    if (_disableAnimations) {
       _controller.value = target;
       return;
     }
