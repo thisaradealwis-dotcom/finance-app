@@ -97,7 +97,10 @@ class _FinanceShellState extends State<FinanceShell> with WidgetsBindingObserver
         children: List<Widget>.generate(
           5,
           (index) => _visitedTabs.contains(index)
-              ? _pageForIndex(index)
+              ? TickerMode(
+                  enabled: index == _selected,
+                  child: _pageForIndex(index),
+                )
               : const SizedBox.shrink(),
         ),
       ),
