@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../ui/interaction.dart';
+
 import 'financial_advisor_screen.dart';
 import 'family_sharing_setup_screen.dart';
 
@@ -451,15 +453,28 @@ class _MoreTile extends StatelessWidget {
   final String detail;
   final VoidCallback onTap;
   @override
-  Widget build(BuildContext context) => Card(
-    margin: const EdgeInsets.only(bottom: 10),
-    child: ListTile(
-      leading: Container(width: 42, height: 42, decoration: BoxDecoration(color: const Color(0xFFEAF3F4), borderRadius: BorderRadius.circular(13)),
-        child: Icon(icon, color: _teal)),
-      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
-      subtitle: Text(detail),
-      trailing: const Icon(Icons.chevron_right_rounded),
-      onTap: onTap,
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: PressableSurface(
+      onPressed: onTap,
+      haptic: true,
+      borderRadius: BorderRadius.circular(20),
+      semanticLabel: '$title. $detail',
+      child: Card(
+        child: ListTile(
+          minVerticalPadding: 12,
+          leading: Container(width: 44, height: 44,
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.secondaryContainer,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(icon, color: Theme.of(context).colorScheme.onSecondaryContainer)),
+          title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
+          subtitle: Text(detail),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          minLeadingWidth: 44,
+        ),
+      ),
     ),
   );
 }
