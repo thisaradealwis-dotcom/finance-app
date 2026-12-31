@@ -50,7 +50,7 @@ void main() {
           'subject': 'Monthly water bill',
           'date': '2026-12-22',
           'verified': true,
-          'text': 'Dear Sample Person Amount Due Rs. 891.10 '
+          'text': 'Dear Sample Person, Amount Due Rs. 891.10 '
               'Account Number 10/43/388/587/15 Bill Reference December 2026 '
               'Service Address 12 Sample Road Due Date 05 January 2027',
         }
