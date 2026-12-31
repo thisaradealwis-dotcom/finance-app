@@ -198,6 +198,36 @@ void main() {
   });
 
 
+  test('resolves a short month follow-up using the previous question topic', () {
+    final snapshot = engine.analyse(
+      entries: [
+        Entry(id: 'food-nov', isIncome: false, amountCents: 50000,
+            category: 'Food', date: '2026-11-10', updatedAt: 1),
+        Entry(id: 'food-dec', isIncome: false, amountCents: 75000,
+            category: 'Food', date: '2026-12-10', updatedAt: 1),
+      ],
+      dues: [],
+      accounts: [],
+      asOf: DateTime(2026, 12, 29),
+    );
+
+    final answer = questions.answer(
+      'What about last month?',
+      snapshot,
+      previousQuestion: 'How much did I spend on Food this month?',
+    );
+    expect(answer, contains('Last month'));
+    expect(answer, contains('Food'));
+    expect(answer, contains('LKR 500.00'));
+    expect(answer, isNot(contains('LKR 750.00')));
+  });
+
+  test('does not invent a follow-up topic when no previous question exists', () {
+    final answer = questions.answer('What about last month?', basicSnapshot());
+    expect(answer, contains('Last month'));
+    expect(answer, contains('recorded totals'));
+  });
+
   test('does not substitute all-time totals for unsupported custom periods', () {
     final answer = questions.answer(
       'How much did I spend in the last 7 days?',
