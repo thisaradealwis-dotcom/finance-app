@@ -99,7 +99,7 @@ DateTime? _dateAt(String text) {
 /// certain. It never guesses.
 Receipt? applyRule(SenderRule rule, EmailMessage message) {
   final label = rule.amountLabel.trim().replaceAll(RegExp(r'\s+'), ' ');
-  final dateLabel = rule.dateLabel.trim().replaceAll(RegExp(r'\\s+'), ' ');
+  final dateLabel = rule.dateLabel.trim().replaceAll(RegExp(r'\s+'), ' ');
   if (label.isEmpty || label.length > 40 || dateLabel.length > 40 ||
       rule.shop.length > 80 || message.id.isEmpty || !message.verified) return null;
   final body = '${message.subject}\n${message.text}'.replaceAll(RegExp(r'[|*]'), ' ').replaceAll(RegExp(r'\s+'), ' ');
