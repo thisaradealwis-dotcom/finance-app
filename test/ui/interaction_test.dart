@@ -19,6 +19,9 @@ void main() {
     final target = find.byType(PressableSurface);
     final center = tester.getCenter(target);
     final gesture = await tester.startGesture(center);
+    // Start the ticker on its first frame, then advance the spring. A single
+    // large pump can start the ticker at the end of the interval in CI.
+    await tester.pump(const Duration(milliseconds: 16));
     await tester.pump(const Duration(milliseconds: 100));
     final pressTransform = tester.widget<Transform>(
       find.descendant(of: target, matching: find.byType(Transform)).first,
