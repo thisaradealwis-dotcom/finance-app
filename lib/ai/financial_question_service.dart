@@ -270,7 +270,7 @@ class FinancialQuestionService {
 
     if (_matches(query, [
       r'\bsaving(?:s)?\b', r'\bcash flow\b', r'\bnet income\b',
-      r'\bavailable money\b', r'\bhow much left\b', r'\bmoney remaining\b', r'\bwhat remains\b', r'\bfinancial position\b', r'ඉතිරි මුදල්', r'மீதமுள்ள பணம்',
+      r'\bavailable money\b', r'\bhow much left\b', r'\bmoney remains\b', r'\bmoney remaining\b', r'\bwhat remains\b', r'\bfinancial position\b', r'ඉතිරි මුදල්', r'மீதமுள்ள பணம்',
     ])) {
       final ratio = snapshot.savingsRate == null
           ? 'unavailable'
