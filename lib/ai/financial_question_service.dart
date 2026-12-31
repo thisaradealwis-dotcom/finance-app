@@ -28,8 +28,10 @@ class FinancialQuestionService {
     String question,
     FinancialSnapshot snapshot, {
     FinancialIntelligenceV2Snapshot? advanced,
+    String? previousQuestion,
   }) {
-    final query = _normalise(question);
+    final resolvedQuestion = _resolveFollowUp(question, previousQuestion);
+    final query = _normalise(resolvedQuestion);
     if (query.isEmpty) {
       return 'Ask about your income, spending, bills, debt, transfers, recurring payments or trends.';
     }
@@ -249,6 +251,28 @@ class FinancialQuestionService {
     return 'I could not confidently match that question to the records. Try asking about income, expenses, a spending category, this month, last month, spending changes, bills due, overdue bills, debt, transfers, recurring payments, unusual transactions or a three-month run-rate. Answers use only records stored on this device.';
   }
 
+  /// Resolve short temporal follow-ups without sending ledger context to a model.
+  /// Only the immediately previous user question is reused; unsupported periods
+  /// still reach the normal guard and are never answered with all-time totals.
+  static String _resolveFollowUp(String question, String? previousQuestion) {
+    final previous = previousQuestion?.trim();
+    if (previous == null || previous.isEmpty) return question;
+    final followUp = _normalise(question);
+    final temporal = <String, List<String>>{
+      'this month': [r'\bwhat about this month\b', r'\bhow about this month\b', r'\band this month\b', r'\bthis month then\b', r'මෙම මාසය ගැන', r'இந்த மாதம் பற்றி'],
+      'last month': [r'\bwhat about last month\b', r'\bhow about last month\b', r'\band last month\b', r'\blast month then\b', r'පසුගිය මාසය ගැන', r'கடந்த மாதம் பற்றி'],
+    };
+    for (final entry in temporal.entries) {
+      if (entry.value.any((pattern) => RegExp(pattern, caseSensitive: false).hasMatch(followUp))) {
+        final base = previous
+            .replaceAll(RegExp(r'\b(this|current|last|previous) month\b', caseSensitive: false), '')
+            .replaceAll(RegExp(r'\s+'), ' ')
+            .trim();
+        return '$base ${entry.key}';
+      }
+    }
+    return question;
+  }
   static String _normalise(String value) => value
       .toLowerCase()
       // Preserve Sinhala and Tamil letters so local category matching works
