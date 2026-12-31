@@ -21,6 +21,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
   final _question = TextEditingController();
   String? _answer;
   final _advisorAi = const AdvisorAiService();
+  AdvisorModelProvider _selectedModelProvider = AdvisorModelProvider.geminiNano;
   Map<String, dynamic> _aiStatus = {};
   bool _aiBusy = false;
 
@@ -123,10 +124,18 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
       try {
         final gemini = _aiStatus['gemini'] as Map<String, dynamic>? ?? {};
         final liteRt = _aiStatus['liteRt'] as Map<String, dynamic>? ?? {};
-        final provider = gemini['available'] == true
-            ? AdvisorModelProvider.geminiNano
-            : liteRt['available'] == true
-                ? AdvisorModelProvider.liteRtLm
+        final selectedAvailable = _selectedModelProvider == AdvisorModelProvider.geminiNano
+            ? gemini['available'] == true
+            : liteRt['available'] == true;
+        final fallbackAvailable = _selectedModelProvider == AdvisorModelProvider.geminiNano
+            ? liteRt['available'] == true
+            : gemini['available'] == true;
+        final provider = selectedAvailable
+            ? _selectedModelProvider
+            : fallbackAvailable
+                ? (_selectedModelProvider == AdvisorModelProvider.geminiNano
+                    ? AdvisorModelProvider.liteRtLm
+                    : AdvisorModelProvider.geminiNano)
                 : null;
         if (provider != null) {
           final output = await _advisorAi.classifyQuestion(provider, question);
@@ -317,6 +326,31 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
           children: [
             const Text('On-device AI engines', style: TextStyle(fontWeight: FontWeight.w800)),
             const SizedBox(height: 6),
+            DropdownButtonFormField<AdvisorModelProvider>(
+              value: _selectedModelProvider,
+              decoration: const InputDecoration(
+                labelText: 'Preferred question model',
+                border: OutlineInputBorder(),
+              ),
+              items: const [
+                DropdownMenuItem(
+                  value: AdvisorModelProvider.geminiNano,
+                  child: Text('Gemini Nano'),
+                ),
+                DropdownMenuItem(
+                  value: AdvisorModelProvider.liteRtLm,
+                  child: Text('LiteRT-LM'),
+                ),
+              ],
+              onChanged: _aiBusy
+                  ? null
+                  : (value) {
+                      if (value != null) {
+                        setState(() => _selectedModelProvider = value);
+                      }
+                    },
+            ),
+            const SizedBox(height: 8),
             Text('Gemini Nano: $geminiStatus'),
             Text('LiteRT-LM: $liteRtStatus'),
             const SizedBox(height: 8),
