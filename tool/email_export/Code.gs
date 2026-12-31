@@ -17,7 +17,7 @@ var SENDERS = {
     'noreply-pay@ceb.lk', 'commercial_bk@combank.net', 'combankqplus@combank.net',
     'cdswarrantdetails@cse.lk', 'cdse-warrants@cds.lk',
     'documentation@nestorstockbrokers.lk', 'dbauto.email14@db.com', 'dbauto.email21@db.com',
-    'no-reply-cmp@dialog.lk', 'noreply@erl2.gov.lk'
+    'no-reply-cmp@dialog.lk', 'noreply@erl2.gov.lk', 'noreply@ceyins.lk'
   ],
   bank: [
     'e-statements@sampath.lk', 'noreply@card.sampath.lk',
