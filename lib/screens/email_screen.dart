@@ -8,6 +8,7 @@ import '../email_file.dart';
 import '../email_rules.dart';
 import '../email_templates.dart';
 import '../entry.dart';
+import '../due.dart';
 import '../files.dart';
 import '../matching.dart';
 import '../sms.dart';
@@ -624,6 +625,27 @@ class _EmailScreenState extends State<EmailScreen> {
         ),
       );
 
+  Future<void> _addEmailBill(EmailMessage message) => _run(() async {
+        final analysis = _analyses[message.id];
+        if (analysis == null ||
+            analysis.kind != EmailDocumentKind.billNotice ||
+            analysis.amountCents == null ||
+            analysis.dueDate == null) {
+          _status = 'This email does not contain enough verified bill details to create a reminder.';
+          return;
+        }
+        final title = (analysis.merchant ?? 'Bill') +
+            (analysis.reference == null ? '' : ' · ' + analysis.reference!);
+        await widget.store.addDueIfNew(Due(
+          id: 'email-bill-' + message.id,
+          title: title,
+          amountCents: analysis.amountCents!,
+          date: analysis.dueDate!,
+          updatedAt: DateTime.now().millisecondsSinceEpoch,
+        ));
+        _status = 'Bill reminder saved or already exists. It has not been recorded as a paid expense.';
+      });
+
   Widget _documentCard(EmailMessage message) {
     final analysis = _analyses[message.id];
     if (analysis == null) return const SizedBox.shrink();
@@ -653,6 +675,15 @@ class _EmailScreenState extends State<EmailScreen> {
             padding: const EdgeInsets.only(top: 3),
             child: Text(detail),
           ),
+          if (analysis.kind == EmailDocumentKind.billNotice &&
+              analysis.amountCents != null && analysis.dueDate != null) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : () => _addEmailBill(message),
+              icon: const Icon(Icons.notifications_active_outlined),
+              label: const Text('Add to bill reminders'),
+            ),
+          ],
           if (analysis.note != null) ...[
             const SizedBox(height: 8),
             Text(analysis.note!, style: TextStyle(color: Theme.of(context).colorScheme.secondary)),
