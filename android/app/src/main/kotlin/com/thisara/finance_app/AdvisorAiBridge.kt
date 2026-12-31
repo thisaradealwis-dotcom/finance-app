@@ -105,10 +105,11 @@ class AdvisorAiBridge(context: Context) {
                 systemInstruction = Contents.of(
                     "You are a question-intent parser for a private finance app. " +
                         "Return only the requested compact JSON. Never calculate or invent financial values."
-                )
+                ),
+                maxOutputToken = 128,
             )
             engine.createConversation(conversationConfig).use { conversation ->
-                conversation.sendMessage(prompt, maxOutputToken = 128).text
+                conversation.sendMessage(prompt).text
             }
         }.take(MAX_RESPONSE_CHARS)
     }
@@ -180,12 +181,12 @@ class AdvisorAiBridge(context: Context) {
                     systemInstruction = Contents.of(
                         "You are validating a local text model. Return exactly one JSON object " +
                             "with keys intent and category. Use intent unknown and an empty category."
-                    )
+                    ),
+                    maxOutputToken = 128,
                 )
                 val output = engine.createConversation(config).use { conversation ->
                     conversation.sendMessage(
-                        """Return {"intent":"unknown","category":""}.""",
-                        maxOutputToken = 128,
+                        """Return {"intent":"unknown","category":""}."""
                     ).text
                 }
                 check(output.contains("\"intent\"") && output.contains("\"unknown\"")) {
