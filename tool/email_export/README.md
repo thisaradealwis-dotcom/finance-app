@@ -10,7 +10,7 @@
 8. To read older mail, choose **importHistory** and press **Run** once. It continues by itself.
 9. In the app: **More → Email bills & receipts → Import email file → Drive → Finance Email**. Pick `finance-email.json` (last 35 days) or a `finance-email-history` file.
 
-It then runs every hour. Statement PDFs are in **Finance Email → statements**; import them in **Bank statements**.
+It then runs every hour. Bank-statement PDFs are copied to **Finance Email → statements**; import them in **Statements**. Dividend warrant/payment-advice PDFs are not copied by the script; save or share those from Gmail to your phone and import them locally.
 
 ## Format compatibility
 
