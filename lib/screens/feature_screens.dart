@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../entry.dart';
+import '../insights.dart';
 import '../store.dart';
 import 'email_screen.dart';
 import 'sms_screen.dart';
@@ -76,6 +77,26 @@ class AdvisorScreen extends StatelessWidget {
                 const Text('Current observation', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 10),
                 _StatusCard(title: 'Basic analysis', status: 'Based on saved records', detail: message, icon: Icons.lightbulb_outline_rounded),
+                const SizedBox(height: 12),
+                const Text('Things to check', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 8),
+                FutureBuilder<List<Map<String, Object?>>>(
+                  future: store.smsOffers(),
+                  builder: (context, offers) {
+                    final found = insights(
+                      entries,
+                      [for (final o in offers.data ?? const []) '${o['masked_body']}'],
+                      DateTime.now(),
+                    );
+                    if (found.isEmpty) {
+                      return const Text('Nothing stands out yet. More months of records make this useful.');
+                    }
+                    return Column(children: [
+                      for (final i in found)
+                        _StatusCard(title: i.title, status: 'Check this', detail: i.detail, icon: Icons.search_rounded),
+                    ]);
+                  },
+                ),
                 const SizedBox(height: 12),
                 const Text('Planned advisor capabilities', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 8),

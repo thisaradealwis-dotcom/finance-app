@@ -5,6 +5,7 @@ import '../features/debt_payoff/debt_payoff.dart';
 import '../features/debt_payoff/debt_payoff_screen.dart';
 import '../features/tax_reporting/tax_reporting_screen.dart';
 import '../store.dart';
+import 'bills_screen.dart';
 import 'dues_screen.dart';
 import 'email_screen.dart';
 import 'financial_accounts_screen.dart';
@@ -364,8 +365,10 @@ class MoreScreen extends StatelessWidget {
           onTap: () => _open(context, FinancialAccountsScreen(store: store))),
         _MoreTile(icon: Icons.trending_down_rounded, title: 'Debt payoff plan', detail: 'What to pay each month, using your saved cards and loans',
           onTap: () => _openDebtPlan(context)),
-        _MoreTile(icon: Icons.request_quote_outlined, title: 'Tax report', detail: 'Estimate only. Not yet independently checked.',
-          onTap: () => _open(context, const TaxReportingScreen())),
+        _MoreTile(icon: Icons.request_quote_outlined, title: 'Tax report', detail: 'Estimate from your records. Check before filing.',
+          onTap: () => _open(context, TaxReportingScreen(store: store))),
+        _MoreTile(icon: Icons.receipt_long_rounded, title: 'Bills to match', detail: 'Add a bill photo or a reason to each expense',
+          onTap: () => _open(context, BillsToMatchScreen(store: store))),
         _MoreTile(icon: Icons.event_note_rounded, title: 'Bills & due dates', detail: 'Upcoming bills, card payments and reminders',
           onTap: () => _open(context, DuesScreen(store: store))),
         _MoreTile(icon: Icons.flag_rounded, title: 'Financial freedom', detail: 'Savings rate and long-term milestones',
@@ -422,7 +425,7 @@ class SettingsScreen extends StatelessWidget {
           _SettingsItem(icon: Icons.lock_outline_rounded, title: 'Encryption status',
             detail: 'Records and bill photos are not encrypted by the app. Use a screen lock on your phone and turn on App lock above. Android cloud backup of this app is off.'),
           _SettingsItem(icon: Icons.backup_outlined, title: 'Backup and restore',
-            detail: 'On Home, open the menu and save a backup file, for example to Google Drive. It is plain text. It leaves out bill photos, SMS senders and offers.'),
+            detail: 'On Home, open the menu and save a backup file, for example to Google Drive. The zip file holds records, bill photos and sender choices. It is not encrypted. Statement passwords are not included.'),
         ]),
         SizedBox(height: 18),
         _SettingsSection(title: 'Automation & integrations', items: [

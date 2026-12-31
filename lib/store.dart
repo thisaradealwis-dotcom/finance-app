@@ -712,8 +712,24 @@ class Store {
           links.map((row) => Link.fromMap(Map<String, Object?>.from(row))).toList(),
           accounts.map((row) => Map<String, Object?>.from(row)).toList(),
           billItems.map((row) => BillItemRecord.fromMap(Map<String, Object?>.from(row))).toList(),
+          {
+            for (final table in _extraColumns.keys)
+              table: [
+                for (final row in await txn.query(table)) Map<String, Object?>.from(row)
+              ],
+          }..removeWhere((_, rows) => (rows as List).isEmpty),
         );
       });
+
+  /// Tables a backup also carries, and the only columns taken from it.
+  static const _extraColumns = {
+    'sms_sources': ['sender_key', 'display_name', 'status', 'updated_at'],
+    'sms_source_rules': ['sender_key', 'message_kind', 'action', 'updated_at'],
+    'sms_templates': [
+      'sender_key', 'fingerprint', 'message_kind', 'approved', 'sample_masked', 'updated_at',
+    ],
+    'sms_offers': ['id', 'sender_key', 'fingerprint', 'received_at', 'masked_body', 'dismissed'],
+  };
 
   /// Merges a validated backup atomically. Newer local rows always win.
   Future<int> restore(Backup backup) {
@@ -801,6 +817,19 @@ class Store {
           continue;
         }
         await merge('bill_items', item.toMap());
+      }
+      // Choices already on this phone win. A damaged row is left out.
+      for (final table in _extraColumns.entries) {
+        final rows = backup.extras[table.key];
+        if (rows is! List) continue;
+        for (final row in rows.whereType<Map>()) {
+          final values = <String, Object?>{
+            for (final column in table.value)
+              if (row[column] is String || row[column] is int) column: row[column]
+          };
+          if (values.length != table.value.length) continue;
+          await txn.insert(table.key, values, conflictAlgorithm: ConflictAlgorithm.ignore);
+        }
       }
       return changed;
     });

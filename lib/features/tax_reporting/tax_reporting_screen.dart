@@ -1,12 +1,18 @@
 import 'package:flutter/material.dart';
 
+import '../../app_files.dart';
 import '../../entry.dart';
+import '../../store.dart';
+import 'tax_from_records.dart';
 import 'tax_reporting.dart';
 
-/// Standalone report screen. It deliberately accepts user-confirmed tax
-/// amounts rather than silently treating every ledger income as taxable.
+/// Tax report. Records fill the form only after the user has seen and chosen
+/// what goes in; nothing is silently treated as taxable.
 class TaxReportingScreen extends StatefulWidget {
-  const TaxReportingScreen({super.key});
+  const TaxReportingScreen({super.key, this.store});
+
+  /// Where the income records are. Without it the figures are only typed.
+  final Store? store;
 
   @override
   State<TaxReportingScreen> createState() => _TaxReportingScreenState();
@@ -31,6 +37,132 @@ class _TaxReportingScreenState extends State<TaxReportingScreen> {
   bool _eligibleForPersonalRelief = false;
   SriLankanTaxReportResult? _result;
   String? _error;
+  String? _note;
+
+  Map<String, TextEditingController> get _fields => {
+        'employment': _employment,
+        'business': _business,
+        'investment': _investment,
+        'other': _other,
+        'foreignService': _foreignService,
+        'foreignSource': _foreignSource,
+        'taxableForeignService': _taxableForeignService,
+        'taxableForeignSource': _taxableForeignSource,
+        'otherReliefs': _otherReliefs,
+        'taxPaid': _taxPaid,
+        'gainsBefore': _capitalGainsBefore,
+        'gainsAfter': _capitalGainsAfter,
+        'gainsTaxPaid': _capitalGainsTaxPaid,
+      };
+
+  static const _zeroFields = {
+    'otherReliefs', 'taxPaid', 'gainsBefore', 'gainsAfter', 'gainsTaxPaid',
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.store != null) _loadSaved();
+  }
+
+  /// Puts back what was typed for the chosen year, or an empty form.
+  Future<void> _loadSaved() async {
+    final year = _yearStart;
+    final all = await readAppJson(taxInputsFile);
+    if (!mounted || year != _yearStart) return;
+    final saved = all['$year'] is Map ? all['$year'] as Map : const {};
+    setState(() {
+      for (final field in _fields.entries) {
+        final value = saved[field.key];
+        field.value.text =
+            value is String ? value : (_zeroFields.contains(field.key) ? '0' : '');
+      }
+      _eligibleForPersonalRelief = saved['relief'] == true;
+      _result = null;
+      _error = null;
+      _note = saved.isEmpty ? null : 'Showing the figures you saved for this year.';
+    });
+  }
+
+  Future<void> _save() async {
+    if (widget.store == null) return;
+    final all = await readAppJson(taxInputsFile);
+    all['$_yearStart'] = {
+      for (final field in _fields.entries) field.key: field.value.text,
+      'relief': _eligibleForPersonalRelief,
+    };
+    await writeAppJson(taxInputsFile, all);
+  }
+
+  Future<void> _fillFromRecords() async {
+    final records = TaxRecords.of(await widget.store!.all(), _yearStart);
+    if (!mounted) return;
+    if (records.totals.isEmpty) {
+      setState(() => _note = 'No income records between 1 April $_yearStart and '
+          '31 March ${_yearStart + 1}.');
+      return;
+    }
+    final chosen = {
+      for (final total in records.totals)
+        if (taxableByDefault.contains(total.category)) total.category
+    };
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, redraw) => AlertDialog(
+          title: const Text('Which of these are taxable?'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('Income records cover ${records.months} of 12 months. '
+                    'Check that none are missing.'),
+                for (final total in records.totals)
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: chosen.contains(total.category),
+                    title: Text(total.category),
+                    subtitle: Text('LKR ${formatCents(total.cents)}  •  ${total.count} records'
+                        '${total.taxCents > 0 ? '  •  tax deducted ${formatCents(total.taxCents)}' : ''}'),
+                    onChanged: (v) => redraw(() => v == true
+                        ? chosen.add(total.category)
+                        : chosen.remove(total.category)),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+            FilledButton(
+                onPressed: () => Navigator.pop(context, true), child: const Text('Use these')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final sums = <String, int>{};
+    var paid = 0;
+    for (final total in records.totals) {
+      if (!chosen.contains(total.category)) continue;
+      final field = taxFieldOf(total.category);
+      sums[field] = (sums[field] ?? 0) + total.cents;
+      paid += total.taxCents;
+    }
+    setState(() {
+      for (final field in ['employment', 'business', 'investment', 'other']) {
+        final sum = sums[field] ?? 0;
+        _fields[field]!.text = sum == 0 ? '' : formatCents(sum);
+      }
+      _taxPaid.text = paid == 0 ? '0' : formatCents(paid);
+      _result = null;
+      _error = null;
+      _note = 'Filled from your records. Business income must be profit, not sales. '
+          'If tax on interest was final, take it out of the tax credits. Move any '
+          'foreign currency income to the foreign fields.';
+    });
+    await _save();
+  }
 
   @override
   void dispose() {
@@ -143,6 +275,7 @@ class _TaxReportingScreenState extends State<TaxReportingScreen> {
         _result = result;
         _error = null;
       });
+      _save();
     } on ArgumentError catch (error) {
       setState(() {
         _result = null;
@@ -213,10 +346,21 @@ class _TaxReportingScreenState extends State<TaxReportingScreen> {
                 _yearStart = value;
                 if (value == 2025) _capitalGainsAfter.clear();
                 _result = null;
+                _note = null;
               });
+              if (widget.store != null) _loadSaved();
             },
           ),
           const SizedBox(height: 12),
+          if (widget.store != null) ...[
+            FilledButton.tonalIcon(
+              onPressed: _fillFromRecords,
+              icon: const Icon(Icons.playlist_add_check),
+              label: const Text('Fill from my records'),
+            ),
+            if (_note != null) ...[const SizedBox(height: 8), Text(_note!)],
+            const SizedBox(height: 12),
+          ],
           const Text(
             'Enter annual assessable amounts, not monthly amounts. '
             'For business, enter taxable profit rather than sales turnover. '

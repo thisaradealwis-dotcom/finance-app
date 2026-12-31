@@ -190,8 +190,26 @@ void main() {
       expect(result.normalRateTaxableIncomeCents, 200000000);
       expect(result.specialRateTaxableIncomeCents, 200000000);
       expect(result.normalRateIncomeTaxCents, 27000000);
-      expect(result.specialRateIncomeTaxCents, 21000000);
-      expect(result.incomeTaxCents, 48000000);
+      // Local income has used the 6% band, so all foreign income is at 15%.
+      expect(result.specialRateIncomeTaxCents, 30000000);
+      expect(result.incomeTaxCents, 57000000);
+    });
+
+    test('gives foreign income only the unused part of the 6% band', () {
+      // LKR 400,000 local leaves 600,000 at 6%; the other 1,400,000 is at 15%.
+      expect(
+        SriLankanTaxCalculator.calculateForeignIncomeTaxCents(200000000,
+            normalTaxableCents: 40000000),
+        3600000 + 21000000,
+      );
+    });
+
+    test('matches IRD example 6: foreign employment at 15% beside local income', () {
+      expect(
+        SriLankanTaxCalculator.calculateForeignIncomeTaxCents(1638000000,
+            normalTaxableCents: 253500000),
+        245700000,
+      );
     });
 
     test('requires explicit post-relief classification for qualifying foreign income', () {
