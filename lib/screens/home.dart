@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../ui/interaction.dart';
 
@@ -503,7 +504,10 @@ class _HomeScreenState extends State<HomeScreen> {
                           ]),
                         ))
                       : RefreshIndicator(
-                          onRefresh: _load,
+                          onRefresh: () async {
+                            HapticFeedback.lightImpact();
+                            await _load();
+                          },
                           child: _entries.isEmpty
                               ? ListView(
                                   physics: const AlwaysScrollableScrollPhysics(),
