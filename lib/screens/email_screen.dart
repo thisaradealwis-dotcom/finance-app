@@ -104,7 +104,7 @@ class _EmailScreenState extends State<EmailScreen> {
                 TextField(
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   decoration: const InputDecoration(labelText: 'Amount (LKR)'),
-                  onChanged: (v) => typed = v,
+                  onChanged: (v) => redraw(() => typed = v),
                 ),
                 if (!m.verified) ...[
                   const Text('Gmail could not verify this sender. Check the original email before recording it.'),
@@ -127,7 +127,10 @@ class _EmailScreenState extends State<EmailScreen> {
                       firstDate: DateTime(2000),
                       lastDate: DateTime.now().add(const Duration(days: 366)),
                     );
-                    if (picked != null) redraw(() => selectedDate = DateTime(picked.year, picked.month, picked.day));
+                    if (picked != null) redraw(() {
+                      selectedDate = DateTime(picked.year, picked.month, picked.day);
+                      dateConfirmed = false;
+                    });
                   },
                 ),
                 SegmentedButton<bool>(
@@ -301,6 +304,7 @@ class _EmailScreenState extends State<EmailScreen> {
                     controller: amount,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     decoration: const InputDecoration(labelText: 'Amount (LKR)'),
+                    onChanged: (_) => refresh(() {}),
                   ),
                   const SizedBox(height: 12),
                   const Text('Actual bill or transaction date'),
@@ -312,7 +316,10 @@ class _EmailScreenState extends State<EmailScreen> {
                         firstDate: DateTime(2000),
                         lastDate: DateTime.now().add(const Duration(days: 366)),
                       );
-                      if (picked != null) refresh(() => date = DateTime(picked.year, picked.month, picked.day));
+                      if (picked != null) refresh(() {
+                        date = DateTime(picked.year, picked.month, picked.day);
+                        dateConfirmed = false;
+                      });
                     },
                     icon: const Icon(Icons.calendar_today),
                     label: Text(formatDate(date)),
