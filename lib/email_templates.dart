@@ -14,7 +14,8 @@ const observedEmailTemplates = <EmailTemplateDefinition>[
   EmailTemplateDefinition('keells_ebill_v1', 'web.jms@keells.com', 'Keells itemised e-bill', 'Bill date, store, bill number, item lines, net total and payment method.'),
   EmailTemplateDefinition('nwsdb_bill_v1', 'noreply@waterboard.lk', 'NWSDB water bill', 'Amount due and due date; not a payment receipt.'),
   EmailTemplateDefinition('nwsdb_payment_v1', 'noreply@waterboard.lk', 'NWSDB payment confirmation', 'Amount paid, transaction ID, method and date.'),
-  EmailTemplateDefinition('edl_bill_v1', 'ebill@edl.lk', 'Electricity monthly e-bill', 'Monthly charge and total due; total due can include arrears.'),
+  EmailTemplateDefinition('edl_bill_v1', 'ebill@edl.lk', 'Electricity monthly e-bill', 'Monthly charge, total due and reading date.'),
+  EmailTemplateDefinition('ceb_bill_v1', 'ebill@ceb.lk', 'CEB monthly e-bill', 'Monthly charge, total due and reading date.'),
   EmailTemplateDefinition('ceb_gateway_payment_v1', 'noreply-pay@ceb.lk', 'CEB payment acknowledgement', 'Amount, fee, total, reference and date; settlement caveat applies.'),
   EmailTemplateDefinition('combank_fund_transfer_v1', 'commercial_bk@combank.net', 'ComBank Digital transfer alert', 'Transfer type, amount and date.'),
   EmailTemplateDefinition('combank_qplus_declined_v1', 'combankqplus@combank.net', 'ComBank Q+ declined payment', 'Declined amount; not a completed transaction.'),
@@ -28,6 +29,7 @@ const observedEmailTemplates = <EmailTemplateDefinition>[
   EmailTemplateDefinition('cds_dividend_warrant_v1', 'cdse-warrants@cds.lk', 'CDS dividend e-warrant', 'Dividend warrant and tax-certificate attachments.'),
   EmailTemplateDefinition('nestor_trade_confirmation_v1', 'documentation@nestorstockbrokers.lk', 'Nestor trade confirmation', 'PDF trade date, settlement date, shares, fees and net settlement.'),
   EmailTemplateDefinition('deutsche_dividend_advice_v1', 'dbauto.email14@db.com', 'Dividend payment advice', 'PDF gross dividend, tax, net remittance and bank reference.'),
+  EmailTemplateDefinition('deutsche_dividend_advice_v1b', 'dbauto.email21@db.com', 'Dividend payment advice', 'Same Deutsche dividend advice format from the alternate sender.'),
   EmailTemplateDefinition('dialog_subscription_order_v1', 'no-reply-cmp@dialog.lk', 'Dialog subscription order', 'PDF amount payable and monthly rental; not proof of payment.'),
   EmailTemplateDefinition('revenue_licence_receipt_v1', 'noreply@erl2.gov.lk', 'Revenue licence receipt', 'Paid amount, transaction date and reference.'),
 ];
@@ -50,6 +52,7 @@ class EmailTemplateMatch {
   final String amountLabel;
   final String? secondaryAmountLabel;
   final DateTime? date, dueDate;
+  final String dateLabel;
   final String? reference, paymentMethod, status, merchant, note;
 }
 
@@ -78,6 +81,11 @@ DateTime? _dateValue(String s) {
   if (m != null) return _valid(int.parse(m[1]!), int.parse(m[2]!), int.parse(m[3]!));
   m = RegExp(r'^(\d{1,2})[-/](\d{1,2})[-/](\d{4})').firstMatch(s.trim());
   if (m != null) return _valid(int.parse(m[3]!), int.parse(m[2]!), int.parse(m[1]!));
+  m = RegExp(r'^(\d{4})-([A-Za-z]{3,9})-(\d{1,2})').firstMatch(s.trim());
+  if (m != null) {
+    final month = _months[m[2]!.toLowerCase()];
+    if (month != null) return _valid(int.parse(m[1]!), month, int.parse(m[3]!));
+  }
   m = RegExp(r'^(\d{1,2})-([A-Za-z]{3,9})-(\d{4})').firstMatch(s.trim());
   if (m != null) {
     final month = _months[m[2]!.toLowerCase()];
@@ -198,7 +206,22 @@ EmailTemplateMatch? analyzeEmailTemplate({
       summary: 'Electricity bill · current charge ' + (monthly == null ? 'unavailable' : 'LKR ' + formatCents(monthly)) + ' · total due ' + (total == null ? 'unavailable' : 'LKR ' + formatCents(total)),
       amountCents: monthly, amountLabel: 'Current monthly charge', secondaryAmountCents: total,
       secondaryAmountLabel: 'Total due', merchant: 'Electricity Distribution Lanka',
-      note: 'Monthly Bill is the current-period charge. Total Due can include arrears. No reliable due date was present in the email body.',
+      date: _dateAfter(body, 'Reading Date'), dateLabel: 'Reading date',
+      note: 'Monthly Bill is the current-period charge. Total Due is the bill balance and can differ because of previous balance or credits. No due date was present in the email body.',
+    );
+  }
+
+  if (from == 'ebill@ceb.lk') {
+    final monthly = _amount(body, 'Monthly Bill'), total = _amount(body, 'Total Due');
+    if (monthly == null && total == null) return null;
+    return EmailTemplateMatch(
+      templateId: 'ceb_bill_v1', kind: EmailDocumentKind.billNotice,
+      summary: 'CEB electricity bill · current charge ' + (monthly == null ? 'unavailable' : 'LKR ' + formatCents(monthly)) + ' · total due ' + (total == null ? 'unavailable' : 'LKR ' + formatCents(total)),
+      amountCents: monthly, amountLabel: 'Current monthly charge',
+      secondaryAmountCents: total, secondaryAmountLabel: 'Total due',
+      date: _dateAfter(body, 'Reading Date'), dateLabel: 'Reading date',
+      merchant: 'Ceylon Electricity Board',
+      note: 'This is a bill notice, not proof of payment. The email body does not provide a reliable due date.',
     );
   }
 
@@ -212,7 +235,7 @@ EmailTemplateMatch? analyzeEmailTemplate({
       templateId: 'ceb_gateway_payment_v1', kind: EmailDocumentKind.paymentConfirmation,
       summary: 'CEB payment acknowledged · total LKR ' + formatCents(total) + ' · ' + formatDate(date),
       receipt: receipt, amountCents: total, amountLabel: 'Total amount (settlement pending)',
-      secondaryAmountCents: toCeb, secondaryAmountLabel: 'Amount paid to CEB', date: date, reference: ref,
+      secondaryAmountCents: toCeb, secondaryAmountLabel: 'Amount paid to CEB', date: date, dateLabel: 'Payment date', reference: ref,
       status: 'BANK_CONFIRMED_SETTLEMENT_PENDING',
       note: 'The email says bill settlement is successful only after the bank completes the cash transaction. Verify the final debit before saving.',
     );
@@ -230,7 +253,7 @@ EmailTemplateMatch? analyzeEmailTemplate({
       return EmailTemplateMatch(
         templateId: 'combank_fund_transfer_v1', kind: EmailDocumentKind.paymentConfirmation,
         summary: (card ? 'Credit-card repayment' : 'Bank transfer') + ' · LKR ' + formatCents(amount) + ' · ' + formatDate(date),
-        receipt: receipt, amountCents: amount, date: date, status: 'COMPLETED',
+        receipt: receipt, amountCents: amount, date: date, dateLabel: 'Transaction date', status: 'COMPLETED',
         note: 'The transfer alert does not identify the recipient. Confirm own-account transfers before classifying.',
       );
     }
@@ -251,7 +274,7 @@ EmailTemplateMatch? analyzeEmailTemplate({
       return EmailTemplateMatch(
         templateId: 'revenue_licence_receipt_v1', kind: EmailDocumentKind.paymentConfirmation,
         summary: 'Revenue licence paid · LKR ' + formatCents(amount) + ' · ' + formatDate(date),
-        receipt: receipt, amountCents: amount, date: date, reference: ref, status: 'ISSUED',
+        receipt: receipt, amountCents: amount, date: date, dateLabel: 'Transaction date', reference: ref, status: 'ISSUED',
       );
     }
   }
@@ -291,7 +314,7 @@ EmailTemplateMatch? analyzeEmailTemplate({
     note: 'The attachment contains trade date, settlement date, shares, price, fees and net settlement. This is an investment transaction, not ordinary household spending.',
   );
 
-  if (from == 'dbauto.email14@db.com') return const EmailTemplateMatch(
+  if (from == 'dbauto.email14@db.com' || from == 'dbauto.email21@db.com') return const EmailTemplateMatch(
     templateId: 'deutsche_dividend_advice_v1', kind: EmailDocumentKind.paymentConfirmation,
     summary: 'Dividend payment advice PDF',
     note: 'The attachment contains value date, gross dividend, tax deduction, net dividend and bank reference. Parse the PDF locally; do not infer income from the subject.',
