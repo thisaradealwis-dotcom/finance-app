@@ -628,6 +628,10 @@ class _EmailScreenState extends State<EmailScreen> {
 
   Future<void> _addEmailBill(EmailMessage message) => _run(() async {
         final analysis = _analyses[message.id];
+        if (!message.verified) {
+          _status = 'Gmail could not verify this sender. Check the original email before adding a bill reminder.';
+          return;
+        }
         if (analysis == null ||
             analysis.kind != EmailDocumentKind.billNotice ||
             analysis.amountCents == null ||
@@ -679,7 +683,7 @@ class _EmailScreenState extends State<EmailScreen> {
             padding: const EdgeInsets.only(top: 3),
             child: Text(detail),
           ),
-          if (analysis.kind == EmailDocumentKind.billNotice &&
+          if (message.verified && analysis.kind == EmailDocumentKind.billNotice &&
               analysis.amountCents != null && analysis.dueDate != null) ...[
             const SizedBox(height: 10),
             OutlinedButton.icon(
