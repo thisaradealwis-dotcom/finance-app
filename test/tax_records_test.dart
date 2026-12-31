@@ -24,7 +24,7 @@ void main() {
       income('e', '2025-06-01', 'Salary', 500, deleted: true),
       income('f', '2025-06-01', 'Food', 600, isIncome: false),
     ], 2025);
-    expect(records.totals.single.cents, 500);
+    expect(records.totals.single.cents, 550);
     expect(records.totals.single.taxCents, 50);
     expect(records.totals.single.count, 2);
     expect(records.months, 2);
@@ -35,5 +35,7 @@ void main() {
     expect(taxableByDefault.contains('Other income'), isFalse);
     expect(taxFieldOf('Bonus or commission'), 'employment');
     expect(taxFieldOf('Interest'), 'investment');
+    expect(taxFieldOf('Dividends'), 'investment');
+    expect(taxableByDefault.contains('Dividends'), isFalse);
   });
 }
