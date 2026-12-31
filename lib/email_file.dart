@@ -133,6 +133,7 @@ EmailFile? parseEmailFile(String text) {
       final amountValid = amount is num &&
           amount.isFinite &&
           amount > 0 &&
+          amount <= 1000000000000 &&
           (amount * 100).round() > 0;
       final dateValid = date is String && validDate(date);
       final merchantValid = merchant is String &&
