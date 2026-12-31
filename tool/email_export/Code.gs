@@ -15,7 +15,7 @@ var SENDERS = {
   finance: [
     'web.jms@keells.com', 'ebill@edl.lk', 'ebill@ceb.lk', 'noreply@waterboard.lk',
     'noreply-pay@ceb.lk', 'commercial_bk@combank.net', 'combankqplus@combank.net',
-    'cdswarrantdetails@cse.lk', 'cdse-warrants@cds.lk',
+    'cdswarrantdetails@cse.lk', 'cdse-warrants@cds.lk', 'cdse-warrants@cse.lk',
     'documentation@nestorstockbrokers.lk', 'dbauto.email14@db.com', 'dbauto.email21@db.com',
     'no-reply-cmp@dialog.lk', 'noreply@erl2.gov.lk', 'noreply@ceyins.lk'
   ],
