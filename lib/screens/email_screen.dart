@@ -715,7 +715,7 @@ class _EmailScreenState extends State<EmailScreen> {
       ],
     ];
     return Scaffold(
-      appBar: AppBar(title: const Text('Email receipts')),
+      appBar: AppBar(title: const Text('Email bills & receipts')),
       body: ListView.builder(
         padding: const EdgeInsets.all(16),
         itemCount: rows.length,
