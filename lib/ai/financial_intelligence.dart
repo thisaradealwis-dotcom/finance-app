@@ -59,6 +59,8 @@ class FinancialSnapshot {
     required this.largestCategory,
     required this.largestCategoryCents,
     required this.categoryExpenseCents,
+    required this.currentMonthCategoryExpenseCents,
+    required this.previousMonthCategoryExpenseCents,
     required this.upcomingDuesCents,
     required this.overdueDuesCents,
     required this.outstandingDebtCents,
@@ -84,6 +86,8 @@ class FinancialSnapshot {
   final String? largestCategory;
   final int largestCategoryCents;
   final Map<String, int> categoryExpenseCents;
+  final Map<String, int> currentMonthCategoryExpenseCents;
+  final Map<String, int> previousMonthCategoryExpenseCents;
   final int upcomingDuesCents;
   final int overdueDuesCents;
   final int outstandingDebtCents;
@@ -120,6 +124,8 @@ class FinancialIntelligenceEngine {
     final previousMonth = _monthKey(DateTime(today.year, today.month - 1));
     final monthly = <String, _MonthTotals>{};
     final categories = <String, int>{};
+    final currentMonthCategories = <String, int>{};
+    final previousMonthCategories = <String, int>{};
     final validEntries = <Entry>[];
     var invalidDates = 0;
     var income = 0;
@@ -148,6 +154,13 @@ class FinancialIntelligenceEngine {
         totals.expenses += entry.amountCents;
         final category = entry.category.trim().isEmpty ? 'Uncategorised' : entry.category.trim();
         categories[category] = (categories[category] ?? 0) + entry.amountCents;
+        if (month == currentMonth) {
+          currentMonthCategories[category] =
+              (currentMonthCategories[category] ?? 0) + entry.amountCents;
+        } else if (month == previousMonth) {
+          previousMonthCategories[category] =
+              (previousMonthCategories[category] ?? 0) + entry.amountCents;
+        }
       }
     }
 
@@ -357,6 +370,8 @@ class FinancialIntelligenceEngine {
       largestCategory: rankedCategories.isEmpty ? null : rankedCategories.first.key,
       largestCategoryCents: rankedCategories.isEmpty ? 0 : rankedCategories.first.value,
       categoryExpenseCents: Map.unmodifiable(categories),
+      currentMonthCategoryExpenseCents: Map.unmodifiable(currentMonthCategories),
+      previousMonthCategoryExpenseCents: Map.unmodifiable(previousMonthCategories),
       upcomingDuesCents: upcoming,
       overdueDuesCents: overdue,
       outstandingDebtCents: debt,
