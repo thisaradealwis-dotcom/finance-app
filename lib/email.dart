@@ -75,6 +75,28 @@ class Receipt {
       );
 }
 
+bool _isLuhnCardNumber(String value) {
+  final digits = value.replaceAll(RegExp(r'\D'), '');
+  if (digits.length < 13 || digits.length > 19) return false;
+  var sum = 0;
+  var doubleDigit = false;
+  for (var i = digits.length - 1; i >= 0; i--) {
+    var n = int.parse(digits[i]);
+    if (doubleDigit) {
+      n *= 2;
+      if (n > 9) n -= 9;
+    }
+    sum += n;
+    doubleDigit = !doubleDigit;
+  }
+  return sum % 10 == 0;
+}
+
+bool _hasLuhnCardNumber(String text) =>
+    RegExp(r'(?<!\d)(?:\d[ -]?){13,19}(?!\d)')
+        .allMatches(text)
+        .any((m) => _isLuhnCardNumber(m.group(0)!));
+
 /// Redacts identifiers that are not needed for local transaction extraction.
 String redactSensitiveEmailIdentifiers(String text) {
   var value = text;
@@ -90,15 +112,21 @@ String redactSensitiveEmailIdentifiers(String text) {
     (m) => 'phone ****' + m.group(1)!.substring(m.group(1)!.length - 4),
   );
   value = value.replaceAllMapped(
+    RegExp(r'\b(?:card|credit card|debit card|pan)\s*(?:number|no\.?|#)?\s*[|:#-]?\s*["\x27]?((?:\d[ -]?){13,19})', caseSensitive: false),
+    (m) => 'CARD ****' + m.group(1)!.replaceAll(RegExp(r'\D'), '').substring(m.group(1)!.replaceAll(RegExp(r'\D'), '').length - 4),
+  );
+  value = value.replaceAllMapped(
     RegExp(r'(?<!\d)(?:\d[ -]?){13,19}(?!\d)'),
-    (m) => 'CARD ****' + m.group(0)!.replaceAll(RegExp(r'\D'), '').substring(m.group(0)!.replaceAll(RegExp(r'\D'), '').length - 4),
+    (m) => _isLuhnCardNumber(m.group(0)!) 
+        ? 'CARD ****' + m.group(0)!.replaceAll(RegExp(r'\D'), '').substring(m.group(0)!.replaceAll(RegExp(r'\D'), '').length - 4)
+        : m.group(0)!,
   );
   value = value.replaceAll(
     RegExp(r'\b(?:user|customer|cardholder|account holder)\s+name\s*[|:\-]?\s*[^|\n]+', caseSensitive: false),
     'Name: [redacted]',
   );
   value = value.replaceAll(
-    RegExp(r'\b(?:user\s+location|vehicle\s+number|vehicle\s+registration|cashier\s+id)\s*[|:\-]?\s*[^|\n]+', caseSensitive: false),
+    RegExp(r'\b(?:user\s+location|vehicle\s+number|vehicle\s+registration|cashier\s+id|nexus\s+no)\s*[|:\-]?\s*[^|\n]+', caseSensitive: false),
     'Personal detail: [redacted]',
   );
   value = value.replaceAll(
