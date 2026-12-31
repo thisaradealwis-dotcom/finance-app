@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import '../ui/interaction.dart';
+
 import '../backup.dart';
 import '../backup_bundle.dart';
 import '../encrypted_backup_restorer.dart';
@@ -31,6 +33,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
   List<Entry> _entries = [];
+  final Map<String, List<Entry>> _monthCache = {};
+  final Set<String> _loadedMonths = {};
   bool _loading = true;
   String? _error;
   int _lastBackup = 0;
@@ -46,24 +50,47 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _load() async {
     final key = _monthKey;
-    if (mounted) setState(() { _loading = true; _error = null; });
+    final cached = _monthCache[key];
+    if (mounted) {
+      setState(() {
+        _loading = !_loadedMonths.contains(key);
+        _error = null;
+        if (cached != null) _entries = List<Entry>.of(cached);
+      });
+    }
     try {
       final entries = await widget.store.month(key);
       final lastBackup = await lastBackupMillis();
       // Bills may have come from SMS or a restore since the last look.
       await syncReminders(widget.store);
       if (mounted && key == _monthKey) {
-        setState(() { _entries = entries; _lastBackup = lastBackup; _loading = false; });
+        setState(() {
+          _monthCache[key] = List<Entry>.unmodifiable(entries);
+          _loadedMonths.add(key);
+          _entries = entries;
+          _lastBackup = lastBackup;
+          _loading = false;
+        });
       }
     } catch (_) {
       if (mounted && key == _monthKey) {
-        setState(() { _error = 'Could not load records. Your stored data has not been intentionally deleted.'; _loading = false; });
+        setState(() {
+          _error = 'Could not refresh records. Previously loaded records remain visible.';
+          _loading = false;
+        });
       }
     }
   }
 
   void _moveMonth(int step) {
-    setState(() { _month = DateTime(_month.year, _month.month + step); _entries = []; });
+    final next = DateTime(_month.year, _month.month + step);
+    final key = formatDate(next).substring(0, 7);
+    setState(() {
+      _month = next;
+      _entries = List<Entry>.of(_monthCache[key] ?? const <Entry>[]);
+      _loading = !_loadedMonths.contains(key);
+      _error = null;
+    });
     _load();
   }
 
@@ -447,9 +474,23 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               ),
             ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              child: Row(
+                children: [
+                  Expanded(child: _quickAction('Add', Icons.add_rounded, _openForm)),
+                  const SizedBox(width: 8),
+                  Expanded(child: _quickAction('Bills', Icons.event_note_rounded, _openDues)),
+                  const SizedBox(width: 8),
+                  Expanded(child: _quickAction('Statement', Icons.upload_file_rounded, _openStatements)),
+                  const SizedBox(width: 8),
+                  Expanded(child: _quickAction('SMS', Icons.sms_outlined, _openSms)),
+                ],
+              ),
+            ),
             Expanded(
-              child: _loading
-                  ? const Center(child: CircularProgressIndicator())
+              child: _loading && !_loadedMonths.contains(_monthKey)
+                  ? _dashboardSkeleton()
                   : _error != null
                       ? Center(child: Padding(
                           padding: const EdgeInsets.all(24),
@@ -499,6 +540,46 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
+
+  Widget _dashboardSkeleton() => ListView(
+    physics: const NeverScrollableScrollPhysics(),
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 112),
+    children: const [
+      FinanceSkeleton(height: 18, width: 148),
+      SizedBox(height: 12),
+      FinanceSkeleton(height: 132),
+      SizedBox(height: 20),
+      FinanceSkeleton(height: 18, width: 170),
+      SizedBox(height: 12),
+      FinanceSkeleton(height: 74),
+      SizedBox(height: 8),
+      FinanceSkeleton(height: 74),
+      SizedBox(height: 8),
+      FinanceSkeleton(height: 74),
+    ],
+  );
+
+  Widget _quickAction(String label, IconData icon, VoidCallback action) =>
+      PressableSurface(
+        onPressed: action,
+        haptic: true,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 68),
+          padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 3),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: .45)),
+          ),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, size: 21),
+            const SizedBox(height: 4),
+            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+          ]),
+        ),
+      );
 
   Widget _metric(String label, int cents, IconData icon) => Row(children: [
     Container(
