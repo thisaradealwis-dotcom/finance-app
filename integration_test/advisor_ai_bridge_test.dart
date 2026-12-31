@@ -21,5 +21,14 @@ void main() {
     expect(['model_ready', 'model_missing'], contains(liteRt!['status']));
     expect(liteRt['available'], isA<bool>());
     expect(liteRt['modelBytes'], isA<num>());
+    if (liteRt['available'] != true) {
+      await expectLater(
+        channel.invokeMethod<String>(
+          'liteRtGenerate',
+          {'prompt': 'Return {"intent":"unknown","category":""}.'},
+        ),
+        throwsA(isA<PlatformException>()),
+      );
+    }
   });
 }
