@@ -5,9 +5,9 @@
  *
  * Label an email NRF in Gmail to stop its sender being copied.
  *
- * Optional AI: add a Script Property GEMINI_KEY. One example email from each
- * new sender, with numbers hidden, is sent to Gemini to suggest how to read it.
- * On Gemini's free tier Google may read and use what is sent.
+ * Optional cloud AI is OFF by default. It can send masked email text to Google
+ * Gemini, but masking cannot guarantee that names or other personal details are
+ * removed. Do not enable it for financial mail unless you explicitly accept that risk.
  */
 
 // Add a shop by adding its sender address to one of these lists.
@@ -30,7 +30,7 @@ var NEW_LIMIT = 100;
 // Private people write from these, so their mail is never picked up as new.
 var PERSONAL = /@(gmail|googlemail|yahoo|hotmail|outlook|live|icloud|me|proton|protonmail)\./;
 var BLOCK_LABEL = 'NRF';
-var GEMINI_MODEL = 'gemini-3.8-flash';
+var GEMINI_MODEL = 'gemini-3.5-flash-lite';
 var MASK_WORDS = [];    // e.g. ['YourName', 'YourStreet'] to hide from the AI
 
 var FOLDER_NAME = 'Finance Email';
@@ -202,10 +202,11 @@ function read1_(run, id, kind, address) {
 function rules_(messages) {
   var store = PropertiesService.getScriptProperties();
   var key = store.getProperty('GEMINI_KEY');
+  var cloudAiEnabled = store.getProperty('ENABLE_CLOUD_AI') === 'true';
   var rules = JSON.parse(store.getProperty('rules') || '{}');
   var asked = 0;
   messages.forEach(function (m) {
-    if (!key || m.kind !== 'new' || rules[m.from] !== undefined || asked >= 5) return;
+    if (!cloudAiEnabled || !key || m.kind !== 'new' || rules[m.from] !== undefined || asked >= 5) return;
     asked++;
     var rule = askAi_(key, mask_(m.subject + '\n' + m.text).slice(0, 3000));
     if (rule !== undefined) rules[m.from] = rule;
