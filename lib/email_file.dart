@@ -15,8 +15,9 @@ class Offer {
 }
 
 class FileReceipt {
-  FileReceipt(this.receipt, {required this.verified});
+  FileReceipt(this.receipt, {required this.verified, this.sender = ''});
   final Receipt receipt;
+  final String sender;
 
   /// False if Gmail could not confirm who sent it.
   final bool verified;
@@ -168,6 +169,7 @@ EmailFile? parseEmailFile(String text) {
       receipts[receipt.id] = FileReceipt(
         receipt,
         verified: message.verified,
+        sender: message.from,
       );
     } else if (kind != 'new' && analysis == null) {
       markUnread(message.from);
