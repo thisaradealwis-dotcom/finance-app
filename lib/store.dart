@@ -678,10 +678,8 @@ class Store {
     if (!isValidEntryDate(entry.date)) {
       throw ArgumentError.value(entry.date, 'date', 'Expected a valid YYYY-MM-DD date');
     }
-    if (entry.taxCents < 0 ||
-        (!entry.isIncome && entry.taxCents != 0) ||
-        (entry.isIncome && entry.taxCents > entry.amountCents)) {
-      throw ArgumentError('Tax must be between zero and income amount');
+    if (entry.taxCents < 0 || (!entry.isIncome && entry.taxCents != 0)) {
+      throw ArgumentError('Tax withheld must be non-negative and can only be set on income records');
     }
     if (entry.updatedAt < 0) {
       throw ArgumentError('Record update timestamp cannot be negative');
