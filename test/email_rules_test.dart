@@ -30,6 +30,29 @@ void main() {
     expect(applyRule(const SenderRule(amountLabel: ''), mail('5.00')), isNull);
   });
 
+  test('does not substitute the email received date when a rule has no date label', () {
+    const noDateRule = SenderRule(amountLabel: 'Total paid', shop: 'Shop');
+    expect(
+      applyRule(noDateRule, mail('Total paid: LKR 250.00')),
+      isNull,
+    );
+  });
+
+  test('supports common Sri Lankan and ISO bill date formats', () {
+    for (final value in [
+      '2026-03-05',
+      '05/03/2026',
+      '5 March 2026',
+      'March 5, 2026',
+    ]) {
+      final receipt = applyRule(
+        const SenderRule(amountLabel: 'Total paid', dateLabel: 'Paid on'),
+        mail('Total paid LKR 250.00 Paid on $value'),
+      );
+      expect(receipt?.toEntry().date, '2026-03-05', reason: value);
+    }
+  });
+
   test('new senders wait until approved, rejected ones vanish', () {
     final file = fileOf([mail('Total paid 5.00 Paid on 2026-03-05')]);
     expect(sortEmail(file, SenderChoices()).waiting, {'bills@shop.example': 1});
