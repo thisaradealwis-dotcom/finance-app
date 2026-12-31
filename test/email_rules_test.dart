@@ -53,6 +53,28 @@ void main() {
     }
   });
 
+  test('v3 structured records are not filtered by the legacy iPay sender setting', () {
+    final receipt = Receipt(
+      id: 'email-v3-message-77',
+      amountCents: 25000,
+      date: DateTime(2026, 3, 5),
+      shop: 'Example shop',
+      category: 'Other',
+    );
+    final file = EmailFile(
+      created: '',
+      receipts: [FileReceipt(receipt, verified: true)],
+      offers: const [],
+      unread: const {},
+    );
+    final sorted = sortEmail(
+      file,
+      SenderChoices(status: {iPaySender: rejected}),
+    );
+    expect(sorted.receipts, hasLength(1));
+    expect(sorted.receipts.single.receipt.id, receipt.id);
+  });
+
   test('new senders wait until approved, rejected ones vanish', () {
     final file = fileOf([mail('Total paid 5.00 Paid on 2026-03-05')]);
     expect(sortEmail(file, SenderChoices()).waiting, {'bills@shop.example': 1});
