@@ -19,6 +19,7 @@ class FinanceShell extends StatefulWidget {
 class _FinanceShellState extends State<FinanceShell> with WidgetsBindingObserver {
   static const _shareChannel = MethodChannel('finance/share');
   int _selected = 0;
+  final Set<int> _visitedTabs = {0};
   bool _openingSharedEmail = false;
 
   @override
@@ -80,24 +81,35 @@ class _FinanceShellState extends State<FinanceShell> with WidgetsBindingObserver
     super.dispose();
   }
 
+  Widget _pageForIndex(int index) => switch (index) {
+    0 => HomeScreen(store: widget.store),
+    1 => TransactionsScreen(store: widget.store),
+    2 => MessageIntelligenceScreen(store: widget.store),
+    3 => ReportsScreen(store: widget.store),
+    _ => MoreScreen(store: widget.store),
+  };
+
   @override
   Widget build(BuildContext context) {
-    final pages = [
-      HomeScreen(store: widget.store),
-      TransactionsScreen(store: widget.store),
-      MessageIntelligenceScreen(store: widget.store),
-      ReportsScreen(store: widget.store),
-      MoreScreen(store: widget.store),
-    ];
-
     return Scaffold(
-      body: IndexedStack(index: _selected, children: pages),
+      body: IndexedStack(
+        index: _selected,
+        children: List<Widget>.generate(
+          5,
+          (index) => _visitedTabs.contains(index)
+              ? _pageForIndex(index)
+              : const SizedBox.shrink(),
+        ),
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selected,
         onDestinationSelected: (index) {
           if (index == _selected) return;
           HapticFeedback.selectionClick();
-          setState(() => _selected = index);
+          setState(() {
+            _visitedTabs.add(index);
+            _selected = index;
+          });
         },
         destinations: const [
           NavigationDestination(
