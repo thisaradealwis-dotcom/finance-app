@@ -374,8 +374,11 @@ def share_email(mode, approve=False, duplicate=False):
 def verify_email_export_privacy():
     script = (ROOT / 'tool/email_export/Code.gs').read_text()
     email_ui = (ROOT / 'lib/screens/email_screen.dart').read_text()
-    if 'GEMINI_KEY' in script and 'keep its GEMINI_KEY unset' not in email_ui:
-        raise RuntimeError('The app must warn that the optional Apps Script cloud-AI path stays disabled')
+    if 'GEMINI_KEY' in script and not any(warning in email_ui for warning in (
+        'keep its GEMINI_KEY unset',
+        'Do not configure GEMINI_KEY',
+    )):
+        raise RuntimeError('The app must warn users not to configure the optional Apps Script cloud-AI path')
     print('ok: app warns users to keep optional email-export cloud AI disabled')
 
 
