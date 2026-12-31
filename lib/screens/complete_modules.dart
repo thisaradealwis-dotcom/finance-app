@@ -251,10 +251,33 @@ class _ReportsScreenState extends State<ReportsScreen> {
     body: FutureBuilder<List<Entry>>(
       future: _all,
       builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
+        if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
+          return const ListView(
+            padding: EdgeInsets.all(16),
+            children: [
+              FinanceSkeleton(height: 44),
+              SizedBox(height: 12),
+              FinanceSkeleton(height: 150),
+              SizedBox(height: 12),
+              FinanceSkeleton(height: 92),
+              SizedBox(height: 8),
+              FinanceSkeleton(height: 92),
+            ],
+          );
         }
-        if (snapshot.hasError) return Center(child: Text('Could not load reports: ${snapshot.error}'));
+        if (snapshot.hasError && !snapshot.hasData) {
+          return Center(child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Text('Reports could not be refreshed. Your saved records are unchanged.'),
+              const SizedBox(height: 12),
+              OutlinedButton(
+                onPressed: () => setState(() => _all = widget.store.all()),
+                child: const Text('Try again'),
+              ),
+            ]),
+          ));
+        }
         final entries = (snapshot.data ?? []).where((e) => !e.deleted).toList();
         final now = DateTime.now();
         final current = _month.year == now.year && _month.month == now.month;
