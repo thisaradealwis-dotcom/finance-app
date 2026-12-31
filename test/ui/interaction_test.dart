@@ -24,7 +24,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 16));
     await tester.pump(const Duration(milliseconds: 100));
     final pressTransform = tester.widget<Transform>(
-      find.descendant(of: target, matching: find.byType(Transform)).first,
+      find.descendant(
+        of: target,
+        matching: find.byKey(const ValueKey('press-feedback-transform')),
+      ),
     );
     expect(pressTransform.transform.getMaxScaleOnAxis(), lessThan(1));
 
