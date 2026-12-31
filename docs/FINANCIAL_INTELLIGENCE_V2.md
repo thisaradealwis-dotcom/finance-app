@@ -87,10 +87,3 @@ This branch now includes SQLCipher/encrypted recovery, the on-device Advisor fou
 - Daily, weekly, quarterly, yearly and exact/custom date-range questions are explicitly rejected until those periods are implemented; the Advisor must not silently return all-time totals for narrower questions.
 - This implementation is not considered validated until the latest Android CI run passes and device-level Gemini Nano / LiteRT-LM inference has been exercised on supported hardware. Emulator tests can validate channel/build/fallback behavior but cannot prove that Gemini Nano is available on every handset.
 
-
-## LiteRT-LM Android smoke-test fixture
-
-- Android instrumentation downloads a pinned Apache-2.0 LiteRT Community Qwen3-0.6B INT4 no-thinking model from a fixed model-repository commit. The .litertlm fixture is not bundled in the app or shipped to users.
-- The test copies the fixture into the debug POC app's private storage, initializes the production AdvisorAiBridge, runs its structured model smoke test, then performs a second local inference and requires a non-empty response.
-- The emulator test uses the CPU backend and 4 GB AVD memory. The fixture is removed after the test.
-- The test verifies LiteRT-LM runtime/model compatibility on the CI emulator; physical-device latency, memory pressure and thermal behaviour remain separate acceptance tests.
