@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 
@@ -286,7 +287,10 @@ class _EntryFormState extends State<EntryForm> {
           // An orphaned old image is safer than a broken saved record.
         }
       }
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) {
+        HapticFeedback.mediumImpact();
+        Navigator.of(context).pop();
+      }
     } catch (_) {
       if (newBill != null) {
         try {
