@@ -1,6 +1,22 @@
 import 'financial_intelligence.dart';
 import 'financial_intelligence_v2.dart';
 
+/// Formats an integer cent amount with thousands separators and two decimals.
+String formatCents(int cents) {
+  final absolute = cents.abs();
+  final wholeDigits = (absolute ~/ 100).toString();
+  final grouped = StringBuffer();
+  for (var index = 0; index < wholeDigits.length; index++) {
+    if (index > 0 && (wholeDigits.length - index) % 3 == 0) {
+      grouped.write(',');
+    }
+    grouped.write(wholeDigits[index]);
+  }
+  final fraction = (absolute % 100).toString().padLeft(2, '0');
+  final sign = cents < 0 ? '-' : '';
+  return '$sign$grouped.$fraction';
+}
+
 /// Local, deterministic question understanding for the Financial Advisor.
 ///
 /// This layer recognises common ways people describe the same financial intent.
