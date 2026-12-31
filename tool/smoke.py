@@ -56,8 +56,16 @@ def see(label, step):
     for attempt in range(14):
         at = find(label)
         if at:
-            print('ok:', step)
-            return at
+            # A list that is still moving would put the tap on the wrong row.
+            time.sleep(1)
+            again = find(label)
+            if again and again != at:
+                time.sleep(2)
+                again = find(label)
+            if again:
+                print('ok:', step)
+                return again
+            at = None
         if 2 <= attempt < 8:
             # It may be further down the list.
             adb('shell', 'input', 'swipe', '500', '1600', '500', '900', '300')
