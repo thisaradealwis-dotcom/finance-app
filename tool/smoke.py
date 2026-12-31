@@ -411,6 +411,9 @@ def main():
     reminder()
     tap('Home', 'Home before the background scan')
     spent = spending_total()
+    # A made-up bank message for the scan to find.
+    adb('emu', 'sms', 'send', '5550123', 'Made-up purchase of LKR 1500.00 at Testshop')
+    time.sleep(5)
     tap('Messages', 'Messages tab')
     tap('Open SMS import', 'SMS import')
     tap('Read SMS', 'reading SMS')
