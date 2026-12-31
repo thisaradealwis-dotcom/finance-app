@@ -693,8 +693,20 @@ class MainActivity : FlutterActivity() {
                     if (previous.exists()) previous.renameTo(destination)
                     throw IllegalStateException("The new model could not be installed.")
                 }
-                previous.delete()
-                advisorAiBridge?.modelImported()
+                try {
+                    check(advisorAiBridge?.validateImportedModel() == true) {
+                        "The model could not be loaded by LiteRT-LM on this device."
+                    }
+                    previous.delete()
+                } catch (error: Exception) {
+                    destination.delete()
+                    if (previous.exists()) previous.renameTo(destination)
+                    advisorAiBridge?.modelImported()
+                    throw IllegalArgumentException(
+                        "The selected .litertlm file is not compatible with this device or runtime.",
+                        error,
+                    )
+                }
                 runOnUiThread { result.success(mapOf("status" to "model_ready", "modelBytes" to total)) }
             } catch (error: Exception) {
                 temporary.delete()
