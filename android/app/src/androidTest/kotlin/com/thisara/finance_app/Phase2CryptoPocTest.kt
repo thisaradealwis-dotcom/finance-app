@@ -109,8 +109,14 @@ class Phase2CryptoPocTest {
         try {
             manager.wrapDek(dek)
         } catch (error: Exception) {
-            rejectedBeforeAuthentication = generateSequence(error) { it.cause }
-                .any { it is UserNotAuthenticatedException }
+            var cause: Throwable? = error
+            while (cause != null) {
+                if (cause is UserNotAuthenticatedException) {
+                    rejectedBeforeAuthentication = true
+                    break
+                }
+                cause = cause.cause
+            }
         }
         assertTrue("Keystore must reject wrapping before device authentication", rejectedBeforeAuthentication)
 
@@ -123,7 +129,7 @@ class Phase2CryptoPocTest {
 
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         SystemClock.sleep(800)
-        automation.executeShellCommand("input text 2468").close()
+        automation.executeShellCommand("input text 1234").close()
         automation.executeShellCommand("input keyevent 66").close()
         automation.waitForIdle(500, 5000)
 
