@@ -4,8 +4,8 @@ set -euo pipefail
 GRADLE="android/app/build.gradle.kts"
 test -f "$GRADLE"
 
-# SQLCipher's supported Android binding requires API 23+.
-sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 23/' "$GRADLE"
+# ML Kit GenAI Prompt requires API 26+; SQLCipher also runs above its API 23 floor.
+sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 26/' "$GRADLE"
 
 cat >> "$GRADLE" <<'GRADLE'
 
@@ -16,6 +16,9 @@ dependencies {
     implementation("net.zetetic:sqlcipher-android:4.22.0@aar")
     implementation("androidx.sqlite:sqlite:2.7.0")
     implementation("androidx.work:work-runtime-ktx:2.10.1")
+    // Mirror the on-device model runtimes used by the production Android host.
+    implementation("com.google.mlkit:genai-prompt:1.0.0")
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
     // Flutter integration_test pins androidx.test:runner 1.3.0 in debugRuntimeClasspath.
     // Keep instrumentation dependencies aligned across variants to avoid Gradle consistent-resolution conflicts.
     androidTestImplementation("androidx.test:runner:1.3.0")
