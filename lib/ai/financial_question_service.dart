@@ -120,26 +120,6 @@ class FinancialQuestionService {
       return 'The previous three complete months average LKR ${formatCents(income)} income and LKR ${formatCents(expenses)} expenses per month. The average recorded difference is LKR ${formatCents(income - expenses)}. This is a historical run-rate, not a guaranteed forecast.';
     }
 
-    if (_matches(query, [
-      r'\bcompare spending\b', r'\bspending trend\b', r'\bspending increased\b',
-      r'\bspending decreased\b', r'\bspending up\b', r'\bspending down\b',
-      r'\bmore than last month\b', r'\bless than last month\b',
-      r'\bcategory trend\b', r'\bwhere am i spending more\b', r'වියදම් වෙනස', r'செலவு மாற்றம்',
-    ])) {
-      if (advanced == null || advanced.spendingTrends.isEmpty) {
-        return 'There is not enough category history to compare your spending pace yet.';
-      }
-      final changed = advanced.spendingTrends.where((item) =>
-          item.currentMonthToDateCents != item.previousMonthToDateCents).toList()
-        ..sort((a, b) => (b.currentMonthToDateCents - b.previousMonthToDateCents)
-            .compareTo(a.currentMonthToDateCents - a.previousMonthToDateCents));
-      if (changed.isEmpty) return 'No difference was found between the available current-month and previous-month-to-date category totals.';
-      final item = changed.first;
-      final difference = item.currentMonthToDateCents - item.previousMonthToDateCents;
-      final direction = difference > 0 ? 'higher' : 'lower';
-      return 'The largest category movement is ${item.category}: this month-to-date is LKR ${formatCents(item.currentMonthToDateCents)}, which is LKR ${formatCents(difference.abs())} ${direction} than the same elapsed period last month. This is a partial-month comparison.';
-    }
-
     final requestedCategory = _findCategory(query, snapshot.categoryExpenseCents.keys);
     if (requestedCategory != null) {
       if (_matches(query, [
@@ -163,6 +143,26 @@ class FinancialQuestionService {
           ? ''
           : ' This month-to-date is LKR ${formatCents(trend.currentMonthToDateCents)} versus LKR ${formatCents(trend.previousMonthToDateCents)} for the same elapsed period last month.';
       return 'Recorded expenses in $requestedCategory total LKR ${formatCents(total)} across the available history.$comparison';
+    }
+
+    if (_matches(query, [
+      r'\bcompare spending\b', r'\bspending trend\b', r'\bspending increased\b',
+      r'\bspending decreased\b', r'\bspending up\b', r'\bspending down\b',
+      r'\bmore than last month\b', r'\bless than last month\b',
+      r'\bcategory trend\b', r'\bwhere am i spending more\b', r'වියදම් වෙනස', r'செலவு மாற்றம்',
+    ])) {
+      if (advanced == null || advanced.spendingTrends.isEmpty) {
+        return 'There is not enough category history to compare your spending pace yet.';
+      }
+      final changed = advanced.spendingTrends.where((item) =>
+          item.currentMonthToDateCents != item.previousMonthToDateCents).toList()
+        ..sort((a, b) => (b.currentMonthToDateCents - b.previousMonthToDateCents)
+            .compareTo(a.currentMonthToDateCents - a.previousMonthToDateCents));
+      if (changed.isEmpty) return 'No difference was found between the available current-month and previous-month-to-date category totals.';
+      final item = changed.first;
+      final difference = item.currentMonthToDateCents - item.previousMonthToDateCents;
+      final direction = difference > 0 ? 'higher' : 'lower';
+      return 'The largest category movement is ${item.category}: this month-to-date is LKR ${formatCents(item.currentMonthToDateCents)}, which is LKR ${formatCents(difference.abs())} ${direction} than the same elapsed period last month. This is a partial-month comparison.';
     }
 
     if (_matches(query, [
