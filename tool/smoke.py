@@ -5,10 +5,13 @@ import sys
 import time
 
 PKG = 'com.thisara.finance_app'
+# Show each step as it happens, also when the run is stopped from outside.
+sys.stdout.reconfigure(line_buffering=True)
 
 
 def adb(*args, check=True):
-    return subprocess.run(['adb', *args], check=check, capture_output=True, text=True).stdout
+    return subprocess.run(['adb', *args], check=check, capture_output=True, text=True,
+                          timeout=180).stdout
 
 
 def fail(why):
