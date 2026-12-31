@@ -127,11 +127,32 @@ class Phase2CryptoPocTest {
         assertNotNull("A device-credential confirmation intent is required", credentialIntent)
         context.startActivity(credentialIntent!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
-        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-        SystemClock.sleep(800)
-        automation.executeShellCommand("input text 1234").close()
-        automation.executeShellCommand("input keyevent 66").close()
-        automation.waitForIdle(500, 5000)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val automation = instrumentation.uiAutomation
+        val deadline = SystemClock.elapsedRealtime() + 15_000L
+        var credentialPromptVisible = false
+        while (SystemClock.elapsedRealtime() < deadline) {
+            val windowState = automation.executeShellCommand("dumpsys window").use { descriptor ->
+                android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor).bufferedReader().use { it.readText() }
+            }
+            if (windowState.contains("ConfirmDeviceCredential", ignoreCase = true) ||
+                windowState.contains("ConfirmLockPassword", ignoreCase = true)) {
+                credentialPromptVisible = true
+                break
+            }
+            SystemClock.sleep(250)
+        }
+        assertTrue("Device credential prompt must become visible", credentialPromptVisible)
+
+        fun executeShell(command: String) {
+            automation.executeShellCommand(command).use { descriptor ->
+                android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor).bufferedReader().use { it.readText() }
+            }
+        }
+        executeShell("input text 1234")
+        executeShell("input keyevent 66")
+        automation.waitForIdle(500, 10_000)
+        SystemClock.sleep(500)
 
         val envelope = manager.wrapDek(dek)
         val recovered = manager.unwrapDek(envelope)
