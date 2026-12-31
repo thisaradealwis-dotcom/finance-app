@@ -26,7 +26,9 @@ class TaxRecords {
       if (e.deleted || !e.isIncome) continue;
       if (e.date.compareTo(from) < 0 || e.date.compareTo(to) > 0) continue;
       final total = byCategory.putIfAbsent(e.category, () => TaxRecordTotal(e.category));
-      total.cents += e.amountCents;
+      // Entry.amountCents is net cash received; add withheld tax back to
+      // derive gross income for assessment-year reporting.
+      total.cents += e.amountCents + e.taxCents;
       total.taxCents += e.taxCents;
       total.count++;
       months.add(e.date.substring(0, 7));
@@ -44,6 +46,6 @@ const taxableByDefault = {'Salary', 'Bonus or commission', 'Business', 'Interest
 String taxFieldOf(String category) => switch (category) {
       'Salary' || 'Bonus or commission' => 'employment',
       'Business' => 'business',
-      'Interest' => 'investment',
+      'Interest' || 'Dividends' => 'investment',
       _ => 'other',
     };
