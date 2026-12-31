@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../entry.dart';
+import '../dividend_advice.dart';
 import '../matching.dart';
 import '../sms.dart';
 import '../statements.dart';
@@ -143,6 +144,51 @@ class _StatementScreenState extends State<StatementScreen> {
             setState(() => _status = 'Cancelled.');
             return;
           }
+          final dividend = parseDividendAdvice(text);
+          if (dividend != null) {
+            final id = 'dividend-' + [
+              dividend.issuer.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-'),
+              formatDate(dividend.paymentDate),
+              dividend.netCents.toString(),
+              (dividend.bankReference ?? 'no-ref').replaceAll(RegExp(r'[^A-Za-z0-9]'), ''),
+            ].join('-');
+            final existing = (await widget.store.all()).any((e) => e.id == id && !e.deleted);
+            if (existing) {
+              if (mounted) setState(() => _status = 'This dividend payment has already been imported.');
+              return;
+            }
+            if (!await _confirmDividend(dividend)) {
+              if (mounted) setState(() => _status = 'Nothing was saved.');
+              return;
+            }
+            final note = [
+              'Gross dividend LKR ${formatCents(dividend.grossCents)}',
+              'AIT withheld LKR ${formatCents(dividend.taxCents)}',
+              'Net received LKR ${formatCents(dividend.netCents)}',
+              if (dividend.shareCount != null) 'Shares ${dividend.shareCount}',
+              if (dividend.perShareCents != null) 'Per share LKR ${formatCents(dividend.perShareCents!)}',
+              if (dividend.paymentMethod != null) 'Method ${dividend.paymentMethod}',
+              if (dividend.bank != null) 'Bank ${dividend.bank}',
+              if (dividend.bankReference != null) 'Reference ${dividend.bankReference}',
+            ].join('; ');
+            await widget.store.save(Entry(
+              id: id,
+              isIncome: true,
+              amountCents: dividend.netCents,
+              category: 'Dividends',
+              date: formatDate(dividend.paymentDate),
+              taxCents: dividend.taxCents,
+              note: dividend.issuer + ' · ' + note,
+              updatedAt: DateTime.now().millisecondsSinceEpoch,
+            ));
+            await _load();
+            if (mounted) setState(() {
+              _unreadText = '';
+              _status = 'Dividend income saved. Net cash is recorded as income and AIT is retained separately for tax reporting.';
+            });
+            return;
+          }
+
           final statement = parseStatement(text);
           if (statement == null || !statement.balanced) {
             setState(() {
@@ -176,6 +222,41 @@ class _StatementScreenState extends State<StatementScreen> {
           await _channel.invokeMethod('forget');
         }
       });
+
+  Future<bool> _confirmDividend(DividendAdvice advice) async {
+    if (!mounted) return false;
+    final yes = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: const Text('Confirm dividend income'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: ListView(shrinkWrap: true, children: [
+            Text(advice.issuer, style: const TextStyle(fontWeight: FontWeight.w700)),
+            Text('Payment date: ${formatDate(advice.paymentDate)}'),
+            const Divider(),
+            Text('Gross dividend: LKR ${formatCents(advice.grossCents)}'),
+            Text('AIT withheld: LKR ${formatCents(advice.taxCents)}'),
+            Text('Net cash received: LKR ${formatCents(advice.netCents)}'),
+            if (advice.shareCount != null) Text('Shares: ${advice.shareCount}'),
+            if (advice.perShareCents != null)
+              Text('Dividend per share: LKR ${formatCents(advice.perShareCents!)}'),
+            if (advice.paymentMethod != null) Text('Payment method: ${advice.paymentMethod}'),
+            if (advice.bank != null) Text('Bank: ${advice.bank}'),
+            if (advice.bankReference != null) Text('Bank reference: ${advice.bankReference}'),
+            const SizedBox(height: 12),
+            const Text('The app saves net cash received as income and stores AIT separately. Personal account numbers, NIC, TIN and address details are not saved. Check the original PDF before confirming.'),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Confirm income')),
+        ],
+      ),
+    );
+    return yes == true;
+  }
 
   /// Shows what would be saved. Totals prove the amounts, not the dates or
   /// shop names, so the user looks before anything is stored.
