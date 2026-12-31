@@ -20,7 +20,8 @@ The parser uses actual transaction/bill date labels. It does not substitute the 
 | Sender | Template | Extracted fields | Rule |
 |---|---|---|---|
 | noreply@waterboard.lk | NWSDB e-bill | Amount due, bill reference/month, due date | Creates a bill reminder only; never an expense |
-| ebill@edl.lk | Electricity e-bill | Current monthly charge, total due, reading date | Current charge and arrears-inclusive total due remain separate; no due date is inferred |
+| ebill@edl.lk | Electricity e-bill | Current monthly charge, total due, reading date | Current charge and total due remain separate; no due date is inferred |
+| ebill@ceb.lk | CEB electricity e-bill | Current monthly charge, total due, reading date | Current charge and total due remain separate; total due can be lower due to credit balance; no due date is inferred |
 | noreply-pay@ceb.lk | CEB gateway acknowledgement | Amount paid to CEB, total amount, payment date, payment order/reference | Pending settlement; user must verify the final bank debit before recording an expense |
 | combankqplus@combank.net | Q+ declined payment | Declined amount and failure status | Informational only; never a completed expense |
 | commercial_bk@combank.net | ComBank bill-payment status | Biller and completed status; sample did not provide amount/date | Match to a bank debit; never invent missing fields |
