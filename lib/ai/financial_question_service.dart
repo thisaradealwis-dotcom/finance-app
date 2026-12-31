@@ -206,8 +206,8 @@ class FinancialQuestionService {
       .toLowerCase()
       // Preserve Sinhala and Tamil letters so local category matching works
       // for multilingual labels as well as English.
-      .replaceAll(RegExp(r'[^a-z0-9\\s\\u0D80-\\u0DFF\\u0B80-\\u0BFF]'), ' ')
-      .replaceAll(RegExp(r'\\s+'), ' ')
+      .replaceAll(RegExp(r'[^a-z0-9\s\u0D80-\u0DFF\u0B80-\u0BFF]'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
 
   static bool _matches(String query, List<String> patterns) =>
