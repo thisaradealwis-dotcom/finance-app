@@ -32,6 +32,11 @@ void main() {
     expect(answer, contains('LKR 2,000.00'));
   });
 
+  test('answers the model-routed plural expenses intent', () {
+    final answer = questions.answer('expenses', basicSnapshot());
+    expect(answer, contains('expenses total LKR 1,000.00'));
+  });
+
   test('answers category-specific spending questions', () {
     final answer = questions.answer('How much did I spend on Food?', basicSnapshot());
     expect(answer, contains('Food'));
