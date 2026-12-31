@@ -34,6 +34,7 @@ void main() {
   });
 
   testWidgets('pressable exposes an accessible button semantic', (tester) async {
+    final semantics = tester.ensureSemantics();
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: PressableSurface(
@@ -44,5 +45,6 @@ void main() {
       ),
     ));
     expect(find.bySemanticsLabel('Save transaction'), findsOneWidget);
+    semantics.dispose();
   });
 }
