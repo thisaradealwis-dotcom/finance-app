@@ -21,7 +21,7 @@ For v1 sender rules, a rule without a date label no longer silently substitutes 
 
 The v3 script can produce a compatible structured export, but it must not be treated as a trusted accounting source.
 
-1. Its optional Gemini path sends email text to an external Google model. Masking only 12–19 digit sequences is insufficient: names, addresses, phone numbers, shorter account references and other personal details may remain. Do not configure `GEMINI_KEY` for this local-first app unless the owner separately decides to accept that external processing.
+1. Its optional Gemini path sends email text to an external Google model. Masking only 12–19 digit sequences is insufficient: names, addresses, phone numbers, shorter account references and other personal details may remain. Do not configure `GEMINI_KEY` for this local-first app. If Gemini is disabled, remove the `script.external_request` OAuth scope from the Apps Script manifest as well.
 2. The script's fallback date is the Gmail received timestamp. Model-returned dates are not strictly validated against the source email before being written.
 3. `amountAppearsInText_` can produce false positives because it searches for numeric substrings; a short amount can match part of a larger number.
 4. The Drive JSON exports and saved PDF attachments are not end-to-end encrypted by the app. Protect the Google account and Drive folder; do not share these exports as though they were encrypted app backups.
