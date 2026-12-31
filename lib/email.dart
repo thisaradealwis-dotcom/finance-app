@@ -98,7 +98,7 @@ String redactSensitiveEmailIdentifiers(String text) {
     'Name: [redacted]',
   );
   value = value.replaceAll(
-    RegExp(r'\b(?:user\s+location|vehicle\s+number|vehicle\s+registration|cashier\s+id)\s*[:\-]?\s*[^|\n]+', caseSensitive: false),
+    RegExp(r'\b(?:user\s+location|vehicle\s+number|vehicle\s+registration|cashier\s+id)\s*[|:\-]?\s*[^|\n]+', caseSensitive: false),
     'Personal detail: [redacted]',
   );
   value = value.replaceAll(
