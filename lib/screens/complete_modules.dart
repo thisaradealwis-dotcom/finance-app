@@ -15,6 +15,7 @@ import '../entry.dart';
 import '../features/debt_payoff/debt_payoff.dart';
 import '../features/debt_payoff/debt_payoff_screen.dart';
 import '../store.dart';
+import '../theme_controller.dart';
 import 'bills_screen.dart';
 import 'dues_screen.dart';
 import 'email_screen.dart';
@@ -545,12 +546,56 @@ class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, required this.store});
   final Store store;
 
+  Future<void> _changeTheme(BuildContext context, ThemeMode mode) async {
+    try {
+      await AppThemeController.setMode(store, mode);
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not save the appearance preference.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Settings & security')),
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        Text('Appearance', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface)),
+        const SizedBox(height: 8),
+        Card(
+          child: ValueListenableBuilder<ThemeMode>(
+            valueListenable: AppThemeController.mode,
+            builder: (context, selected, _) => Column(
+              children: [
+                RadioListTile<ThemeMode>(
+                  value: ThemeMode.system,
+                  groupValue: selected,
+                  title: const Text('Use device setting'),
+                  subtitle: const Text('Follow your Android light or dark theme'),
+                  onChanged: (value) { if (value != null) _changeTheme(context, value); },
+                ),
+                RadioListTile<ThemeMode>(
+                  value: ThemeMode.light,
+                  groupValue: selected,
+                  title: const Text('Light'),
+                  secondary: const Icon(Icons.light_mode_outlined),
+                  onChanged: (value) { if (value != null) _changeTheme(context, value); },
+                ),
+                RadioListTile<ThemeMode>(
+                  value: ThemeMode.dark,
+                  groupValue: selected,
+                  title: const Text('Dark'),
+                  secondary: const Icon(Icons.dark_mode_outlined),
+                  onChanged: (value) { if (value != null) _changeTheme(context, value); },
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 18),
         const AppLockSwitch(),
         _SettingsSection(title: 'Storage & privacy', items: [
           _SettingsItem(icon: Icons.phone_android_rounded, title: 'Local-first storage',
@@ -560,7 +605,7 @@ class SettingsScreen extends StatelessWidget {
           _SettingsItem(icon: Icons.backup_outlined, title: 'Backup and restore',
             detail: 'Save an encrypted backup file to a location you choose, including Google Drive. It includes financial records, bill photos, SMS sender rules, templates, audit history and offers. Pending SMS messages, scan schedule/checkpoints and device-specific app settings are not included.'),
         ]),
-        SizedBox(height: 18),
+        const SizedBox(height: 18),
         _SettingsSection(title: 'Automation & integrations', items: [
           _SettingsItem(icon: Icons.sms_outlined, title: 'SMS permissions',
             detail: 'SMS import is user-initiated and requires permission. Eligible messages are screened and shown for your review; OTPs and sensitive number sequences are excluded. Background automatic scanning is currently disabled. Nothing is saved without your confirmation.'),
@@ -569,9 +614,9 @@ class SettingsScreen extends StatelessWidget {
           _SettingsItem(icon: Icons.auto_awesome_outlined, title: 'AI assistant',
             detail: 'Current observations are calculated locally from saved records. No external AI service is connected.'),
         ]),
-        SizedBox(height: 18),
+        const SizedBox(height: 18),
         Text('Testing build', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface)),
-        SizedBox(height: 6),
+        const SizedBox(height: 6),
         Text('This is a development build. Keep a backup, and check important totals against your bank.',
           style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.45)),
       ],
