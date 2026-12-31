@@ -15,6 +15,59 @@ void main() {
     expect(file.unread, {'e-statements@sampath.lk': 1});
   });
 
+  test('imports v3 structured bill records for mandatory review', () {
+    final file = parseEmailFile(jsonEncode({
+      'app': 'my-finance-email',
+      'version': 3,
+      'updated': '2026-12-31 17:00',
+      'count': 2,
+      'records': [
+        {
+          'id': 'message-1',
+          'recordType': 'bill',
+          'direction': 'expense',
+          'date': '2026-12-28',
+          'dueDate': '2027-01-10',
+          'amount': 1250.50,
+          'currency': 'LKR',
+          'sender': 'billing@example.test',
+          'merchant': 'Example Utilities',
+          'category': 'Utilities',
+          'subject': 'December bill',
+          'status': 'due',
+          'verified': true,
+        },
+        {
+          'id': 'message-2',
+          'recordType': 'transaction',
+          'direction': 'income',
+          'date': '2026-12-29',
+          'amount': 50000,
+          'sender': 'payroll@example.test',
+          'merchant': 'Employer',
+          'category': 'Salary',
+          'verified': true,
+        },
+        {
+          'id': 'message-3',
+          'recordType': 'bill',
+          'direction': 'expense',
+          'date': '2026-02-31',
+          'amount': 300,
+          'sender': 'bad@example.test',
+          'merchant': 'Bad date',
+          'category': 'Other',
+        },
+      ],
+    }))!;
+    expect(file.receipts, hasLength(2));
+    expect(file.receipts.first.receipt.amountCents, 125050);
+    expect(file.receipts.first.receipt.toEntry().date, '2026-12-28');
+    expect(file.receipts.first.receipt.toEntry().isIncome, isFalse);
+    expect(file.receipts.last.receipt.toEntry().isIncome, isTrue);
+    expect(file.unread['bad@example.test'], 1);
+  });
+
   test('discards email bodies containing credentials or account details', () {
     final data = jsonDecode(File('tool/made-up-email.json').readAsStringSync()) as Map;
     final messages = data['messages'] as List;
