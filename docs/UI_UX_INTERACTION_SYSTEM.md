@@ -12,7 +12,7 @@ This document records the UI/UX changes made on the encrypted integration branch
 - Home monthly data is cached in memory per month. Revisit shows cached content immediately and refreshes the local database without clearing the visible data.
 - Transactions keep loaded records visible during refresh. First load uses layout-matched placeholders.
 - Report and Advisor initial loading use skeleton layouts. Advisor refresh keeps the last analysis visible until the refreshed result is ready.
-- Transaction delete is guarded against duplicate execution, updates the visible list only after the encrypted store confirms success, and reports failure without removing the record.
+- Transaction delete is guarded against duplicate execution and optimistically removes the row; a failed encrypted-store operation restores it at its prior position and offers a retry.
 - Advisor includes guided question shortcuts. The deterministic local engine remains responsible for financial amounts and calculations; on-device model use is limited to classifying unsupported question wording.
 - Light/dark themes follow the Android system setting. Common icon buttons have 48 dp minimum hit targets; primary buttons retain padded targets.
 - Dashboard labels net recorded cash flow rather than implying a bank account balance. Reports already distinguish recorded cash flow from bank-verified balances.
