@@ -85,7 +85,7 @@ def main() -> int:
             test = run(
                 ["timeout", "--foreground", "300s", "flutter", "test",
                  "--no-pub", "--verbose",
-                 "integration_test/legacy_database_migration_test.dart",
+                 "integration_test",
                  "-d", "emulator-5554"],
                 timeout=330, check=False,
             )
