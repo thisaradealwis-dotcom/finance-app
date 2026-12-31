@@ -10,6 +10,7 @@ import 'database_encryption.dart';
 import 'due.dart';
 import 'entry.dart';
 import 'matching.dart';
+import 'sms_queue.dart';
 
 /// One line of the SMS processing history.
 class SmsDecision {
@@ -308,8 +309,17 @@ class Store {
     await db.execute('CREATE INDEX IF NOT EXISTS idx_sms_pending_time ON sms_pending(processed, received_at DESC)');
   }
 
+  Future<void> _takeQueuedSms() async {
+    try {
+      await drainSmsQueue(_db, p.join(p.dirname(_db.path), 'sms_queue.db'));
+    } catch (_) {
+      // The scan may be writing now. The rows stay and are taken next time.
+    }
+  }
+
   /// Pending, masked messages captured by the Android weekly worker.
   Future<List<Map<String, Object?>>> pendingSmsMessages({int limit = 500}) async {
+    await _takeQueuedSms();
     final rows = await _db.query(
       'sms_pending',
       where: 'processed = 0',
@@ -321,6 +331,7 @@ class Store {
 
   /// Removes the copies the weekly scan made.
   Future<void> clearPendingSms() async {
+    await _takeQueuedSms();
     await _db.delete('sms_pending');
   }
 
