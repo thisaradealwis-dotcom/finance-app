@@ -111,6 +111,18 @@ class _FamilySharingSetupScreenState extends State<FamilySharingSetupScreen> {
     } catch (_) { _fail('Could not create the encrypted backup.'); }
   }
 
+  Future<void> _shareFile() async {
+    if (!_enabled || _busy || _qr == null) return;
+    try {
+      final shared = await _files.invokeMethod<bool>('shareSaved');
+      if (shared == true) {
+        _message('Choose Quick Share, Bluetooth or another trusted transfer method.');
+      }
+    } on PlatformException {
+      if (mounted) _fail('Could not open Android sharing. Save the encrypted file first, then try again.');
+    }
+  }
+
   Future<void> _scan() async {
     if (!_enabled || _busy) return;
     setState(() { _transferQr = null; _fingerprint = null; _expires = null; });
@@ -181,12 +193,21 @@ class _FamilySharingSetupScreenState extends State<FamilySharingSetupScreen> {
       if (_error != null) Text(_error!, style: const TextStyle(color: Colors.red)),
       FilledButton.icon(onPressed: !_enabled || _busy ? null : _export,
         icon: const Icon(Icons.qr_code_2), label: const Text('Create encrypted family transfer')),
-      if (_qr != null) Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(children: [
-        const Text('Show this QR to the recipient', style: TextStyle(fontWeight: FontWeight.bold)),
-        QrImageView(data: _qr!, size: 230),
-        const Text('Valid for 24 hours. The QR matches one encrypted file and contains no financial data or passphrase.',
-          textAlign: TextAlign.center, style: TextStyle(fontSize: 12)),
-      ]))),
+      if (_qr != null) ...[
+        Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(children: [
+          const Text('Step 1 — Share this QR with the other phone', style: TextStyle(fontWeight: FontWeight.bold)),
+          QrImageView(data: _qr!, size: 230),
+          const Text('The recipient scans this QR after receiving the encrypted file. It expires after 24 hours and contains no financial data or passphrase.',
+            textAlign: TextAlign.center, style: TextStyle(fontSize: 12)),
+        ]))),
+        FilledButton.icon(
+          onPressed: _busy ? null : _shareFile,
+          icon: const Icon(Icons.share),
+          label: const Text('Share encrypted file to another phone'),
+        ),
+        const Text('Step 2 — The recipient scans the QR, selects the file and enters the recovery passphrase. Share the passphrase separately.',
+          style: TextStyle(fontSize: 12, height: 1.4)),
+      ],
       OutlinedButton.icon(onPressed: !_enabled || _busy ? null : _scan,
         icon: const Icon(Icons.qr_code_scanner), label: const Text('Scan family transfer QR')),
       if (_fingerprint != null) ...[
@@ -245,7 +266,7 @@ class _InfoCard extends StatelessWidget {
       SizedBox(height: 8),
       Text('Share with family. Keep control of your data.', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
       SizedBox(height: 8),
-      Text('No Finance App server is used. Create an encrypted backup here, share it using Quick Share, Bluetooth or USB, then the other person scans your QR, selects the matching file and enters the recovery passphrase you share separately. Each bill photo can be up to 5 MB, and the complete encrypted transfer is limited to 12 MB.', style: TextStyle(height: 1.45)),
+      Text('No Finance App server is used. Create an encrypted backup, tap Share encrypted file to open Android's sharing menu, and send it using Quick Share or Bluetooth. The other phone scans your QR, selects the received file and enters the recovery passphrase you share separately. Each bill photo can be up to 5 MB, and the complete encrypted transfer is limited to 12 MB.', style: TextStyle(height: 1.45)),
     ])),
   );
 }
