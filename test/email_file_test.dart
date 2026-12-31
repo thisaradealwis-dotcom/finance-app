@@ -61,10 +61,10 @@ void main() {
       ],
     }))!;
     expect(file.receipts, hasLength(2));
-    expect(file.receipts.first.receipt.amountCents, 125050);
-    expect(file.receipts.first.receipt.toEntry().date, '2026-12-28');
-    expect(file.receipts.first.receipt.toEntry().isIncome, isFalse);
-    expect(file.receipts.last.receipt.toEntry().isIncome, isTrue);
+    expect(file.receipts.last.receipt.amountCents, 125050);
+    expect(file.receipts.last.receipt.toEntry().date, '2026-12-28');
+    expect(file.receipts.last.receipt.toEntry().isIncome, isFalse);
+    expect(file.receipts.first.receipt.toEntry().isIncome, isTrue);
     expect(file.unread['bad@example.test'], 1);
   });
 
