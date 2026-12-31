@@ -416,7 +416,6 @@ class _EntryFormState extends State<EntryForm> {
                     if ((v ?? '').trim().isEmpty) return null;
                     final tax = parseCents(v!);
                     if (tax == null) return 'Enter a valid amount';
-                    final income = parseCents(_amount.text);
                     return null;
                   },
                 ),
