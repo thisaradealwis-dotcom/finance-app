@@ -27,6 +27,7 @@ import java.util.concurrent.TimeUnit
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
+import java.io.File
 
 /** Reads SMS and statement files when the Dart side asks for it. */
 class MainActivity : FlutterActivity() {
@@ -693,6 +694,7 @@ class MainActivity : FlutterActivity() {
                     throw IllegalStateException("The new model could not be installed.")
                 }
                 previous.delete()
+                advisorAiBridge?.modelImported()
                 runOnUiThread { result.success(mapOf("status" to "model_ready", "modelBytes" to total)) }
             } catch (error: Exception) {
                 temporary.delete()
