@@ -77,11 +77,276 @@ EmailFile? parseEmailFile(String text) {
   } on FormatException {
     return null;
   }
-  if (data is! Map ||
-      data['app'] != 'my-finance-email' ||
-      data['version'] != 1) {
-    return null;
+  if (data is! Map || data['app'] != 'my-finance-email') return null;
+  final version = data['version'];
+  if (version == 3) {
+    // v3 exports structured finance records rather than the v1 email-message
+    // envelope. Import only transaction/bill records; statements and offers
+    // remain separate. Every imported row is still reviewed before saving.
+    final rawRecords = data['records'];
+    if (rawRecords is! List || rawRecords.length > maxMessages) return null;
+    final receipts = <String, FileReceipt>{};
+    final unread = <String, int>{};
+    bool validDate(String value) {
+      if (!RegExp(r'^\\d{4}-\\d{2}-\\d{2}
+
+  final receipts = <String, FileReceipt>{};
+  final offers = <Offer>[];
+  final unread = <String, int>{};
+  final kept = <EmailMessage>[];
+
+  bool validDate(String value) {
+    if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value)) return false;
+    final parsed = DateTime.tryParse(value);
+    return parsed != null && formatDate(parsed) == value;
   }
+
+  void markUnread(String sender) {
+    unread[sender] = (unread[sender] ?? 0) + 1;
+  }
+
+  for (final raw in rawMessages) {
+    if (raw is! Map) continue;
+    final kind = raw['kind'];
+    final from = raw['from'];
+    final id = raw['id'];
+    final subject = raw['subject'] ?? '';
+    final date = raw['date'] ?? '';
+    final body = raw['text'] ?? '';
+
+    if (kind is! String ||
+        !{'receipt', 'bank', 'offer', 'new'}.contains(kind) ||
+        from is! String ||
+        from.length > 254 ||
+        !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(from) ||
+        subject is! String ||
+        subject.length > 200 ||
+        date is! String ||
+        !validDate(date)) {
+      continue;
+    }
+
+    if (kind == 'offer') {
+      if (isSafeReceiptEmailText(subject)) {
+        offers.add(Offer(from, subject, date));
+      }
+      continue;
+    }
+
+    if (id is! String || id.isEmpty || id.length > 256 || body is! String ||
+        body.length > 6000) {
+      markUnread(from);
+      continue;
+    }
+
+    // Re-check the content locally. Unsafe messages are discarded, not shown
+    // to the review UI and never eligible for transaction creation.
+    // Subjects are user-visible metadata too. Reject credential or account
+    // details there just as strictly as in the message body.
+    if (!isSafeReceiptEmailText(subject) || !isSafeReceiptEmailText(body)) {
+      markUnread(from);
+      continue;
+    }
+
+    final message = EmailMessage(
+      id: id,
+      kind: kind,
+      from: from.toLowerCase(),
+      subject: subject,
+      date: date,
+      text: body,
+      verified: raw['verified'] == true,
+    );
+    kept.add(message);
+
+    final receipt = kind == 'receipt'
+        ? readReceipt(body, sender: message.from)
+        : null;
+    if (receipt != null) {
+      receipts[receipt.id] = FileReceipt(
+        receipt,
+        verified: message.verified,
+      );
+    } else if (kind != 'new') {
+      markUnread(message.from);
+    }
+  }
+
+  final sortedReceipts = receipts.values.toList()
+    ..sort((a, b) => b.receipt.date.compareTo(a.receipt.date));
+  offers.sort((a, b) => b.date.compareTo(a.date));
+  kept.sort((a, b) => b.date.compareTo(a.date));
+
+  final created = data['created'];
+  return EmailFile(
+    created: created is String && created.length <= 32 ? created : '',
+    receipts: sortedReceipts,
+    offers: offers,
+    unread: unread,
+    messages: kept,
+    // Script-side Gemini suggestions are intentionally ignored. Reading
+    // rules are created and accepted locally in the app.
+    suggested: const {},
+  );
+}
+).hasMatch(value)) return false;
+      final parsed = DateTime.tryParse(value);
+      return parsed != null && formatDate(parsed) == value;
+    }
+    for (final raw in rawRecords) {
+      if (raw is! Map) continue;
+      final type = raw['recordType'];
+      if (type == 'promo' || type == 'statement') continue;
+      final id = raw['id'];
+      final sender = raw['sender'];
+      final amount = raw['amount'];
+      final date = raw['date'];
+      final merchant = raw['merchant'];
+      final category = raw['category'];
+      final direction = raw['direction'];
+      if (id is! String || id.isEmpty || id.length > 256 ||
+          sender is! String || sender.length > 254 ||
+          !RegExp(r'^[^\\s@]+@[^\\s@]+\\.[^\\s@]+
+
+  final receipts = <String, FileReceipt>{};
+  final offers = <Offer>[];
+  final unread = <String, int>{};
+  final kept = <EmailMessage>[];
+
+  bool validDate(String value) {
+    if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value)) return false;
+    final parsed = DateTime.tryParse(value);
+    return parsed != null && formatDate(parsed) == value;
+  }
+
+  void markUnread(String sender) {
+    unread[sender] = (unread[sender] ?? 0) + 1;
+  }
+
+  for (final raw in rawMessages) {
+    if (raw is! Map) continue;
+    final kind = raw['kind'];
+    final from = raw['from'];
+    final id = raw['id'];
+    final subject = raw['subject'] ?? '';
+    final date = raw['date'] ?? '';
+    final body = raw['text'] ?? '';
+
+    if (kind is! String ||
+        !{'receipt', 'bank', 'offer', 'new'}.contains(kind) ||
+        from is! String ||
+        from.length > 254 ||
+        !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(from) ||
+        subject is! String ||
+        subject.length > 200 ||
+        date is! String ||
+        !validDate(date)) {
+      continue;
+    }
+
+    if (kind == 'offer') {
+      if (isSafeReceiptEmailText(subject)) {
+        offers.add(Offer(from, subject, date));
+      }
+      continue;
+    }
+
+    if (id is! String || id.isEmpty || id.length > 256 || body is! String ||
+        body.length > 6000) {
+      markUnread(from);
+      continue;
+    }
+
+    // Re-check the content locally. Unsafe messages are discarded, not shown
+    // to the review UI and never eligible for transaction creation.
+    // Subjects are user-visible metadata too. Reject credential or account
+    // details there just as strictly as in the message body.
+    if (!isSafeReceiptEmailText(subject) || !isSafeReceiptEmailText(body)) {
+      markUnread(from);
+      continue;
+    }
+
+    final message = EmailMessage(
+      id: id,
+      kind: kind,
+      from: from.toLowerCase(),
+      subject: subject,
+      date: date,
+      text: body,
+      verified: raw['verified'] == true,
+    );
+    kept.add(message);
+
+    final receipt = kind == 'receipt'
+        ? readReceipt(body, sender: message.from)
+        : null;
+    if (receipt != null) {
+      receipts[receipt.id] = FileReceipt(
+        receipt,
+        verified: message.verified,
+      );
+    } else if (kind != 'new') {
+      markUnread(message.from);
+    }
+  }
+
+  final sortedReceipts = receipts.values.toList()
+    ..sort((a, b) => b.receipt.date.compareTo(a.receipt.date));
+  offers.sort((a, b) => b.date.compareTo(a.date));
+  kept.sort((a, b) => b.date.compareTo(a.date));
+
+  final created = data['created'];
+  return EmailFile(
+    created: created is String && created.length <= 32 ? created : '',
+    receipts: sortedReceipts,
+    offers: offers,
+    unread: unread,
+    messages: kept,
+    // Script-side Gemini suggestions are intentionally ignored. Reading
+    // rules are created and accepted locally in the app.
+    suggested: const {},
+  );
+}
+).hasMatch(sender) ||
+          amount is! num || !amount.isFinite || amount <= 0 ||
+          date is! String || !validDate(date) ||
+          direction is! String || !{'income', 'expense'}.contains(direction) ||
+          merchant is! String || merchant.length > 160 ||
+          category is! String || category.length > 80) {
+        if (sender is String && sender.isNotEmpty) {
+          unread[sender] = (unread[sender] ?? 0) + 1;
+        }
+        continue;
+      }
+      final cents = (amount * 100).round();
+      if (cents <= 0) {
+        unread[sender] = (unread[sender] ?? 0) + 1;
+        continue;
+      }
+      final receipt = Receipt(
+        id: 'email-v3-$id',
+        amountCents: cents,
+        date: DateTime.utc(int.parse(date.substring(0, 4)),
+            int.parse(date.substring(5, 7)), int.parse(date.substring(8, 10))),
+        shop: merchant.trim().isEmpty ? sender : merchant.trim(),
+        category: category.trim().isEmpty ? 'Other' : category.trim(),
+        moneyIn: direction == 'income',
+      );
+      receipts[receipt.id] = FileReceipt(receipt, verified: raw['verified'] == true);
+    }
+    final sorted = receipts.values.toList()
+      ..sort((a, b) => b.receipt.date.compareTo(a.receipt.date));
+    final created = data['updated'];
+    return EmailFile(
+      created: created is String && created.length <= 32 ? created : '',
+      receipts: sorted,
+      offers: const [],
+      unread: unread,
+      messages: const [],
+      suggested: const {},
+    );
+  }
+  if (version != 1) return null;
   final rawMessages = data['messages'];
   if (rawMessages is! List || rawMessages.length > maxMessages) return null;
 
