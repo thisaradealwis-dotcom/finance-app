@@ -498,7 +498,7 @@ class MoreScreen extends StatelessWidget {
           onTap: () => _open(context, SmsScreen(store: store))),
         _MoreTile(icon: Icons.compare_arrows_rounded, title: 'Bank statements', detail: 'Import a PDF and match it with your records',
           onTap: () => _open(context, StatementScreen(store: store))),
-        _MoreTile(icon: Icons.mail_outline_rounded, title: 'Email receipts', detail: 'Import Google email exports, share or paste receipts',
+        _MoreTile(icon: Icons.mail_outline_rounded, title: 'Email bills & receipts', detail: 'Review imported emails and approve each record as income or expense',
           onTap: () => _open(context, EmailScreen(store: store))),
         _MoreTile(icon: Icons.family_restroom_rounded, title: 'Backup & family transfer', detail: 'Create or restore encrypted backups and exchange them between trusted devices',
           onTap: () => _open(context, FamilySharingSetupScreen(store: store))),
