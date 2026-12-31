@@ -249,6 +249,15 @@ void main() {
     expect(answer, contains('recorded totals'));
   });
 
+  test('does not substitute all-time totals for daily or specific-date questions', () {
+    final today = questions.answer('How much did I spend today?', basicSnapshot());
+    final yesterday = questions.answer('What were my expenses yesterday?', basicSnapshot());
+    final date = questions.answer('How much did I spend on 2026-12-02?', basicSnapshot());
+    expect(today, contains('Daily'));
+    expect(yesterday, contains('Daily'));
+    expect(date, contains('custom date-range totals are not supported'));
+    expect(today, isNot(contains('all valid recorded transactions')));
+  });
   test('does not substitute all-time totals for unsupported custom periods', () {
     final answer = questions.answer(
       'How much did I spend in the last 7 days?',
