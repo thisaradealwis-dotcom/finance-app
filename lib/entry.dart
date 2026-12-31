@@ -27,7 +27,8 @@ class Entry {
   final String date;
   final String note;
 
-  /// Tax already deducted from an income.
+  /// Tax withheld from gross income. For income records, amountCents is the
+  /// net cash received; gross income is amountCents + taxCents.
   final int taxCents;
 
   /// File name of the bill photo, empty if none.
@@ -83,6 +84,7 @@ const incomeCategories = [
   'Bonus or commission',
   'Business',
   'Interest',
+  'Dividends',
   'Refund or cashback',
   'Other income',
 ];
