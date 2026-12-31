@@ -2,7 +2,7 @@
 
 ## Objective
 
-Turn the existing local ledger, statement links, bills and financial-account records into a useful, explainable financial picture. All calculations remain deterministic and on-device. Gemini Nano and LiteRT-LM may explain engine-generated observations only; they never calculate balances, classify a transaction automatically, or execute a payment.
+Turn the existing local ledger, statement links, bills and financial-account records into a useful, explainable financial picture. All calculations remain deterministic and on-device. Gemini Nano and LiteRT-LM may classify a user's natural-language question into a fixed, allowlisted intent; they never calculate balances, classify transactions automatically, or execute payments.
 
 ## Data sources and boundaries
 
@@ -12,7 +12,7 @@ Turn the existing local ledger, statement links, bills and financial-account rec
 - Debt and card balances: active `financial_accounts` rows.
 - No schema migration is required for this workstream. No transaction, statement, SMS or account data is changed by analysis.
 - Deleted and future-dated entries are excluded. Invalid dates are reported and excluded.
-- User-entered merchant names, notes, categories, provider names and account names remain local and are never included in model prompts.
+- Stored merchant names, notes, categories, provider names and account names are never appended to model prompts. The only user-supplied text passed to a local model is the current question; the user may naturally mention a category or merchant in that question.
 
 ## Intelligence capabilities
 
@@ -59,9 +59,9 @@ Turn the existing local ledger, statement links, bills and financial-account rec
 ## Validation
 
 - Unit tests for cadence, variable amounts, merchant normalization, transfer pairing/ambiguity, debt payoff math, missing rates, partial-month comparisons, robust outliers, invalid/future/deleted rows and prompt minimisation.
-- Android emulator smoke checks verify the new Advisor sections render in both app variants.
+- Android emulator smoke checks verify the single combined APK starts and the native AI bridge reports safe runtime availability; Gemini Nano availability is device-dependent and a missing LiteRT-LM model must fail safely.
 - Synthetic 10,000-entry analysis and 5,000-pair statement-transfer performance tests.
-- Flutter analyzer, Dart tests, release builds for both AI variants and Android emulator smoke tests.
+- Flutter analyzer, Dart tests, the combined APK release build, merged-manifest/permission audit and Android API 34 emulator smoke tests.
 - No production database migration, merge, release or deployment is authorised by this workstream.
 
 
