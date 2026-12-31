@@ -63,7 +63,7 @@ class FinancialQuestionService {
       r'මේ අවුරුද්දේ', r'පසුගිය අවුරුද්දේ',
       r'இந்த வாரம்', r'கடந்த வாரம்', r'இந்த ஆண்டு', r'கடந்த ஆண்டு',
     ])) {
-      return 'Daily, weekly, quarterly, yearly and custom date-range totals are not supported yet. I can answer all-time, current-month and previous-month questions; I will not substitute an all-time figure for a narrower period.'
+      return 'Daily, weekly, quarterly, yearly and custom date-range totals are not supported yet. I can answer all-time, current-month and previous-month questions; I will not substitute an all-time figure for a narrower period.';
     }
 
     if (_matches(query, [
