@@ -50,13 +50,9 @@ class EmailFile {
       required this.receipts,
       required this.offers,
       required this.unread,
-      this.messages = const [],
-      this.suggested = const {}});
+      this.messages = const []});
 
   final List<EmailMessage> messages;
-
-  /// Reading rules the script's AI proposes, by sender. Not used until accepted.
-  final Map<String, Map<String, Object?>> suggested;
 
   /// When the script made the file, so an old one is noticed.
   final String created;
@@ -188,8 +184,5 @@ EmailFile? parseEmailFile(String text) {
     offers: offers,
     unread: unread,
     messages: kept,
-    // Script-side Gemini suggestions are intentionally ignored. Reading
-    // rules are created and accepted locally in the app.
-    suggested: const {},
   );
 }
