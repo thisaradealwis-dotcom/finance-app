@@ -29,6 +29,13 @@ void main() {
     expect(applyRule(const SenderRule(amountLabel: ''), mail('5.00')), isNull);
   });
 
+  test('a bank sender with no rule is offered one, and its records are marked', () {
+    final file = fileOf([mail('Total paid 5.00 Paid on 2026-03-05', kind: 'bank')]);
+    expect(sortEmail(file, SenderChoices()).noRule, {'bills@shop.example': 1});
+    final ruled = SenderChoices(rules: {'bills@shop.example': rule});
+    expect(sortEmail(file, ruled).receipts.single.fromBank, isTrue);
+  });
+
   test('new senders wait until approved, rejected ones vanish', () {
     final file = fileOf([mail('Total paid 5.00 Paid on 2026-03-05')]);
     expect(sortEmail(file, SenderChoices()).waiting, {'bills@shop.example': 1});

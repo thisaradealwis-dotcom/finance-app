@@ -22,7 +22,6 @@ var SENDERS = {
   offer: ['digitalbanking@combankoffers.com', 'cardpromo@combank.net', 'combankqplus@combank.net']
 };
 var DAYS = 35;          // how far back to look
-var HOUR = 20;          // daily run, 8 to 9 pm
 var PER_SENDER = 60;    // newest first
 var HISTORY_FROM = '2025/04/01';   // start of the 2025/26 tax year
 var NEW_WORDS = 'subject:(receipt OR invoice OR bill OR statement OR payment)';

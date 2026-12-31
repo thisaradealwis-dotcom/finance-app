@@ -5,10 +5,13 @@ import sys
 import time
 
 PKG = 'com.thisara.finance_app'
+# Show each step as it happens, also when the run is stopped from outside.
+sys.stdout.reconfigure(line_buffering=True)
 
 
 def adb(*args, check=True):
-    return subprocess.run(['adb', *args], check=check, capture_output=True, text=True).stdout
+    return subprocess.run(['adb', *args], check=check, capture_output=True, text=True,
+                          timeout=180).stdout
 
 
 def fail(why):
@@ -277,6 +280,14 @@ def main():
     start('fresh install')
     adb('shell', 'pm', 'grant', PKG, 'android.permission.READ_SMS')
     start('second start')
+    tap('Backup and export', 'home menu')
+    tap('Customise Home', 'customising Home')
+    see('Tick a card', 'card list')
+    tap('Offers', 'ticking the offers card')
+    adb('shell', 'input', 'keyevent', '4')
+    tap('Offers', 'opening the new card')
+    see('No offers saved', 'offers screen')
+    adb('shell', 'input', 'keyevent', '4')
     tap('Activity', 'Activity tab')
     see('Transactions', 'Activity screen')
     tap('Reports', 'Reports tab')
@@ -308,8 +319,18 @@ def main():
     tap('Spending observations', 'observations')
     see('Things to check', 'suggestions shown')
     adb('shell', 'input', 'keyevent', '4')
+    tap('Freedom goals', 'goals')
+    see('Emergency fund covers', 'goals screen')
+    adb('shell', 'input', 'keyevent', '4')
+    tap('Backup and export', 'backup screen')
+    see('Save a backup file', 'backup actions')
+    adb('shell', 'input', 'keyevent', '4')
     tap('Email receipts', 'email receipts')
     see('Read receipt', 'email receipt screen')
+    tap('Set up the script', 'script setup')
+    tap('Copy script', 'copying the script')
+    see('Script copied', 'the script is inside the app')
+    adb('shell', 'input', 'keyevent', '4')
     adb('push', 'tool/made-up-email.json', '/sdcard/Download/made-up-email.json')
     tap('Import email file', 'importing the email file')
     if not find('made-up-email'):

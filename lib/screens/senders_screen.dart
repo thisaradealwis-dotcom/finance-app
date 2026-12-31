@@ -70,6 +70,7 @@ class _SendersScreenState extends State<SendersScreen> {
     );
     if (rule == null) return;
     _choices.rules[sender] = rule;
+    _choices.status[sender] = approved;
     await _keep();
   }
 
@@ -127,12 +128,23 @@ class _SendersScreenState extends State<SendersScreen> {
   @override
   Widget build(BuildContext context) {
     final file = widget.file;
-    final waiting = file == null ? <String>[] : sortEmail(file, _choices).waiting.keys.toList();
+    final sorted = file == null ? null : sortEmail(file, _choices);
+    final waiting = sorted == null ? <String>[] : sorted.waiting.keys.toList();
+    // A sender with a rule that missed some emails is already under Approved.
+    final noRule = [
+      for (final s in sorted?.noRule.keys ?? const <String>[])
+        if (!_choices.status.containsKey(s)) s
+    ]..sort();
     List<String> having(String status) =>
         [for (final e in _choices.status.entries) if (e.value == status) e.key]..sort();
     final rows = <Widget>[
       Text(file == null ? 'Import the email file to see new senders.' : 'New senders: ${waiting.length}'),
       for (final s in waiting) _tile(s),
+      if (noRule.isNotEmpty) ...[
+        const SizedBox(height: 16),
+        const Text('Banks and shops not read yet. Set a rule to read their emails.'),
+        for (final s in noRule) _tile(s),
+      ],
       const SizedBox(height: 16),
       const Text('Approved'),
       for (final s in having(approved)) _tile(s),

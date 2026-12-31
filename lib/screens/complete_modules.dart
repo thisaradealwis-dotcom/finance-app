@@ -6,13 +6,15 @@ import '../features/debt_payoff/debt_payoff.dart';
 import '../features/debt_payoff/debt_payoff_screen.dart';
 import '../features/tax_reporting/tax_reporting_screen.dart';
 import '../store.dart';
+import 'backup_screen.dart';
 import 'bills_screen.dart';
 import 'dues_screen.dart';
 import 'email_screen.dart';
 import 'financial_accounts_screen.dart';
+import 'goals_screen.dart';
+import 'offers_screen.dart';
 import 'entry_form.dart';
 import 'feature_screens.dart';
-import 'sms_screen.dart';
 import '../lock.dart';
 import 'statement_screen.dart';
 
@@ -353,20 +355,6 @@ class MoreScreen extends StatelessWidget {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
   }
 
-  /// Opens the plan with the cards and loans the user has saved.
-  Future<void> _openDebtPlan(BuildContext context) async {
-    final rows = await store.financialAccounts();
-    final debts = debtsFromAccounts(rows);
-    if (!context.mounted) return;
-    if (debts.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Add a card or loan with an amount owed first.')));
-      _open(context, FinancialAccountsScreen(store: store));
-      return;
-    }
-    _open(context, DebtPayoffScreen(debts: debts, onConfirmDebts: (_) {}));
-  }
-
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('More')),
@@ -379,7 +367,7 @@ class MoreScreen extends StatelessWidget {
         _MoreTile(icon: Icons.credit_card_rounded, title: 'Credit cards, loans & leases', detail: 'Outstanding balances and monthly commitments',
           onTap: () => _open(context, FinancialAccountsScreen(store: store))),
         _MoreTile(icon: Icons.trending_down_rounded, title: 'Debt payoff plan', detail: 'What to pay each month, using your saved cards and loans',
-          onTap: () => _openDebtPlan(context)),
+          onTap: () => openDebtPlan(context, store)),
         const SectionTitle('Tax and records'),
         _MoreTile(icon: Icons.request_quote_outlined, title: 'Tax report', detail: 'Estimate from your records. Check before filing.',
           onTap: () => _open(context, TaxReportingScreen(store: store))),
@@ -388,16 +376,20 @@ class MoreScreen extends StatelessWidget {
         const SectionTitle('Bring in payments'),
         _MoreTile(icon: Icons.compare_arrows_rounded, title: 'Bank statements', detail: 'Import a PDF and match it with your records',
           onTap: () => _open(context, StatementScreen(store: store))),
-        _MoreTile(icon: Icons.mail_outline_rounded, title: 'Email receipts', detail: 'Paste a PickMe or iPay receipt',
+        _MoreTile(icon: Icons.mail_outline_rounded, title: 'Email receipts', detail: 'Import from Gmail, set up the script, choose senders',
           onTap: () => _open(context, EmailScreen(store: store))),
         _MoreTile(icon: Icons.local_offer_outlined, title: 'Offers & promotions', detail: 'Review saved promotional messages separately from transactions',
-          onTap: () => _open(context, SmsScreen(store: store))),
+          onTap: () => _open(context, OffersScreen(store: store))),
         const SectionTitle('Planning'),
         _MoreTile(icon: Icons.lightbulb_outline_rounded, title: 'Spending observations', detail: 'Simple totals from your records. No AI yet.',
           onTap: () => _open(context, AdvisorScreen(store: store))),
         _MoreTile(icon: Icons.flag_rounded, title: 'Financial freedom', detail: 'Savings rate and long-term milestones',
           onTap: () => _open(context, FreedomScreen(store: store))),
+        _MoreTile(icon: Icons.savings_outlined, title: 'Freedom goals', detail: 'Emergency fund and independence target',
+          onTap: () => _open(context, GoalsScreen(store: store))),
         const SectionTitle('App'),
+        _MoreTile(icon: Icons.backup_outlined, title: 'Backup and export', detail: 'Save, restore or copy your records',
+          onTap: () => _open(context, BackupScreen(store: store))),
         _MoreTile(icon: Icons.settings_rounded, title: 'Settings & security', detail: 'Data handling, backup status and feature readiness',
           onTap: () => _open(context, SettingsScreen(store: store))),
       ],
@@ -449,7 +441,7 @@ class SettingsScreen extends StatelessWidget {
           _SettingsItem(icon: Icons.sms_outlined, title: 'SMS permissions',
             detail: 'Off unless you turn it on in SMS import. Once a week, messages that mention an amount are copied for your review, with long numbers hidden. OTP messages are skipped. Nothing is added by itself. Android may delay the run.'),
           _SettingsItem(icon: Icons.cloud_outlined, title: 'Cloud and email',
-            detail: 'Google Drive sync and email import are not connected yet. The app cannot use the internet.'),
+            detail: 'The app cannot use the internet. Email comes through a script in your own Google account: import its file from Email receipts. There is no automatic Drive sync.'),
           _SettingsItem(icon: Icons.auto_awesome_outlined, title: 'AI assistant',
             detail: 'Current observations are calculated locally from saved records. No external AI service is connected.'),
         ]),
@@ -497,6 +489,20 @@ class _SettingsItem extends StatelessWidget {
 
 /// Saved cards and loans that still have money owing. A missing rate or payment
 /// stays empty, so the plan asks for it instead of assuming zero.
+/// Opens the plan with the cards and loans the user has saved.
+Future<void> openDebtPlan(BuildContext context, Store store) async {
+  final debts = debtsFromAccounts(await store.financialAccounts());
+  if (!context.mounted) return;
+  if (debts.isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Add a card or loan with an amount owed first.')));
+  }
+  await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => debts.isEmpty
+          ? FinancialAccountsScreen(store: store)
+          : DebtPayoffScreen(debts: debts, onConfirmDebts: (_) {})));
+}
+
 List<PayoffDebt> debtsFromAccounts(List<Map<String, Object?>> rows) => [
       for (final row in rows)
         if ((row['outstanding_cents'] as int) > 0)

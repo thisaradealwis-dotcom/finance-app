@@ -13,8 +13,11 @@ class Offer {
 }
 
 class FileReceipt {
-  FileReceipt(this.receipt, {required this.verified});
+  FileReceipt(this.receipt, {required this.verified, this.fromBank = false});
   final Receipt receipt;
+
+  /// Read from a bank's email: it may be a card payment or own money moved.
+  final bool fromBank;
 
   /// False if Gmail could not confirm who sent it.
   final bool verified;
