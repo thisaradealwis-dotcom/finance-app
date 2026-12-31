@@ -1,41 +1,41 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:finance_app/ai/financial_intelligence.dart';
+import 'package:finance_app/ai/financial_intelligence_v2.dart';
 import 'package:finance_app/ai/financial_question_service.dart';
 import 'package:finance_app/entry.dart';
+import 'package:finance_app/matching.dart';
 
 void main() {
   const engine = FinancialIntelligenceEngine();
+  const advancedEngine = FinancialIntelligenceV2Engine();
   const questions = FinancialQuestionService();
 
-  test('offline question answers use the current month aggregates', () {
-    final snapshot = engine.analyse(
-      entries: [
-        Entry(
-          id: 'income',
-          isIncome: true,
-          amountCents: 200000,
-          category: 'Salary',
-          date: '2026-12-01',
-          updatedAt: 1,
-        ),
-        Entry(
-          id: 'expense',
-          isIncome: false,
-          amountCents: 75000,
-          category: 'Food',
-          date: '2026-12-02',
-          updatedAt: 1,
-        ),
-      ],
-      dues: [],
-      accounts: [],
-      asOf: DateTime(2026, 12, 29),
-    );
+  FinancialSnapshot basicSnapshot() => engine.analyse(
+        entries: [
+          Entry(id: 'income', isIncome: true, amountCents: 200000,
+              category: 'Salary', date: '2026-12-01', updatedAt: 1),
+          Entry(id: 'food1', isIncome: false, amountCents: 75000,
+              category: 'Food', date: '2026-12-02', updatedAt: 1),
+          Entry(id: 'travel1', isIncome: false, amountCents: 25000,
+              category: 'Travel', date: '2026-12-03', updatedAt: 1),
+        ],
+        dues: [],
+        accounts: [],
+        asOf: DateTime(2026, 12, 29),
+      );
 
-    final answer = questions.answer('How much did I spend this month?', snapshot);
-    expect(answer, contains('LKR 750.00'));
+  test('understands natural-language current-month spending questions', () {
+    final snapshot = basicSnapshot();
+    final answer = questions.answer('How much money have I spent so far this month?', snapshot);
+    expect(answer, contains('LKR 1,000.00'));
     expect(answer, contains('LKR 2,000.00'));
+  });
+
+  test('answers category-specific spending questions', () {
+    final answer = questions.answer('How much did I spend on Food?', basicSnapshot());
+    expect(answer, contains('Food'));
+    expect(answer, contains('LKR 750.00'));
   });
 
   test('offline debt answer discloses missing rate data', () {
@@ -47,22 +47,34 @@ void main() {
       ],
       asOf: DateTime(2026, 12, 29),
     );
-
-    final answer = questions.answer('How much debt do I have?', snapshot);
+    final answer = questions.answer('How much do I owe on my loans?', snapshot);
     expect(answer, contains('LKR 5,000.00'));
     expect(answer, contains('Interest rates are missing'));
   });
 
   test('unknown questions return supported topics without inventing answers', () {
-    final snapshot = engine.analyse(
+    final answer = questions.answer('Will I become rich next year?', basicSnapshot());
+    expect(answer, contains('I could not confidently match'));
+    expect(answer, isNot(contains('You will')));
+  });
+
+  test('understands transfer questions from confirmed statement links', () {
+    final basic = basicSnapshot();
+    final advanced = advancedEngine.analyse(
       entries: [],
-      dues: [],
+      links: [
+        Link(id: 'out', account: 'A', description: 'Own account transfer',
+            cents: 10000, moneyIn: false, date: '2026-12-01',
+            status: 'transfer', entryId: '', ref: ''),
+        Link(id: 'in', account: 'B', description: 'Own account transfer',
+            cents: 10000, moneyIn: true, date: '2026-12-02',
+            status: 'transfer', entryId: '', ref: ''),
+      ],
       accounts: [],
       asOf: DateTime(2026, 12, 29),
     );
-
-    final answer = questions.answer('Will I become rich next year?', snapshot);
-    expect(answer, contains('I can answer questions about'));
-    expect(answer, isNot(contains('You will')));
+    final answer = questions.answer('How much money did I transfer between accounts?', basic, advanced: advanced);
+    expect(answer, contains('1 pair(s)'));
+    expect(answer, contains('LKR 100.00 outgoing'));
   });
 }
