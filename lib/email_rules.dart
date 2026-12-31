@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'email.dart';
 import 'email_file.dart';
+import 'email_templates.dart';
 import 'entry.dart';
 import 'store.dart';
 
@@ -149,6 +150,8 @@ Receipt? applyRule(SenderRule rule, EmailMessage message) {
 /// What a file holds once the user's choices are applied.
 class SortedEmail {
   final receipts = <FileReceipt>[];
+  final documents = <EmailMessage>[];
+  final analyses = <String, EmailTemplateMatch>{};
 
   /// Approved senders' emails that no rule reads: the user types the amount.
   final manual = <EmailMessage>[];
@@ -159,34 +162,71 @@ class SortedEmail {
 
 SortedEmail sortEmail(EmailFile file, SenderChoices choices) {
   final sorted = SortedEmail();
+  final seenReceiptIds = <String>{};
+
   for (final item in file.receipts) {
     final id = item.receipt.id;
-    final sender = id.startsWith('email-pickme-') ? pickMeSender : iPaySender;
-    if (choices.status[sender] != rejected) sorted.receipts.add(item);
+    final sender = item.sender.isNotEmpty
+        ? item.sender
+        : id.startsWith('email-pickme-')
+            ? pickMeSender
+            : id.startsWith('email-ipay-')
+                ? iPaySender
+                : '';
+    if (sender.isNotEmpty && choices.status[sender] == rejected) continue;
+    sorted.receipts.add(item);
+    seenReceiptIds.add(id);
   }
-  for (final m in file.messages) {
-    final status = choices.status[m.from];
+
+  for (final message in file.messages) {
+    final status = choices.status[message.from];
     if (status == rejected) continue;
-    if (m.kind == 'receipt' &&
-        (m.from == pickMeSender || m.from == iPaySender)) {
-      if (readReceipt(m.text, sender: m.from) != null) continue;
-      // Known receipt senders with an unfamiliar template or unreadable date
-      // go to manual amount/date/direction review, not the sender-approval queue.
-      sorted.manual.add(m);
+
+    final analysis = analyzeEmailTemplate(
+      sender: message.from,
+      subject: message.subject,
+      text: message.text,
+      sourceId: message.id,
+      verified: message.verified,
+    );
+    final parsed = analysis?.receipt ?? readReceipt(message.text, sender: message.from);
+    if (parsed != null) {
+      if (seenReceiptIds.add(parsed.id)) {
+        sorted.receipts.add(FileReceipt(parsed, verified: message.verified, sender: message.from));
+      }
+      continue;
+    }
+
+    if (analysis != null) {
+      sorted.documents.add(message);
+      sorted.analyses[message.id] = analysis;
+      continue;
+    }
+
+    if (message.kind == 'receipt' &&
+        (message.from == pickMeSender || message.from == iPaySender)) {
+      // Known receipt senders with a changed template or unreadable date go
+      // to manual review, not to the sender-approval queue.
+      sorted.manual.add(message);
+      continue;
+    }
+    if (isKnownFinancialEmailSender(message.from)) {
+      sorted.manual.add(message);
       continue;
     }
     if (status != approved) {
-      sorted.waiting[m.from] = (sorted.waiting[m.from] ?? 0) + 1;
+      sorted.waiting[message.from] = (sorted.waiting[message.from] ?? 0) + 1;
       continue;
     }
-    final rule = choices.rules[m.from];
-    final receipt = rule == null ? null : applyRule(rule, m);
+    final rule = choices.rules[message.from];
+    final receipt = rule == null ? null : applyRule(rule, message);
     if (receipt != null) {
-      sorted.receipts.add(FileReceipt(receipt, verified: m.verified));
+      sorted.receipts.add(FileReceipt(receipt, verified: message.verified, sender: message.from));
     } else {
-      sorted.manual.add(m);
+      sorted.manual.add(message);
     }
   }
+
   sorted.receipts.sort((a, b) => b.receipt.date.compareTo(a.receipt.date));
   return sorted;
 }
