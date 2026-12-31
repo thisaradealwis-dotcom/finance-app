@@ -458,27 +458,47 @@ class _EmailScreenState extends State<EmailScreen> {
     return null;
   }
 
-  Future<void> _confirmAndAddWithDirection(Receipt receipt, {required bool moneyIn}) async {
-    if (receipt.kind == ReceiptKind.bankPayment || receipt.kind == ReceiptKind.transfer) {
-      var confirmed = false;
+  Future<void> _confirmAndAddWithDirection(FileReceipt item, {required bool moneyIn}) async {
+    final receipt = item.receipt;
+    var senderConfirmed = item.verified;
+    var classificationConfirmed =
+        receipt.kind != ReceiptKind.bankPayment && receipt.kind != ReceiptKind.transfer;
+    if (!item.verified ||
+        receipt.kind == ReceiptKind.bankPayment ||
+        receipt.kind == ReceiptKind.transfer) {
       final accepted = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => StatefulBuilder(
           builder: (dialogContext, redraw) => AlertDialog(
-            title: const Text('Confirm payment classification'),
+            title: const Text('Confirm email before saving'),
             content: Column(mainAxisSize: MainAxisSize.min, children: [
-              const Text('This email may describe a transfer or a payment to a bank. Do not count an own-account transfer, card repayment or loan principal as new income or spending.'),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                value: confirmed,
-                onChanged: (value) => redraw(() => confirmed = value == true),
-                title: const Text('I checked the original email and confirm this is genuine income/expense.'),
-              ),
+              if (!item.verified) ...[
+                const Text('Gmail could not confirm the sender. Check the original email before recording it.'),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: senderConfirmed,
+                  onChanged: (value) => redraw(() => senderConfirmed = value == true),
+                  title: const Text('I checked the original email and trust this sender.'),
+                ),
+              ],
+              if (receipt.kind == ReceiptKind.bankPayment ||
+                  receipt.kind == ReceiptKind.transfer) ...[
+                const SizedBox(height: 8),
+                const Text('This may be a transfer or a payment to a bank. Do not count an own-account transfer, card repayment or loan principal as new income or spending.'),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: classificationConfirmed,
+                  onChanged: (value) => redraw(() => classificationConfirmed = value == true),
+                  title: const Text('I checked the payment and confirm its income/expense direction.'),
+                ),
+              ],
             ]),
             actions: [
               TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
               FilledButton(
-                onPressed: confirmed ? () => Navigator.pop(dialogContext, true) : null,
+                onPressed: senderConfirmed && classificationConfirmed
+                    ? () => Navigator.pop(dialogContext, true)
+                    : null,
                 child: const Text('Continue'),
               ),
             ],
@@ -532,7 +552,6 @@ class _EmailScreenState extends State<EmailScreen> {
               ),
             ],
             if (!_added.contains(receipt.id) &&
-                item.verified &&
                 !_repeated.contains(receipt.id) &&
                 (receipt.kind == ReceiptKind.spend ||
                     receipt.kind == ReceiptKind.bankPayment ||
@@ -540,13 +559,13 @@ class _EmailScreenState extends State<EmailScreen> {
               const SizedBox(height: 12),
               Row(children: [
                 Expanded(child: OutlinedButton.icon(
-                  onPressed: _busy ? null : () => _confirmAndAddWithDirection(receipt, moneyIn: true),
+                  onPressed: _busy ? null : () => _confirmAndAddWithDirection(item, moneyIn: true),
                   icon: const Icon(Icons.south_west_rounded),
                   label: const Text('Add as income'),
                 )),
                 const SizedBox(width: 8),
                 Expanded(child: FilledButton.icon(
-                  onPressed: _busy ? null : () => _confirmAndAddWithDirection(receipt, moneyIn: false),
+                  onPressed: _busy ? null : () => _confirmAndAddWithDirection(item, moneyIn: false),
                   icon: const Icon(Icons.north_east_rounded),
                   label: const Text('Add as expense'),
                 )),
