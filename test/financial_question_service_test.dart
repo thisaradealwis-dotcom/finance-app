@@ -32,6 +32,18 @@ void main() {
     expect(answer, contains('LKR 2,000.00'));
   });
 
+  test('answers combined income and expense questions without dropping either side', () {
+    final answer = questions.answer('Compare my income and expenses', basicSnapshot());
+    expect(answer, contains('income totals LKR 2,000.00'));
+    expect(answer, contains('expenses total LKR 1,000.00'));
+    expect(answer, contains('difference is LKR 1,000.00'));
+  });
+
+  test('asks for clarification when multiple spending categories are named', () {
+    final answer = questions.answer('How much did I spend on Food and Travel?', basicSnapshot());
+    expect(answer, contains('more than one spending category'));
+    expect(answer, isNot(contains('LKR 750.00')));
+  });
   test('answers the model-routed plural expenses intent', () {
     final answer = questions.answer('expenses', basicSnapshot());
     expect(answer, contains('expenses total LKR 1,000.00'));
