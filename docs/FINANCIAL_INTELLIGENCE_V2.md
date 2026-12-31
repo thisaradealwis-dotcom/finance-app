@@ -83,4 +83,6 @@ This branch now includes SQLCipher/encrypted recovery, the on-device Advisor fou
 - The Advisor now tries deterministic parsing first and invokes an available local model only when the question is not confidently recognised.
 - Model output is limited to approved intent names and locally verified category names. The model never supplies financial amounts.
 - Added unit tests for model-intent allowlisting, malformed output rejection, local category grounding, everyday question wording and Sinhala category matching.
+- Advisor question handling now resolves short "what about this month/last month?" follow-ups against the immediately previous question, returns both income and expenses for combined questions, answers income-only/expense-only month questions precisely, and asks for clarification when multiple categories are named.
+- Daily, weekly, quarterly, yearly and exact/custom date-range questions are explicitly rejected until those periods are implemented; the Advisor must not silently return all-time totals for narrower questions.
 - This implementation is not considered validated until the latest Android CI run passes and device-level Gemini Nano / LiteRT-LM inference has been exercised on supported hardware. Emulator tests can validate channel/build/fallback behavior but cannot prove that Gemini Nano is available on every handset.
