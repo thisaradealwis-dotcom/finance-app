@@ -178,13 +178,19 @@ class AdvisorAiBridge(context: Context) {
                 val engine = ensureLiteRtEngine()
                 val config = ConversationConfig(
                     systemInstruction = Contents.of(
-                        "You are validating a local text model. Return a short plain-text response."
+                        "You are validating a local text model. Return exactly one JSON object " +
+                            "with keys intent and category. Use intent unknown and an empty category."
                     )
                 )
                 val output = engine.createConversation(config).use { conversation ->
-                    conversation.sendMessage("Reply with the word READY.").toString()
+                    conversation.sendMessage(
+                        """Return {"intent":"unknown","category":""}.""",
+                        maxOutputToken = 128,
+                    ).toString()
                 }
-                check(output.isNotBlank()) { "The model returned an empty validation response." }
+                check(output.contains("\"intent\"") && output.contains("\"unknown\"")) {
+                    "The model did not return the expected structured smoke-test response."
+                }
                 true
             }
         }
