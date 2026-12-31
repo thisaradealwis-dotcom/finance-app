@@ -152,6 +152,19 @@ void main() {
     expect(result.receipt!.category, 'Vehicle expenses');
   });
 
+  test('redacts account identifiers, personal details and password instructions', () {
+    final safe = redactSensitiveEmailIdentifiers(
+      'Dear Sample Person Account Number 10/43/388/587/15 '
+      'User Name: Sample Person User Location: 12 Sample Road '
+      'Service Address: 12 Sample Road Password should be 12345678',
+    );
+    expect(safe, isNot(contains('10/43/388/587/15')));
+    expect(safe, isNot(contains('Sample Person')));
+    expect(safe, isNot(contains('12 Sample Road')));
+    expect(safe, isNot(contains('12345678')));
+    expect(isSafeReceiptEmailText(safe), isTrue);
+  });
+
   test('known financial sender registry is limited to observed addresses', () {
     expect(isKnownFinancialEmailSender('WEB.JMS@KEELLS.COM'), isTrue);
     expect(isKnownFinancialEmailSender('unknown@example.com'), isFalse);
