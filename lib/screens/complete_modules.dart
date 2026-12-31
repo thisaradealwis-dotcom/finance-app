@@ -103,23 +103,32 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
       ),
     );
     if (yes != true || _mutatingIds.contains(entry.id)) return;
-    setState(() => _mutatingIds.add(entry.id));
+    final originalIndex = _entries.indexWhere((row) => row.id == entry.id);
+    setState(() {
+      _mutatingIds.add(entry.id);
+      // Optimistically remove the row; restore it at its original position if
+      // the encrypted database operation fails.
+      _entries.removeWhere((row) => row.id == entry.id);
+    });
     try {
       await widget.store.delete(entry.id);
       if (!mounted) return;
-      setState(() {
-        _entries.removeWhere((row) => row.id == entry.id);
-        _mutatingIds.remove(entry.id);
-      });
+      setState(() => _mutatingIds.remove(entry.id));
       HapticFeedback.mediumImpact();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Transaction deleted.')),
       );
     } catch (_) {
       if (!mounted) return;
-      setState(() => _mutatingIds.remove(entry.id));
+      setState(() {
+        _mutatingIds.remove(entry.id);
+        if (originalIndex >= 0 && !_entries.any((row) => row.id == entry.id)) {
+          final index = originalIndex.clamp(0, _entries.length);
+          _entries.insert(index, entry);
+        }
+      });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not delete the transaction. Your records were kept.')),
+        const SnackBar(content: Text('Delete failed. The transaction has been restored. Try again.')),
       );
     }
   }
