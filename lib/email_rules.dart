@@ -98,7 +98,7 @@ DateTime? _dateAt(String text) {
 /// The money record in [message], or null when the rule does not fit it for
 /// certain. It never guesses.
 Receipt? applyRule(SenderRule rule, EmailMessage message) {
-  final label = rule.amountLabel.trim().replaceAll(RegExp(r'\\s+'), ' ');
+  final label = rule.amountLabel.trim().replaceAll(RegExp(r'\s+'), ' ');
   final dateLabel = rule.dateLabel.trim().replaceAll(RegExp(r'\\s+'), ' ');
   if (label.isEmpty || label.length > 40 || dateLabel.length > 40 ||
       rule.shop.length > 80 || message.id.isEmpty || !message.verified) return null;
