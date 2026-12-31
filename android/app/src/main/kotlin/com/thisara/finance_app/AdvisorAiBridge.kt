@@ -107,7 +107,7 @@ class AdvisorAiBridge(context: Context) {
                 )
             )
             engine.createConversation(conversationConfig).use { conversation ->
-                conversation.sendMessage(prompt).toString()
+                conversation.sendMessage(prompt, maxOutputToken = 128).toString()
             }
         }.take(MAX_RESPONSE_CHARS)
     }
