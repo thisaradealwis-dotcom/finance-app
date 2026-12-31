@@ -155,7 +155,9 @@ class _EmailScreenState extends State<EmailScreen> {
           actions: [
             TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
             FilledButton(
-              onPressed: ((!m.verified && !senderConfirmed) || !dateConfirmed)
+              onPressed: ((!m.verified && !senderConfirmed) ||
+                      !dateConfirmed ||
+                      (parseCents(typed) ?? 0) <= 0)
                   ? null
                   : () => Navigator.pop(context, true),
               child: const Text('Save'),
