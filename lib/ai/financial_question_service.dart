@@ -2,7 +2,7 @@ import 'financial_intelligence.dart';
 import 'financial_intelligence_v2.dart';
 
 /// Formats an integer cent amount with thousands separators and two decimals.
-String formatCents(int cents) {
+String _formatCents(int cents) {
   final absolute = cents.abs();
   final wholeDigits = (absolute ~/ 100).toString();
   final grouped = StringBuffer();
@@ -38,7 +38,7 @@ class FinancialQuestionService {
       r'\boverdue\b', r'\bpast due\b', r'\blate bill\b',
       r'\bmissed payment\b', r'\bpayment overdue\b', r'\bnot paid\b', r'\bpayment pending\b', r'හිඟ', r'ප්‍රමාද', r'தாமதம்',
     ])) {
-      return 'Your recorded overdue commitments total LKR ${formatCents(snapshot.overdueDuesCents)}. Check each bill to confirm it is still unpaid.';
+      return 'Your recorded overdue commitments total LKR ${_formatCents(snapshot.overdueDuesCents)}. Check each bill to confirm it is still unpaid.';
     }
 
     if (_matches(query, [
@@ -46,7 +46,7 @@ class FinancialQuestionService {
       r'\bwhen (?:is|are) .* due\b', r'\bpayments? due\b',
       r'\bnext 30 days\b', r'\bupcoming payments?\b', r'\bdue soon\b', r'\bwhat should i pay\b', r'ගෙවිය යුතු', r'ඉදිරි ගෙවීම්', r'செலுத்த வேண்டிய',
     ])) {
-      return 'Your recorded unpaid commitments due within 30 days total LKR ${formatCents(snapshot.upcomingDuesCents)}.';
+      return 'Your recorded unpaid commitments due within 30 days total LKR ${_formatCents(snapshot.upcomingDuesCents)}.';
     }
 
     if (_matches(query, [
@@ -60,7 +60,7 @@ class FinancialQuestionService {
       if (transfers.confirmedLineCount == 0 && transfers.reviewCandidates.isEmpty) {
         return 'No statement lines have been confirmed as transfers, and no likely transfer descriptions are waiting for review.';
       }
-      return 'I found ${transfers.confirmedLineCount} statement line(s) marked as transfers: LKR ${formatCents(transfers.outflowCents)} outgoing and LKR ${formatCents(transfers.inflowCents)} incoming. ${transfers.pairs.length} pair(s) match across accounts; ${transfers.unpairedConfirmedCount} confirmed line(s) remain unpaired and ${transfers.reviewCandidates.length} possible transfer(s) need review. Only confirmed transfer labels are counted as transfers.';
+      return 'I found ${transfers.confirmedLineCount} statement line(s) marked as transfers: LKR ${_formatCents(transfers.outflowCents)} outgoing and LKR ${_formatCents(transfers.inflowCents)} incoming. ${transfers.pairs.length} pair(s) match across accounts; ${transfers.unpairedConfirmedCount} confirmed line(s) remain unpaired and ${transfers.reviewCandidates.length} possible transfer(s) need review. Only confirmed transfer labels are counted as transfers.';
     }
 
     if (_matches(query, [
@@ -74,7 +74,7 @@ class FinancialQuestionService {
         }
         final transfers = items.where((item) => item.kind == RecurringPaymentKind.recurringTransfer).length;
         final payments = items.length - transfers;
-        return 'I found ${items.length} possible recurring pattern(s): ${payments} payment(s) and ${transfers} transfer(s). The estimated value of payment candidates expected in the next 30 days is LKR ${formatCents(advanced.expectedRecurringPaymentsNext30DaysCents)}. These are candidates, not confirmed subscriptions or standing orders.';
+        return 'I found ${items.length} possible recurring pattern(s): ${payments} payment(s) and ${transfers} transfer(s). The estimated value of payment candidates expected in the next 30 days is LKR ${_formatCents(advanced.expectedRecurringPaymentsNext30DaysCents)}. These are candidates, not confirmed subscriptions or standing orders.';
       }
       if (snapshot.recurringExpenses.isEmpty) {
         return 'No likely recurring expense pattern was detected. This does not prove that you have no subscriptions; descriptions and transaction history may be incomplete.';
@@ -94,7 +94,7 @@ class FinancialQuestionService {
         return 'No unusually large transactions were identified from the available category history. This is not fraud detection.';
       }
       final largest = advanced.unusualExpenses.first;
-      return 'I found ${advanced.unusualExpenses.length} unusually large transaction(s) to review. The largest candidate is LKR ${formatCents(largest.amountCents)} in ${largest.category}, about ${largest.multipleOfMedian.toStringAsFixed(1)} times that category’s median. This is a review prompt, not evidence of fraud or waste.';
+      return 'I found ${advanced.unusualExpenses.length} unusually large transaction(s) to review. The largest candidate is LKR ${_formatCents(largest.amountCents)} in ${largest.category}, about ${largest.multipleOfMedian.toStringAsFixed(1)} times that category’s median. This is a review prompt, not evidence of fraud or waste.';
     }
 
     if (_matches(query, [
@@ -108,19 +108,19 @@ class FinancialQuestionService {
       if (advanced != null) {
         final debt = advanced.debt;
         if (debt.accountsMissingInterestRate > 0) {
-          return 'Your recorded outstanding debt is LKR ${formatCents(debt.totalOutstandingCents)}. Interest rates are missing for ${debt.accountsMissingInterestRate} account(s), so I will not rank repayment priorities or estimate a complete interest cost.';
+          return 'Your recorded outstanding debt is LKR ${_formatCents(debt.totalOutstandingCents)}. Interest rates are missing for ${debt.accountsMissingInterestRate} account(s), so I will not rank repayment priorities or estimate a complete interest cost.';
         }
         final ranked = debt.accounts.where((account) => account.interestRateBps != null).toList()
           ..sort((a, b) => b.interestRateBps!.compareTo(a.interestRateBps!));
         final priority = ranked.isEmpty
             ? ''
             : ' The highest confirmed rate is ${ranked.first.name} at ${(ranked.first.interestRateBps! / 100).toStringAsFixed(2)}% per year.';
-        return 'Your recorded outstanding debt is LKR ${formatCents(debt.totalOutstandingCents)}. Estimated monthly interest from accounts with confirmed rates is LKR ${formatCents(debt.estimatedMonthlyInterestCents)}.$priority These estimates depend on the rates and balances you entered.';
+        return 'Your recorded outstanding debt is LKR ${_formatCents(debt.totalOutstandingCents)}. Estimated monthly interest from accounts with confirmed rates is LKR ${_formatCents(debt.estimatedMonthlyInterestCents)}.$priority These estimates depend on the rates and balances you entered.';
       }
       if (snapshot.accountsMissingInterestRate > 0) {
-        return 'Your active accounts show LKR ${formatCents(snapshot.outstandingDebtCents)} outstanding. Interest rates are missing for ${snapshot.accountsMissingInterestRate} account(s), so a reliable repayment priority cannot be calculated yet.';
+        return 'Your active accounts show LKR ${_formatCents(snapshot.outstandingDebtCents)} outstanding. Interest rates are missing for ${snapshot.accountsMissingInterestRate} account(s), so a reliable repayment priority cannot be calculated yet.';
       }
-      return 'Your active accounts show LKR ${formatCents(snapshot.outstandingDebtCents)} outstanding. A reliable payoff date requires a confirmed interest rate and payment plan.';
+      return 'Your active accounts show LKR ${_formatCents(snapshot.outstandingDebtCents)} outstanding. A reliable payoff date requires a confirmed interest rate and payment plan.';
     }
 
     if (_matches(query, [
@@ -133,7 +133,7 @@ class FinancialQuestionService {
       if (income == null || expenses == null) {
         return 'A run-rate estimate is not available yet. The Advisor needs records in each of the previous three complete calendar months.';
       }
-      return 'The previous three complete months average LKR ${formatCents(income)} income and LKR ${formatCents(expenses)} expenses per month. The average recorded difference is LKR ${formatCents(income - expenses)}. This is a historical run-rate, not a guaranteed forecast.';
+      return 'The previous three complete months average LKR ${_formatCents(income)} income and LKR ${_formatCents(expenses)} expenses per month. The average recorded difference is LKR ${_formatCents(income - expenses)}. This is a historical run-rate, not a guaranteed forecast.';
     }
 
     final requestedCategory = _findCategory(query, snapshot.categoryExpenseCents.keys);
@@ -142,14 +142,14 @@ class FinancialQuestionService {
         r'\blast month\b', r'\bprevious month\b', r'පසුගිය මාසය', r'கடந்த மாதம்',
       ])) {
         final total = snapshot.previousMonthCategoryExpenseCents[requestedCategory] ?? 0;
-        return 'Last month, recorded expenses in $requestedCategory total LKR ${formatCents(total)}.';
+        return 'Last month, recorded expenses in $requestedCategory total LKR ${_formatCents(total)}.';
       }
       if (_matches(query, [
         r'\bthis month\b', r'\bcurrent month\b', r'\bmonth to date\b',
         r'මෙම මාසය', r'இந்த மாதம்',
       ])) {
         final total = snapshot.currentMonthCategoryExpenseCents[requestedCategory] ?? 0;
-        return 'This month so far, recorded expenses in $requestedCategory total LKR ${formatCents(total)}.';
+        return 'This month so far, recorded expenses in $requestedCategory total LKR ${_formatCents(total)}.';
       }
       final total = snapshot.categoryExpenseCents[requestedCategory] ?? 0;
       final matchingTrends = advanced?.spendingTrends.where((item) =>
@@ -157,8 +157,8 @@ class FinancialQuestionService {
       final trend = matchingTrends.isEmpty ? null : matchingTrends.first;
       final comparison = trend == null
           ? ''
-          : ' This month-to-date is LKR ${formatCents(trend.currentMonthToDateCents)} versus LKR ${formatCents(trend.previousMonthToDateCents)} for the same elapsed period last month.';
-      return 'Recorded expenses in $requestedCategory total LKR ${formatCents(total)} across the available history.$comparison';
+          : ' This month-to-date is LKR ${_formatCents(trend.currentMonthToDateCents)} versus LKR ${_formatCents(trend.previousMonthToDateCents)} for the same elapsed period last month.';
+      return 'Recorded expenses in $requestedCategory total LKR ${_formatCents(total)} across the available history.$comparison';
     }
 
     if (_matches(query, [
@@ -178,20 +178,20 @@ class FinancialQuestionService {
       final item = changed.first;
       final difference = item.currentMonthToDateCents - item.previousMonthToDateCents;
       final direction = difference > 0 ? 'higher' : 'lower';
-      return 'The largest category movement is ${item.category}: this month-to-date is LKR ${formatCents(item.currentMonthToDateCents)}, which is LKR ${formatCents(difference.abs())} ${direction} than the same elapsed period last month. This is a partial-month comparison.';
+      return 'The largest category movement is ${item.category}: this month-to-date is LKR ${_formatCents(item.currentMonthToDateCents)}, which is LKR ${_formatCents(difference.abs())} ${direction} than the same elapsed period last month. This is a partial-month comparison.';
     }
 
     if (_matches(query, [
       r'\blast month\b', r'\bprevious month\b', r'\blast month total', r'පසුගිය මාසය', r'கடந்த மாதம்',
     ])) {
-      return 'Last month’s recorded totals were LKR ${formatCents(snapshot.previousMonthIncomeCents)} income and LKR ${formatCents(snapshot.previousMonthExpenseCents)} expenses.';
+      return 'Last month’s recorded totals were LKR ${_formatCents(snapshot.previousMonthIncomeCents)} income and LKR ${_formatCents(snapshot.previousMonthExpenseCents)} expenses.';
     }
 
     if (_matches(query, [
       r'\bthis month\b', r'\bcurrent month\b', r'\bmonth to date\b',
       r'\bso far this month\b', r'මෙම මාසය', r'இந்த மாதம்',
     ])) {
-      return 'This month’s recorded totals so far are LKR ${formatCents(snapshot.currentMonthIncomeCents)} income and LKR ${formatCents(snapshot.currentMonthExpenseCents)} expenses.';
+      return 'This month’s recorded totals so far are LKR ${_formatCents(snapshot.currentMonthIncomeCents)} income and LKR ${_formatCents(snapshot.currentMonthExpenseCents)} expenses.';
     }
 
     if (_matches(query, [
@@ -201,21 +201,21 @@ class FinancialQuestionService {
     ])) {
       final category = snapshot.largestCategory;
       if (category == null) return 'There is not enough recorded expense data to identify a largest category.';
-      return 'Your largest recorded expense category is $category, totalling LKR ${formatCents(snapshot.largestCategoryCents)} across the available history.';
+      return 'Your largest recorded expense category is $category, totalling LKR ${_formatCents(snapshot.largestCategoryCents)} across the available history.';
     }
 
     if (_matches(query, [
       r'\bincome\b', r'\bearn(?:ing|ings)?\b', r'\bsalary\b',
       r'\bmoney received\b', r'\bhow much did i make\b', r'ආදායම', r'வருமானம்',
     ])) {
-      return 'Across all valid recorded transactions, income totals LKR ${formatCents(snapshot.incomeCents)}.';
+      return 'Across all valid recorded transactions, income totals LKR ${_formatCents(snapshot.incomeCents)}.';
     }
 
     if (_matches(query, [
       r'\bspend(?:ing)?\b', r'\bexpenses?\b', r'\bpaid\b',
       r'\bpurchase\b', r'\bmoney out\b', r'\bhow much did i use\b', r'වියදම්', r'செலவு',
     ])) {
-      return 'Across all valid recorded transactions, expenses total LKR ${formatCents(snapshot.expenseCents)}.';
+      return 'Across all valid recorded transactions, expenses total LKR ${_formatCents(snapshot.expenseCents)}.';
     }
 
     if (_matches(query, [
@@ -225,7 +225,7 @@ class FinancialQuestionService {
       final ratio = snapshot.savingsRate == null
           ? 'unavailable'
           : '${(snapshot.savingsRate! * 100).toStringAsFixed(1)}%';
-      return 'Across all valid recorded transactions, income minus expenses is LKR ${formatCents(snapshot.netCents)}. The all-record net-to-income ratio is $ratio. This is not your bank balance or verified available cash.';
+      return 'Across all valid recorded transactions, income minus expenses is LKR ${_formatCents(snapshot.netCents)}. The all-record net-to-income ratio is $ratio. This is not your bank balance or verified available cash.';
     }
 
     return 'I could not confidently match that question to the records. Try asking about income, expenses, a spending category, this month, last month, spending changes, bills due, overdue bills, debt, transfers, recurring payments, unusual transactions or a three-month run-rate. Answers use only records stored on this device.';
