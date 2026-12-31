@@ -25,6 +25,9 @@ class AdvisorAiBridge(context: Context) {
     private val appContext = context.applicationContext
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
     private val modelFile = File(appContext.filesDir, "advisor_models/selected.litertlm")
+    private var liteRtEngine: Engine? = null
+    private var loadedModelLength = -1L
+    private var loadedModelModified = -1L
 
     fun geminiStatus(): Map<String, Any> {
         if (Build.VERSION.SDK_INT < 26) {
@@ -89,25 +92,62 @@ class AdvisorAiBridge(context: Context) {
     )
 
     fun generateWithLiteRt(prompt: String): String {
-        require(prompt.isNotBlank() && prompt.length <= MAX_PROMPT_CHARS) { "The local AI request is empty or too long." }
+        require(prompt.isNotBlank() && prompt.length <= MAX_PROMPT_CHARS) {
+            "The local AI request is empty or too long."
+        }
         check(modelFile.isFile && modelFile.length() > 0L) {
             "Import a compatible .litertlm model before using LiteRT-LM."
         }
         return runBlocking {
-            val config = EngineConfig(modelPath = modelFile.absolutePath, cacheDir = appContext.cacheDir.absolutePath)
-            Engine(config).use { engine ->
-                engine.initialize()
-                val conversationConfig = ConversationConfig(
-                    systemInstruction = Contents.of(
-                        "You are a question-intent parser for a private finance app. " +
-                            "Return only the requested compact JSON. Never calculate or invent financial values."
-                    )
+            val engine = ensureLiteRtEngine()
+            val conversationConfig = ConversationConfig(
+                systemInstruction = Contents.of(
+                    "You are a question-intent parser for a private finance app. " +
+                        "Return only the requested compact JSON. Never calculate or invent financial values."
                 )
-                engine.createConversation(conversationConfig).use { conversation ->
-                    conversation.sendMessage(prompt).toString()
-                }
+            )
+            engine.createConversation(conversationConfig).use { conversation ->
+                conversation.sendMessage(prompt).toString()
             }
         }.take(MAX_RESPONSE_CHARS)
+    }
+
+    /** Keep the expensive model weights loaded between questions. */
+    private suspend fun ensureLiteRtEngine(): Engine {
+        val currentLength = modelFile.length()
+        val currentModified = modelFile.lastModified()
+        val existing = liteRtEngine
+        if (existing != null &&
+            loadedModelLength == currentLength &&
+            loadedModelModified == currentModified
+        ) {
+            return existing
+        }
+
+        closeLiteRtEngine()
+        val engine = Engine(
+            EngineConfig(
+                modelPath = modelFile.absolutePath,
+                cacheDir = appContext.cacheDir.absolutePath,
+            )
+        )
+        try {
+            engine.initialize()
+            liteRtEngine = engine
+            loadedModelLength = currentLength
+            loadedModelModified = currentModified
+            return engine
+        } catch (error: Throwable) {
+            try { engine.close() } catch (_: Exception) { }
+            throw error
+        }
+    }
+
+    private fun closeLiteRtEngine() {
+        try { liteRtEngine?.close() } catch (_: Exception) { }
+        liteRtEngine = null
+        loadedModelLength = -1L
+        loadedModelModified = -1L
     }
 
     fun execute(method: String, arguments: Any?, callback: (Result<Any?>) -> Unit) {
@@ -131,7 +171,13 @@ class AdvisorAiBridge(context: Context) {
     }
 
     fun close() {
-        executor.shutdownNow()
+        try {
+            // Queue native model cleanup after any in-flight inference.
+            executor.execute { closeLiteRtEngine() }
+            executor.shutdown()
+        } catch (_: Exception) {
+            executor.shutdownNow()
+        }
     }
 
     companion object {
