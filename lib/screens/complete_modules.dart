@@ -298,7 +298,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
             Row(children: [
               IconButton(tooltip: 'Previous month', onPressed: () => _move(-1), icon: const Icon(Icons.chevron_left_rounded)),
               Expanded(child: Text(key, textAlign: TextAlign.center,
-                style: const TextStyle(fontWeight: FontWeight.w800, color: _ink))),
+                style: TextStyle(fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface))),
               IconButton(tooltip: 'Next month', onPressed: () => _move(1), icon: const Icon(Icons.chevron_right_rounded)),
             ]),
             Container(
@@ -327,7 +327,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   : 'Income ${change(income - earlierIncome)}, spending ${change(expenses - earlierExpenses)}'),
             )),
             const SizedBox(height: 18),
-            const Text('Expense breakdown', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: _ink)),
+            Text('Expense breakdown', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface)),
             const SizedBox(height: 8),
             if (sorted.isEmpty)
               const Card(child: Padding(padding: EdgeInsets.all(18), child: Text('No expenses recorded for this month.')))
@@ -357,10 +357,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
               )),
             const SizedBox(height: 16),
             Text('Data coverage: ${monthRows.length} records this month, ${entries.length} active records overall.',
-              style: const TextStyle(color: _muted, fontSize: 12)),
+              style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
             const SizedBox(height: 6),
             const Text('These reports use transactions saved in this app. They are not bank-verified balances and do not include unrecorded cash, assets or liabilities.',
-              style: TextStyle(color: _muted, fontSize: 12, height: 1.45)),
+              style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12, height: 1.45)),
           ],
         ));
       },
@@ -443,9 +443,9 @@ class MoreScreen extends StatelessWidget {
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text('Manage your financial life', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: _ink)),
+        Text('Manage your financial life', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface)),
         const SizedBox(height: 6),
-        const Text('Bills, long-term planning, statement matching and app controls.', style: TextStyle(color: _muted)),
+        Text('Bills, long-term planning, statement matching and app controls.', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
         const SizedBox(height: 16),
         _MoreTile(icon: Icons.document_scanner_outlined, title: 'Scan a bill', detail: 'Capture a photo, extract item lines and verify the total',
           onTap: () => _scanBill(context)),
@@ -540,10 +540,10 @@ class SettingsScreen extends StatelessWidget {
             detail: 'Current observations are calculated locally from saved records. No external AI service is connected.'),
         ]),
         SizedBox(height: 18),
-        Text('Testing build', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: _ink)),
+        Text('Testing build', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface)),
         SizedBox(height: 6),
         Text('This is a development build. Keep a backup, and check important totals against your bank.',
-          style: TextStyle(color: _muted, height: 1.45)),
+          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.45)),
       ],
     ),
   );
@@ -555,7 +555,7 @@ class _SettingsSection extends StatelessWidget {
   final List<Widget> items;
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-    Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: _ink)),
+    Text(title, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface)),
     const SizedBox(height: 8),
     Card(child: Column(children: [
       for (var i = 0; i < items.length; i++) ...[
