@@ -364,13 +364,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Column(
+        title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('My Finance'),
             Text('PERSONAL MONEY MANAGER', style: TextStyle(
               fontSize: 9, letterSpacing: 1.35, fontWeight: FontWeight.w700,
-              color: _muted,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             )),
           ],
         ),
@@ -426,13 +426,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 children: [
                   Row(
                     children: [
-                      const Text('MONTH OVERVIEW', style: TextStyle(
-                        color: _muted, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.1,
+                      Text('MONTH OVERVIEW', style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.1,
                       )),
                       const Spacer(),
                       IconButton(visualDensity: VisualDensity.compact, tooltip: 'Previous month',
                         onPressed: () => _moveMonth(-1), icon: const Icon(Icons.chevron_left_rounded)),
-                      Text(_monthLabel, style: const TextStyle(fontWeight: FontWeight.w800, color: _navy)),
+                      Text(_monthLabel, style: TextStyle(fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface)),
                       IconButton(visualDensity: VisualDensity.compact, tooltip: 'Next month',
                         onPressed: () => _moveMonth(1), icon: const Icon(Icons.chevron_right_rounded)),
                     ],
@@ -454,7 +454,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('INCOME MINUS EXPENSES', style: TextStyle(
+                        const Text('RECORDED NET CASH FLOW', style: TextStyle(
                           color: Color(0xFFD6E9ED), fontSize: 10,
                           fontWeight: FontWeight.w800, letterSpacing: 1.3,
                         )),
@@ -519,12 +519,12 @@ class _HomeScreenState extends State<HomeScreen> {
                                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 112),
                                   children: [
                                     Row(children: [
-                                      const Text('Recent transactions', style: TextStyle(
-                                        fontSize: 17, fontWeight: FontWeight.w800, color: _navy,
+                                      Text('Recent transactions', style: TextStyle(
+                                        fontSize: 17, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface,
                                       )),
                                       const Spacer(),
-                                      Text('${_entries.length} records', style: const TextStyle(
-                                        color: _muted, fontSize: 12, fontWeight: FontWeight.w600,
+                                      Text('${_entries.length} records', style: TextStyle(
+                                        color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12, fontWeight: FontWeight.w600,
                                       )),
                                     ]),
                                     const SizedBox(height: 10),
@@ -610,14 +610,14 @@ class _HomeScreenState extends State<HomeScreen> {
         decoration: BoxDecoration(color: color.withOpacity(0.10), borderRadius: BorderRadius.circular(14)),
         child: Icon(positive ? Icons.south_west_rounded : Icons.north_east_rounded, color: color, size: 20),
       ),
-      title: Text(e.category, style: const TextStyle(fontWeight: FontWeight.w700, color: _navy)),
+      title: Text(e.category, style: TextStyle(fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSurface)),
       subtitle: Text([e.date, if (e.note.isNotEmpty) e.note].join('  ·  '),
         maxLines: 1, overflow: TextOverflow.ellipsis,
-        style: const TextStyle(color: _muted, fontSize: 11)),
+        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 11)),
       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
         if (e.billFile.isNotEmpty)
-          const Padding(padding: EdgeInsets.only(right: 5),
-            child: Icon(Icons.receipt_long_rounded, size: 17, color: _muted)),
+          Padding(padding: const EdgeInsets.only(right: 5),
+            child: Icon(Icons.receipt_long_rounded, size: 17, color: Theme.of(context).colorScheme.onSurfaceVariant)),
         Text('${positive ? '+' : '−'} ${formatCents(e.amountCents)}',
           style: TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: 12)),
       ]),
@@ -633,13 +633,13 @@ class _HomeScreenState extends State<HomeScreen> {
           decoration: BoxDecoration(color: const Color(0xFFE5F3F3), borderRadius: BorderRadius.circular(22)),
           child: const Icon(Icons.account_balance_wallet_outlined, size: 34, color: _teal)),
         const SizedBox(height: 16),
-        const Text('Your month starts here', style: TextStyle(
-          color: _navy, fontSize: 18, fontWeight: FontWeight.w800)),
+        Text('Your month starts here', style: TextStyle(
+          color: Theme.of(context).colorScheme.onSurface, fontSize: 18, fontWeight: FontWeight.w800)),
         const SizedBox(height: 7),
         const Text(
           'Add your first income or expense to see your money clearly. You can also import eligible transactions from SMS.',
           textAlign: TextAlign.center,
-          style: TextStyle(color: _muted, height: 1.45, fontSize: 13),
+          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.45, fontSize: 13),
         ),
         const SizedBox(height: 18),
         FilledButton.icon(onPressed: _openForm, icon: const Icon(Icons.add_rounded),
