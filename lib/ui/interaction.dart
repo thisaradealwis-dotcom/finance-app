@@ -33,6 +33,8 @@ class _PressableSurfaceState extends State<PressableSurface>
   late final AnimationController _controller =
       AnimationController.unbounded(vsync: this, value: 1);
   bool _pressed = false;
+  bool _cancelledTap = false;
+  int? _activePointer;
 
   void _springTo(double target) {
     if (MediaQuery.maybeOf(context)?.disableAnimations ?? false) {
@@ -60,6 +62,30 @@ class _PressableSurfaceState extends State<PressableSurface>
     _springTo(1);
   }
 
+  void _pointerDown(PointerDownEvent event) {
+    if (_activePointer != null || !widget.enabled || widget.onPressed == null) return;
+    _activePointer = event.pointer;
+    _cancelledTap = false;
+    _pressIn();
+  }
+
+  void _pointerMove(PointerMoveEvent event) {
+    if (event.pointer != _activePointer || _cancelledTap) return;
+    final renderObject = context.findRenderObject();
+    if (renderObject is! RenderBox) return;
+    final local = renderObject.globalToLocal(event.position);
+    if (!(Offset.zero & renderObject.size).contains(local)) {
+      _cancelledTap = true;
+      _pressOut();
+    }
+  }
+
+  void _pointerFinish(int pointer) {
+    if (pointer != _activePointer) return;
+    _pressOut();
+    _activePointer = null;
+  }
+
   @override
   void didUpdateWidget(covariant PressableSurface oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -77,22 +103,29 @@ class _PressableSurfaceState extends State<PressableSurface>
     button: true,
     enabled: widget.enabled && widget.onPressed != null,
     label: widget.semanticLabel,
-    child: GestureDetector(
+    child: Listener(
       behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => _pressIn(),
-      onTapUp: (_) => _pressOut(),
-      onTapCancel: _pressOut,
-      onTap: widget.enabled ? widget.onPressed : null,
-      child: AnimatedBuilder(
-        animation: _controller,
-        child: Material(
-          color: Colors.transparent,
-          borderRadius: widget.borderRadius,
-          clipBehavior: Clip.antiAlias,
-          child: widget.child,
+      onPointerDown: _pointerDown,
+      onPointerMove: _pointerMove,
+      onPointerUp: (event) => _pointerFinish(event.pointer),
+      onPointerCancel: (event) => _pointerFinish(event.pointer),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapCancel: _pressOut,
+        onTap: () {
+          if (!_cancelledTap && widget.enabled) widget.onPressed?.call();
+        },
+        child: AnimatedBuilder(
+          animation: _controller,
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: widget.borderRadius,
+            clipBehavior: Clip.antiAlias,
+            child: widget.child,
+          ),
+          builder: (context, child) =>
+              Transform.scale(scale: _controller.value, child: child),
         ),
-        builder: (context, child) =>
-            Transform.scale(scale: _controller.value, child: child),
       ),
     ),
   );
