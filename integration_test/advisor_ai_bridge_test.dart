@@ -15,6 +15,13 @@ void main() {
       contains(gemini!['status']),
     );
     expect(gemini['available'], isA<bool>());
+    if (gemini['available'] == true) {
+      final output = await channel.invokeMethod<String>(
+        'geminiGenerate',
+        {'prompt': 'Return exactly {"intent":"unknown","category":""}.'},
+      );
+      expect(output, isNotEmpty);
+    }
 
     final liteRt = await channel.invokeMapMethod<String, dynamic>('liteRtStatus');
     expect(liteRt, isNotNull);
