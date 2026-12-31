@@ -187,6 +187,13 @@ class _RuleDialogState extends State<_RuleDialog> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.samples.isEmpty) {
+      return AlertDialog(
+        title: Text('How to read ${widget.sender}'),
+        content: const Text('Import at least one email from this sender before creating an extraction rule.'),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
+      );
+    }
     final sample = widget.samples.first;
     final reads = [for (final m in widget.samples) applyRule(_rule, m)].whereType<Object>().length;
     final found = applyRule(_rule, sample);
