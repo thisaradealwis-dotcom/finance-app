@@ -170,6 +170,10 @@ class AdvisorAiBridge(context: Context) {
         }
     }
 
+    fun modelImported() {
+        executor.execute { closeLiteRtEngine() }
+    }
+
     fun close() {
         try {
             // Queue native model cleanup after any in-flight inference.
