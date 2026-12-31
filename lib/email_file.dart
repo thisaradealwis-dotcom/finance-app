@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'email.dart';
 import 'entry.dart';
+import 'email_templates.dart';
 
 /// Reads the file made by tool/email_export/Code.gs in the user's own Google
 /// account. Nothing here goes online.
@@ -33,7 +34,7 @@ class EmailMessage {
       required this.verified});
   final String id;
 
-  /// 'receipt', 'bank' or 'new' (a sender the script was not told about).
+  /// 'receipt', 'bank', 'finance' or 'new'.
   final String kind;
   final String from;
   final String subject;
@@ -110,7 +111,7 @@ EmailFile? parseEmailFile(String text) {
     final body = raw['text'] ?? '';
 
     if (kind is! String ||
-        !{'receipt', 'bank', 'offer', 'new'}.contains(kind) ||
+        !{'receipt', 'bank', 'finance', 'offer', 'new'}.contains(kind) ||
         from is! String ||
         from.length > 254 ||
         !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(from) ||
@@ -134,11 +135,12 @@ EmailFile? parseEmailFile(String text) {
       continue;
     }
 
-    // Re-check the content locally. Unsafe messages are discarded, not shown
-    // to the review UI and never eligible for transaction creation.
-    // Subjects are user-visible metadata too. Reject credential or account
-    // details there just as strictly as in the message body.
-    if (!isSafeReceiptEmailText(subject) || !isSafeReceiptEmailText(body)) {
+    final safeSubject = redactSensitiveEmailIdentifiers(subject);
+    final safeBody = redactSensitiveEmailIdentifiers(body);
+
+    // Re-check content locally after redacting identifiers not needed for
+    // extraction. Credentials and security messages are still rejected.
+    if (!isSafeReceiptEmailText(safeSubject) || !isSafeReceiptEmailText(safeBody)) {
       markUnread(from);
       continue;
     }
@@ -147,22 +149,27 @@ EmailFile? parseEmailFile(String text) {
       id: id,
       kind: kind,
       from: from.toLowerCase(),
-      subject: subject,
+      subject: safeSubject,
       date: date,
-      text: body,
+      text: safeBody,
       verified: raw['verified'] == true,
     );
     kept.add(message);
 
-    final receipt = kind == 'receipt'
-        ? readReceipt(body, sender: message.from)
-        : null;
+    final analysis = analyzeEmailTemplate(
+      sender: message.from,
+      subject: message.subject,
+      text: message.text,
+      sourceId: message.id,
+      verified: message.verified,
+    );
+    final receipt = readReceipt(message.text, sender: message.from) ?? analysis?.receipt;
     if (receipt != null) {
       receipts[receipt.id] = FileReceipt(
         receipt,
         verified: message.verified,
       );
-    } else if (kind != 'new') {
+    } else if (kind != 'new' && analysis == null) {
       markUnread(message.from);
     }
   }
