@@ -11,6 +11,7 @@ import '../entry.dart';
 import '../due.dart';
 import '../files.dart';
 import '../matching.dart';
+import '../reminders.dart';
 import '../sms.dart';
 import '../store.dart';
 import 'senders_screen.dart';
@@ -643,7 +644,10 @@ class _EmailScreenState extends State<EmailScreen> {
           date: analysis.dueDate!,
           updatedAt: DateTime.now().millisecondsSinceEpoch,
         ));
-        _status = 'Bill reminder saved or already exists. It has not been recorded as a paid expense.';
+        final remindersSynced = await syncReminders(widget.store);
+        _status = remindersSynced
+            ? 'Bill reminder saved or already exists. It has not been recorded as a paid expense.'
+            : 'Bill saved, but phone reminders could not be updated. Check notification permissions.';
       });
 
   Widget _documentCard(EmailMessage message) {
