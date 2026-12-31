@@ -48,7 +48,7 @@ class FinancialQuestionService {
     if (_matches(query, [
       r'\btoday\b', r'\byesterday\b', r'\bdaily\b', r'\bper day\b',
       r'\bthis week\b', r'\blast week\b', r'\bweekly\b',
-      r'\bon \d{4}-\d{2}-\d{2}\b', r'\bin 20\d{2}\b',
+      r'\bon \d{4}-\d{2}-\d{2}\b', r'\bon \d{4} \d{2} \d{2}\b', r'\bin 20\d{2}\b',
       r'අද', r'ඊයේ', r'දිනපතා', r'இன்று', r'நேற்று', r'தினசரி',
       r'\bthis year\b', r'\blast year\b', r'\byear to date\b',
       r'\bthis quarter\b', r'\blast quarter\b',
@@ -74,7 +74,7 @@ class FinancialQuestionService {
     }
 
     if (_matches(query, [
-      r'\bupcoming bills?\b', r'\bbills? coming up\b', r'\bnext bills?\b', r'\bwhat bills? (?:are )?due\b',
+      r'\bupcoming bills?\b', r'\bbills? (?:are )?coming up\b', r'\bnext bills?\b', r'\bwhat bills? (?:are )?due\b',
       r'\bwhen (?:is|are) .* due\b', r'\bpayments? due\b',
       r'\bnext 30 days\b', r'\bupcoming payments?\b', r'\bdue soon\b', r'\bwhat should i pay\b', r'ගෙවිය යුතු', r'ඉදිරි ගෙවීම්', r'செலுத்த வேண்டிய',
     ])) {
