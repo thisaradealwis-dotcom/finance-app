@@ -276,6 +276,9 @@ class _EmailScreenState extends State<EmailScreen> {
     final amount = TextEditingController(text: formatCents(original.amountCents));
     var date = original.date;
     var moneyIn = original.moneyIn;
+    var category = moneyIn
+        ? (incomeCategories.contains(original.category) ? original.category : 'Other income')
+        : (expenseCategories.contains(original.category) ? original.category : 'Other');
     var senderConfirmed = item.verified;
     var dateConfirmed = false;
     var duplicateConfirmed = !_repeated.contains(original.id);
@@ -323,7 +326,22 @@ class _EmailScreenState extends State<EmailScreen> {
                       ButtonSegment(value: true, label: Text('Income'), icon: Icon(Icons.south_west)),
                     ],
                     selected: {moneyIn},
-                    onSelectionChanged: (values) => refresh(() => moneyIn = values.first),
+                    onSelectionChanged: (values) => refresh(() {
+                      moneyIn = values.first;
+                      category = moneyIn ? 'Other income' : 'Other';
+                    }),
+                  ),
+                  DropdownButtonFormField<String>(
+                    initialValue: category,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Category'),
+                    items: [
+                      for (final value in moneyIn ? incomeCategories : expenseCategories)
+                        DropdownMenuItem(value: value, child: Text(value)),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) refresh(() => category = value);
+                    },
                   ),
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,
@@ -371,7 +389,7 @@ class _EmailScreenState extends State<EmailScreen> {
                           amountCents: cents,
                           date: date,
                           shop: original.shop,
-                          category: original.category,
+                          category: category,
                           kind: original.kind,
                           cash: original.cash,
                           moneyIn: moneyIn,
