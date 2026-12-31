@@ -17,7 +17,7 @@ It then runs every hour. Statement PDFs are in **Finance Email → statements**;
 Use the `Code.gs` and `appsscript.json` files in this folder together. The app currently expects the `my-finance-email` **version 1** export (`finance-email.json`) and parses/approves each email on the phone. Do not replace this script with the separately supplied v3 `finance-records.json` / `recurring-bills.json` exporter: that is a different schema, defaults non-promotion records to expense, and can fall back to the email-received date when an extracted bill date is missing. It is not a drop-in replacement for this app.
 
 ## New senders
-New senders are found only when the subject says receipt, invoice, bill, statement or payment. Mail from personal addresses (gmail, yahoo and similar) is never picked up. Approve or reject each one in the app. To stop the script copying a rejected sender, label one of their emails **NRF** in Gmail (create the label once; a browser may be needed).
+New senders are found when the subject mentions receipt, invoice, bill, e-bill, statement, payment, renewal, premium, subscription, due, alert or policy. Mail from personal addresses (gmail, yahoo and similar) is never picked up. Approve or reject each one in the app. To stop the script copying a rejected sender, label one of their emails **NRF** in Gmail (create the label once; a browser may be needed).
 
 ## Optional cloud AI suggestions — disabled by default
 
