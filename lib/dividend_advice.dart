@@ -69,7 +69,9 @@ DividendAdvice? parseDividendAdvice(String text) {
     return null;
   }
 
-  final dateText = _labelValue(text, 'Value Date') ?? _labelValue(text, 'DATE') ?? _labelValue(text, 'Date');
+  final dateText = RegExp(r'(?im)^\s*Value Date\s*[:|]?\s*([^\r\n|]+)').firstMatch(text)?.group(1) ??
+      RegExp(r'(?im)^\s*DATE\s*[:|]?\s*([^\r\n|]+)').firstMatch(text)?.group(1) ??
+      RegExp(r'(?im)^\s*Date\s*[:|]?\s*([^\r\n|]+)').firstMatch(text)?.group(1);
   if (dateText == null) return null;
   final date = _adviceDate(dateText);
   if (date == null || date.isAfter(DateTime.now().add(const Duration(days: 1)))) return null;
