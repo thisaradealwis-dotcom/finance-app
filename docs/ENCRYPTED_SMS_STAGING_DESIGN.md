@@ -1,6 +1,6 @@
 # Encrypted SMS Staging and SQLCipher Access Boundary
 
-**Status:** Design proposal — encrypted staging is not implemented yet.  
+**Status:** Engineering blocker — encrypted staging is not implemented yet.  
 **Date:** 28 December 2026; governance updated 31 December 2026  
 **Owner:** ChatGPT owns the remaining SMS staging implementation, integration and QA. Claude's remaining ownership is limited to validation, maintenance and fixes for the merged Google Apps Script importer in PR #48.  
 **Authority:** The Product Owner's 31 December instruction authorises safe remaining implementation and testing. It does not authorise production schema migrations, PR merges, releases, publishing, deployment, signing-key changes or destructive operations.
