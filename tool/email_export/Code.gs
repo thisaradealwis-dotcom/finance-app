@@ -289,7 +289,7 @@ function luhnCard_(value) {
 
 function hideNumbers_(text) {
   // Redact labelled personal identifiers before exporting message text.
-  text = text.replace(/\b(?:from\s+)?account\s*(?:number|no\.?|#)?\s*[|:#-]?\s*["']?([\d/ -]{6,24})/gi,
+  text = text.replace(/\b(?:from\s+)?(?:account|a\/c|acct)\s*(?:number|no\.?|#)?\s*[|:#-]?\s*["']?([\d/ -]{6,24})/gi,
     function (whole, number) {
       var digits = number.replace(/\D/g, '');
       return digits.length < 6 ? whole : 'account ****' + digits.slice(-4);
