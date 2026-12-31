@@ -376,7 +376,12 @@ class _EntryFormState extends State<EntryForm> {
                 controller: _amount,
                 autofocus: widget.entry == null,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: 'Amount (LKR)'),
+                decoration: InputDecoration(
+                  labelText: _isIncome ? 'Net amount received (LKR)' : 'Amount (LKR)',
+                  helperText: _isIncome
+                      ? 'Enter cash received after tax. Add tax deducted separately; tax reporting calculates gross income as net plus tax.'
+                      : null,
+                ),
                 validator: (v) {
                   final cents = parseCents(v ?? '');
                   return cents == null || cents <= 0
@@ -412,9 +417,6 @@ class _EntryFormState extends State<EntryForm> {
                     final tax = parseCents(v!);
                     if (tax == null) return 'Enter a valid amount';
                     final income = parseCents(_amount.text);
-                    if (income != null && tax > income) {
-                      return 'Tax cannot exceed the income amount';
-                    }
                     return null;
                   },
                 ),
