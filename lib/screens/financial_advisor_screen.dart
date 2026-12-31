@@ -24,6 +24,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
   AdvisorModelProvider _selectedModelProvider = AdvisorModelProvider.geminiNano;
   Map<String, dynamic> _aiStatus = {};
   bool _aiBusy = false;
+  bool _geminiTelemetryAcknowledged = false;
 
   @override
   void initState() {
@@ -56,18 +57,23 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
 
   Future<void> _refreshAiStatus() async {
     try {
-      final values = await Future.wait([
-        _advisorAi.checkStatus(AdvisorModelProvider.geminiNano),
-        _advisorAi.checkStatus(AdvisorModelProvider.liteRtLm),
-      ]);
+      // LiteRT-LM is fully local. Do not even query AICore until the user
+      // acknowledges ML Kit's diagnostics/usage-metrics disclosure.
+      final liteRt = await _advisorAi.checkStatus(AdvisorModelProvider.liteRtLm);
+      final gemini = _geminiTelemetryAcknowledged
+          ? await _advisorAi.checkStatus(AdvisorModelProvider.geminiNano)
+          : const AdvisorModelAvailability(
+              status: 'consent_required',
+              available: false,
+            );
       if (!mounted) return;
       setState(() {
         _aiStatus = {
-          'gemini': {'status': values[0].status, 'available': values[0].available},
+          'gemini': {'status': gemini.status, 'available': gemini.available},
           'liteRt': {
-            'status': values[1].status,
-            'available': values[1].available,
-            'modelBytes': values[1].modelBytes,
+            'status': liteRt.status,
+            'available': liteRt.available,
+            'modelBytes': liteRt.modelBytes,
           },
         };
       });
@@ -77,6 +83,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
   }
 
   Future<void> _downloadGemini() async {
+    if (!_geminiTelemetryAcknowledged) return;
     setState(() => _aiBusy = true);
     try {
       await _advisorAi.downloadGeminiNano();
@@ -223,7 +230,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
                   child: ListTile(
                     leading: Icon(Icons.phonelink_lock_outlined),
                     title: Text('Private, on-device analysis'),
-                    subtitle: Text('Gemini Nano or an imported LiteRT-LM model may interpret the question on this phone. Only the question text is sent to the local model; financial calculations use the local ledger and deterministic rules. No cloud AI is used.'),
+                    subtitle: Text('The question and model response are processed on this phone; financial records are never added to model prompts. Gemini Nano uses Google AICore and requires a separate diagnostics opt-in. LiteRT-LM runs locally with an imported model. Financial calculations remain deterministic.'),
                   ),
                 ),
                 _aiAvailabilityCard(),
@@ -336,6 +343,28 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text('On-device AI engines', style: TextStyle(fontWeight: FontWeight.w800)),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Allow Gemini Nano on this device'),
+              subtitle: const Text(
+                'Gemini Nano processes the question locally. ML Kit may send Google diagnostics and usage metrics (device/app details, identifiers, latency, input/output size and error codes). It does not send the question or financial records. AICore may contact Google for model downloads and updates. This choice is required before the app checks or uses Gemini Nano.',
+              ),
+              value: _geminiTelemetryAcknowledged,
+              onChanged: _aiBusy
+                  ? null
+                  : (enabled) {
+                      setState(() {
+                        _geminiTelemetryAcknowledged = enabled;
+                        if (!enabled) {
+                          _aiStatus['gemini'] = {
+                            'status': 'consent_required',
+                            'available': false,
+                          };
+                        }
+                      });
+                      _refreshAiStatus();
+                    },
+            ),
             const SizedBox(height: 6),
             DropdownButtonFormField<AdvisorModelProvider>(
               value: _selectedModelProvider,
@@ -386,7 +415,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
               ],
             ),
             const Text(
-              'Gemini Nano depends on device support. LiteRT-LM requires a compatible .litertlm file from a trusted source; the app test-runs it locally before accepting it. Imported models are stored in private app storage. If neither is available, the deterministic Advisor still works.',
+              'Gemini Nano is available only on supported AICore devices and only after the diagnostics opt-in above. LiteRT-LM requires a compatible .litertlm file from a trusted source; the app test-runs it locally before accepting it. Imported models are stored in private app storage. If neither is available, the deterministic Advisor still works.',
               style: TextStyle(fontSize: 12, color: Colors.blueGrey),
             ),
           ],
