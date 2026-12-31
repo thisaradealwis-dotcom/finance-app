@@ -76,16 +76,6 @@ class _EmailScreenState extends State<EmailScreen> {
         await _check();
       });
 
-  Future<void> _addSafe() => _run(() async {
-        final safe = [
-          for (final r in _receipts)
-            if (_warning(r) == null) r.receipt.toEntry()
-        ];
-        final added = await widget.store.saveNewEntries(safe);
-        _status = 'Added $added records.';
-        await _check();
-      });
-
   /// An approved sender no rule reads: the user types the amount.
   Future<void> _typeAmount(EmailMessage m) async {
     var typed = '';
@@ -550,9 +540,6 @@ class _EmailScreenState extends State<EmailScreen> {
       TextButton(
           onPressed: _busy ? null : _senders,
           child: Text(_waiting > 0 ? 'Senders awaiting approval: $_waiting. Review' : 'Email senders')),
-      if (file != null && _receipts.any((r) => _warning(r) == null))
-        FilledButton.tonal(
-            onPressed: _busy ? null : _addSafe, child: const Text('Add all safe receipts')),
       for (final r in _receipts) _card(r),
       for (final m in _manual)
         ListTile(
