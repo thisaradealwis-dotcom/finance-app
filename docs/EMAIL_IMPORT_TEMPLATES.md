@@ -69,6 +69,7 @@ Password-protected statement PDFs must be opened with a password supplied by the
 5. ComBank bill-payment status emails may omit amount and date; the app waits for a bank statement/debit match.
 6. Email payment confirmations are not yet automatically reconciled to every corresponding bill reminder. The user can review and mark bills paid through the bill workflow.
 7. Dividend PDF import records net cash as the income amount and AIT separately; tax reporting adds withheld tax back to calculate gross investment income. Dividends are not taxable by default because tax treatment can depend on final-withholding status and the user's circumstances.
+8. No reliable salary-credit email format was found in the selected historical sample. Salary and other bank-credit income should be imported from bank statements or entered manually until a real bank credit-notification template is observed.
 
 ## Privacy boundary
 
