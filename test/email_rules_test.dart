@@ -83,6 +83,29 @@ void main() {
     expect(sorted.waiting, isEmpty);
   });
 
+
+  test('approved custom rules can extend a known sender when its template changes', () {
+    const sender = 'web.jms@keells.com';
+    const custom = SenderRule(
+      amountLabel: 'Amount to settle',
+      dateLabel: 'Paid on',
+      shop: 'Keells',
+    );
+    final message = mail(
+      'Amount to settle LKR 1,250.00 Paid on 5 March 2026',
+      from: sender,
+      kind: 'finance',
+    );
+    final sorted = sortEmail(
+      fileOf([message]),
+      SenderChoices(status: {sender: approved}, rules: {sender: custom}),
+    );
+    expect(sorted.receipts, hasLength(1));
+    expect(sorted.receipts.single.receipt.amountCents, 125000);
+    expect(sorted.manual, isEmpty);
+    expect(sorted.waiting, isEmpty);
+  });
+
   test('unverified senders cannot use automatic reading rules', () {
     final unverified = EmailMessage(
       id: 'm2',
@@ -117,7 +140,7 @@ void main() {
     expect(receipt.toEntry().isIncome, isTrue);
   });
 
-  test('known bank senders also wait for approval', () {
+  test('unknown bank senders wait for approval', () {
     final bank = mail('Your statement is ready', kind: 'bank', from: 'bank@example.test');
     expect(sortEmail(fileOf([bank]), SenderChoices()).waiting, {'bank@example.test': 1});
   });
