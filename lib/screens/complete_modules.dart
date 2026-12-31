@@ -195,27 +195,32 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                           separatorBuilder: (_, __) => const SizedBox(height: 8),
                           itemBuilder: (context, i) {
                             final e = rows[i];
-                            return Card(child: ListTile(
-                              leading: CircleAvatar(
-                                backgroundColor: e.isIncome ? const Color(0xFFE6F4ED) : const Color(0xFFFFEEEE),
-                                child: Icon(e.isIncome ? Icons.south_west_rounded : Icons.north_east_rounded,
-                                  color: e.isIncome ? const Color(0xFF16845B) : const Color(0xFFC45151)),
-                              ),
-                              title: Text(e.category, style: const TextStyle(fontWeight: FontWeight.w700)),
-                              subtitle: Text('${e.date}${e.note.isEmpty ? '' : ' · ${e.note}'}',
-                                maxLines: 2, overflow: TextOverflow.ellipsis),
-                              trailing: PopupMenuButton<String>(
-                                onSelected: (v) => v == 'edit' ? _edit(e) : _delete(e),
-                                itemBuilder: (_) => const [
-                                  PopupMenuItem(value: 'edit', child: Text('Edit')),
-                                  PopupMenuItem(value: 'delete', child: Text('Delete')),
-                                ],
-                              ),
-                              isThreeLine: e.note.isNotEmpty,
-                              titleAlignment: ListTileTitleAlignment.center,
-                              dense: false,
-                              onTap: () => e.billFile.isNotEmpty ? _viewBill(e) : _edit(e),
-                            ));
+                            return PressableSurface(
+                              onPressed: () => e.billFile.isNotEmpty ? _viewBill(e) : _edit(e),
+                              haptic: true,
+                              borderRadius: BorderRadius.circular(20),
+                              child: Card(child: ListTile(
+                                minVerticalPadding: 10,
+                                leading: CircleAvatar(
+                                  backgroundColor: e.isIncome ? const Color(0xFFE6F4ED) : const Color(0xFFFFEEEE),
+                                  child: Icon(e.isIncome ? Icons.south_west_rounded : Icons.north_east_rounded,
+                                    color: e.isIncome ? const Color(0xFF16845B) : const Color(0xFFC45151)),
+                                ),
+                                title: Text(e.category, style: const TextStyle(fontWeight: FontWeight.w700)),
+                                subtitle: Text('${e.date}${e.note.isEmpty ? '' : ' · ${e.note}'}',
+                                  maxLines: 2, overflow: TextOverflow.ellipsis),
+                                trailing: PopupMenuButton<String>(
+                                  onSelected: (v) => v == 'edit' ? _edit(e) : _delete(e),
+                                  itemBuilder: (_) => const [
+                                    PopupMenuItem(value: 'edit', child: Text('Edit')),
+                                    PopupMenuItem(value: 'delete', child: Text('Delete')),
+                                  ],
+                                ),
+                                isThreeLine: e.note.isNotEmpty,
+                                titleAlignment: ListTileTitleAlignment.center,
+                                dense: false,
+                              )),
+                            );
                           },
                         ),
                 ),
