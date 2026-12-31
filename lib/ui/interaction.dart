@@ -124,6 +124,16 @@ class _FinanceSkeletonState extends State<FinanceSkeleton>
   @override
   Widget build(BuildContext context) {
     final base = Theme.of(context).colorScheme.surfaceContainerHighest;
+    if (MediaQuery.maybeOf(context)?.disableAnimations ?? false) {
+      return Container(
+        width: widget.width,
+        height: widget.height,
+        decoration: BoxDecoration(
+          color: base,
+          borderRadius: BorderRadius.circular(9),
+        ),
+      );
+    }
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, _) => Container(
