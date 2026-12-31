@@ -166,7 +166,14 @@ SortedEmail sortEmail(EmailFile file, SenderChoices choices) {
   for (final m in file.messages) {
     final status = choices.status[m.from];
     if (status == rejected) continue;
-    if (m.kind == 'receipt' && readReceipt(m.text, sender: m.from) != null) continue;
+    if (m.kind == 'receipt' &&
+        (m.from == pickMeSender || m.from == iPaySender)) {
+      if (readReceipt(m.text, sender: m.from) != null) continue;
+      // Known receipt senders with an unfamiliar template or unreadable date
+      // go to manual amount/date/direction review, not the sender-approval queue.
+      sorted.manual.add(m);
+      continue;
+    }
     if (status != approved) {
       sorted.waiting[m.from] = (sorted.waiting[m.from] ?? 0) + 1;
       continue;
