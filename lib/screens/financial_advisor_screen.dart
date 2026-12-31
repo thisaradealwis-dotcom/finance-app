@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../ai/advisor_ai_service.dart';
 import '../ai/financial_intelligence.dart';
 import '../ai/financial_intelligence_v2.dart';
 import '../ai/financial_question_service.dart';
@@ -20,7 +21,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
   late Future<_AdvisorData> _data;
   final _question = TextEditingController();
   String? _answer;
-  static const MethodChannel _aiChannel = MethodChannel('finance/advisor_ai');
+  final _advisorAi = const AdvisorAiService();
   Map<String, dynamic> _aiStatus = {};
   bool _aiBusy = false;
 
@@ -56,14 +57,18 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
   Future<void> _refreshAiStatus() async {
     try {
       final values = await Future.wait([
-        _aiChannel.invokeMapMethod<String, dynamic>('geminiStatus'),
-        _aiChannel.invokeMapMethod<String, dynamic>('liteRtStatus'),
+        _advisorAi.checkStatus(AdvisorModelProvider.geminiNano),
+        _advisorAi.checkStatus(AdvisorModelProvider.liteRtLm),
       ]);
       if (!mounted) return;
       setState(() {
         _aiStatus = {
-          'gemini': values[0] ?? <String, dynamic>{'status': 'unknown'},
-          'liteRt': values[1] ?? <String, dynamic>{'status': 'unknown'},
+          'gemini': {'status': values[0].status, 'available': values[0].available},
+          'liteRt': {
+            'status': values[1].status,
+            'available': values[1].available,
+            'modelBytes': values[1].modelBytes,
+          },
         };
       });
     } catch (_) {
@@ -74,7 +79,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
   Future<void> _downloadGemini() async {
     setState(() => _aiBusy = true);
     try {
-      await _aiChannel.invokeMethod<dynamic>('geminiDownload');
+      await _advisorAi.downloadGeminiNano();
     } catch (_) {
       // The deterministic Advisor remains available if AICore is unavailable.
     } finally {
@@ -88,9 +93,9 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
   Future<void> _pickLiteRtModel() async {
     setState(() => _aiBusy = true);
     try {
-      await _aiChannel.invokeMethod<dynamic>('pickLiteRtModel');
+      await _advisorAi.importLiteRtModel();
     } catch (_) {
-      // A missing model never blocks the rule-based Advisor.
+      // A missing model never blocks the deterministic Advisor.
     } finally {
       if (mounted) {
         setState(() => _aiBusy = false);
@@ -100,105 +105,61 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
   }
 
   Future<void> _ask(_AdvisorData data) async {
-    final originalQuestion = _question.text.trim();
-    if (originalQuestion.isEmpty || _aiBusy) return;
-    setState(() {
-      _aiBusy = true;
-      _answer = 'Understanding your question on this device…';
-    });
-
-    String? intent;
-    String? backend;
-    final prompt = _intentPrompt(originalQuestion);
-    try {
-      final gemini = _aiStatus['gemini'] as Map<String, dynamic>? ?? {};
-      final liteRt = _aiStatus['liteRt'] as Map<String, dynamic>? ?? {};
-      String? response;
-      if (gemini['available'] == true) {
-        try {
-          response = await _aiChannel.invokeMethod<String>(
-            'geminiGenerate',
-            {'prompt': prompt},
-          );
-          intent = _extractIntent(response ?? '');
-          if (intent != null) backend = 'Gemini Nano';
-        } catch (_) {
-          // Try the imported local model before falling back to rules.
-        }
-      }
-      if (intent == null && liteRt['available'] == true) {
-        try {
-          response = await _aiChannel.invokeMethod<String>(
-            'liteRtGenerate',
-            {'prompt': prompt},
-          );
-          intent = _extractIntent(response ?? '');
-          if (intent != null) backend = 'LiteRT-LM';
-        } catch (_) {
-          // The deterministic parser remains the final fallback.
-        }
-      }
-    } catch (_) {
-      // Fall back to the local deterministic parser if an on-device model fails.
-    }
-
-    final routedQuestion = _questionForIntent(intent, originalQuestion);
-    final answer = const FinancialQuestionService().answer(
-      routedQuestion,
+    final question = _question.text.trim();
+    if (question.isEmpty || _aiBusy) return;
+    final service = const FinancialQuestionService();
+    var answer = service.answer(
+      question,
       data.basic,
       advanced: data.advanced,
     );
-    if (!mounted) return;
-    setState(() {
-      _answer = backend == null
-          ? answer
-          : '$answer\n\nQuestion intent interpreted locally by $backend. Financial calculations remain deterministic.';
-      _aiBusy = false;
-    });
+
+    // Prefer fast deterministic understanding. Invoke a local language model
+    // only when the rule parser cannot safely identify the user's intent.
+    if (answer.startsWith('I could not confidently match')) {
+      setState(() {
+        _aiBusy = true;
+        _answer = 'Interpreting your question on this device…';
+      });
+      try {
+        final gemini = _aiStatus['gemini'] as Map<String, dynamic>? ?? {};
+        final liteRt = _aiStatus['liteRt'] as Map<String, dynamic>? ?? {};
+        final provider = gemini['available'] == true
+            ? AdvisorModelProvider.geminiNano
+            : liteRt['available'] == true
+                ? AdvisorModelProvider.liteRtLm
+                : null;
+        if (provider != null) {
+          final output = await _advisorAi.classifyQuestion(provider, question);
+          final canonical = AdvisorAiService.canonicalQuestion(
+            output,
+            data.basic.categoryExpenseCents.keys,
+          );
+          if (canonical != null) {
+            answer = service.answer(
+              canonical,
+              data.basic,
+              advanced: data.advanced,
+            );
+            final modelName = provider == AdvisorModelProvider.geminiNano
+                ? 'Gemini Nano'
+                : 'LiteRT-LM';
+            answer = '$answer\\n\\nQuestion intent interpreted locally by $modelName. Financial calculations remain deterministic.';
+          } else {
+            answer = '$answer\\n\\nThe on-device model could not map the question to a supported topic. Try a clearer question or another wording.';
+          }
+        } else {
+          answer = '$answer\\n\\nNo supported on-device model is ready. The deterministic Advisor remains available for recognised questions.';
+        }
+      } catch (_) {
+        answer = '$answer\\n\\nThe on-device model is unavailable or failed. The deterministic Advisor remains available.';
+      } finally {
+        if (mounted) setState(() => _aiBusy = false);
+      }
+    }
+
+    if (mounted) setState(() => _answer = answer);
   }
-
-  String _intentPrompt(String question) => '''
-Classify the user's question for a private personal-finance app.
-Do not answer it and do not calculate any financial values.
-Return exactly one JSON object with one key named "intent".
-Allowed values: overdue, upcoming_bills, transfers, recurring, unusual, debt,
-forecast, spending_trend, last_month, this_month, category_spending,
-largest_category, income, expenses, cashflow, unknown.
-Use unknown if the question is ambiguous or outside these intents.
-Question: ${question.substring(0, question.length > 500 ? 500 : question.length)}
-''';
-
-  String? _extractIntent(String response) {
-    const allowed = {
-      'overdue', 'upcoming_bills', 'transfers', 'recurring', 'unusual',
-      'debt', 'forecast', 'spending_trend', 'last_month', 'this_month',
-      'category_spending', 'largest_category', 'income', 'expenses',
-      'cashflow', 'unknown',
-    };
-    final match = RegExp(r'"intent"\s*:\s*"([a-z_]+)"', caseSensitive: false)
-        .firstMatch(response);
-    final value = match?.group(1)?.toLowerCase();
-    return value != null && allowed.contains(value) ? value : null;
-  }
-
-  String _questionForIntent(String? intent, String original) => switch (intent) {
-        'overdue' => 'overdue',
-        'upcoming_bills' => 'upcoming bills',
-        'transfers' => 'transfers',
-        'recurring' => 'recurring payments',
-        'unusual' => 'unusual transactions',
-        'debt' => 'debt',
-        'forecast' => 'forecast',
-        'spending_trend' => 'spending trend',
-        'last_month' => 'last month',
-        'this_month' => 'this month',
-        'largest_category' => 'largest category',
-        'income' => 'income',
-        'expenses' => 'expenses',
-        'cashflow' => 'cash flow',
-        'category_spending' => original,
-        _ => original,
-      };
 
   @override
   void dispose() {
