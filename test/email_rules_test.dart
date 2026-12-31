@@ -30,6 +30,20 @@ void main() {
     expect(applyRule(const SenderRule(amountLabel: ''), mail('5.00')), isNull);
   });
 
+  test('reads the transaction date from the email subject when needed', () {
+    final message = EmailMessage(
+      id: 'subject-date',
+      kind: 'new',
+      from: 'bills@shop.example',
+      subject: 'Paid on 05/03/2026',
+      date: '2026-03-06',
+      text: 'Total paid LKR 1,234.00',
+      verified: true,
+    );
+    final receipt = applyRule(rule, message)!;
+    expect(receipt.toEntry().date, '2026-03-05');
+  });
+
   test('does not substitute email received date when transaction date is missing', () {
     const noDateRule = SenderRule(amountLabel: 'Total paid');
     expect(
