@@ -20,6 +20,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
   late Future<_AdvisorData> _data;
   final _question = TextEditingController();
   String? _answer;
+  String? _lastQuestion;
   final _advisorAi = const AdvisorAiService();
   AdvisorModelProvider _selectedModelProvider = AdvisorModelProvider.geminiNano;
   Map<String, dynamic> _aiStatus = {};
@@ -130,6 +131,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
       question,
       data.basic,
       advanced: data.advanced,
+      previousQuestion: _lastQuestion,
     );
 
     // Prefer fast deterministic understanding. Invoke a local language model
@@ -166,6 +168,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
               canonical,
               data.basic,
               advanced: data.advanced,
+              previousQuestion: _lastQuestion,
             );
             final modelName = provider == AdvisorModelProvider.geminiNano
                 ? 'Gemini Nano'
@@ -184,7 +187,14 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
       }
     }
 
-    if (mounted) setState(() => _answer = answer);
+    if (mounted) {
+      setState(() {
+        _answer = answer;
+        if (!answer.startsWith('I could not confidently match')) {
+          _lastQuestion = question;
+        }
+      });
+    }
   }
 
   @override
