@@ -33,10 +33,15 @@ def run(args: list[str], *, timeout: int = 120, check: bool = True,
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             )
             output = result.stdout or ""
-            if result.returncode == 0 or (
-                "Unable to connect to adb daemon" not in output
-                and "daemon not running" not in output.lower()
-            ):
+            daemon_lost = (
+                "Unable to connect to adb daemon" in output
+                or "daemon not running" in output.lower()
+            )
+            device_offline = (
+                "device offline" in output.lower()
+                or "no devices/emulators found" in output.lower()
+            )
+            if result.returncode == 0 or not (daemon_lost or device_offline):
                 if not capture and output:
                     print(output, end="")
                 if check and result.returncode != 0:
@@ -45,8 +50,18 @@ def run(args: list[str], *, timeout: int = 120, check: bool = True,
                     )
                 return result
             if attempt < 3:
+                if daemon_lost:
+                    subprocess.run(
+                        ["adb", "start-server"], text=True, timeout=15, check=False,
+                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                    )
+                else:
+                    subprocess.run(
+                        ["adb", "reconnect", "offline"], text=True, timeout=15,
+                        check=False, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                    )
                 subprocess.run(
-                    ["adb", "start-server"], text=True, timeout=15, check=False,
+                    ADB + ["wait-for-device"], text=True, timeout=30, check=False,
                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 )
                 time.sleep(2)
