@@ -115,19 +115,29 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
       final liteRt = _aiStatus['liteRt'] as Map<String, dynamic>? ?? {};
       String? response;
       if (gemini['available'] == true) {
-        response = await _aiChannel.invokeMethod<String>(
-          'geminiGenerate',
-          {'prompt': prompt},
-        );
-        backend = 'Gemini Nano';
-      } else if (liteRt['available'] == true) {
-        response = await _aiChannel.invokeMethod<String>(
-          'liteRtGenerate',
-          {'prompt': prompt},
-        );
-        backend = 'LiteRT-LM';
+        try {
+          response = await _aiChannel.invokeMethod<String>(
+            'geminiGenerate',
+            {'prompt': prompt},
+          );
+          intent = _extractIntent(response ?? '');
+          if (intent != null) backend = 'Gemini Nano';
+        } catch (_) {
+          // Try the imported local model before falling back to rules.
+        }
       }
-      intent = _extractIntent(response ?? '');
+      if (intent == null && liteRt['available'] == true) {
+        try {
+          response = await _aiChannel.invokeMethod<String>(
+            'liteRtGenerate',
+            {'prompt': prompt},
+          );
+          intent = _extractIntent(response ?? '');
+          if (intent != null) backend = 'LiteRT-LM';
+        } catch (_) {
+          // The deterministic parser remains the final fallback.
+        }
+      }
     } catch (_) {
       // Fall back to the local deterministic parser if an on-device model fails.
     }
@@ -142,7 +152,7 @@ class _FinancialAdvisorScreenState extends State<FinancialAdvisorScreen> {
     setState(() {
       _answer = backend == null
           ? answer
-          : '$answer\\n\\nQuestion intent interpreted locally by $backend. Financial calculations remain deterministic.';
+          : '$answer\n\nQuestion intent interpreted locally by $backend. Financial calculations remain deterministic.';
       _aiBusy = false;
     });
   }
@@ -165,7 +175,7 @@ Question: ${question.substring(0, question.length > 500 ? 500 : question.length)
       'category_spending', 'largest_category', 'income', 'expenses',
       'cashflow', 'unknown',
     };
-    final match = RegExp(r'"intent"\\s*:\\s*"([a-z_]+)"', caseSensitive: false)
+    final match = RegExp(r'"intent"\s*:\s*"([a-z_]+)"', caseSensitive: false)
         .firstMatch(response);
     final value = match?.group(1)?.toLowerCase();
     return value != null && allowed.contains(value) ? value : null;
