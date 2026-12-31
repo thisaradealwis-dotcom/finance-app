@@ -79,8 +79,11 @@ class Receipt {
 String redactSensitiveEmailIdentifiers(String text) {
   var value = text;
   value = value.replaceAllMapped(
-    RegExp(r'\b(?:from\s+)?account\s*(?:number|no\.?|#)?\s*[:#-]?\s*["\x27]?(\d{6,18})', caseSensitive: false),
-    (m) => 'account ****' + m.group(1)!.substring(m.group(1)!.length - 4),
+    RegExp(r'\b(?:from\s+)?account\s*(?:number|no\.?|#)?\s*[:#-]?\s*["\x27]?([\d/ -]{6,24})', caseSensitive: false),
+    (m) {
+      final digits = m.group(1)!.replaceAll(RegExp(r'\D'), '');
+      return digits.length < 6 ? m.group(0)! : 'account ****' + digits.substring(digits.length - 4);
+    },
   );
   value = value.replaceAllMapped(
     RegExp(r'\b(?:mobile|phone|contact)\s*(?:number|no\.?)?\s*[:#-]?\s*["\x27]?(\d{9,12})', caseSensitive: false),
