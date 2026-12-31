@@ -65,6 +65,7 @@ class _PressableSurfaceState extends State<PressableSurface>
     // the test/device scheduler starts the ticker at the end of a frame.
     _controller.stop();
     _controller.value = widget.scale;
+    setState(() {});
     if (widget.haptic) HapticFeedback.selectionClick();
   }
 
@@ -72,6 +73,7 @@ class _PressableSurfaceState extends State<PressableSurface>
     if (!_pressed) return;
     _pressed = false;
     _springTo(1);
+    setState(() {});
   }
 
   void _pointerDown(PointerDownEvent event) {
@@ -141,7 +143,10 @@ class _PressableSurfaceState extends State<PressableSurface>
               child: widget.child,
             ),
             builder: (context, child) =>
-                Transform.scale(scale: _controller.value, child: child),
+                Transform.scale(
+                  scale: _pressed ? widget.scale : _controller.value,
+                  child: child,
+                ),
           ),
         ),
       ),
