@@ -23,6 +23,40 @@ PACKAGE = "com.thisara.finance_app"
 
 def run(args: list[str], *, timeout: int = 120, check: bool = True,
         capture: bool = False) -> subprocess.CompletedProcess[str]:
+    # The emulator action can lose its host ADB server while booting. Retry
+    # only that infrastructure failure; do not mask real device/test errors.
+    if args and args[0] == "adb":
+        result: subprocess.CompletedProcess[str] | None = None
+        for attempt in range(4):
+            result = subprocess.run(
+                args, text=True, timeout=timeout, check=False,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            )
+            output = result.stdout or ""
+            if result.returncode == 0 or (
+                "Unable to connect to adb daemon" not in output
+                and "daemon not running" not in output.lower()
+            ):
+                if not capture and output:
+                    print(output, end="")
+                if check and result.returncode != 0:
+                    raise subprocess.CalledProcessError(
+                        result.returncode, args, output=output
+                    )
+                return result
+            if attempt < 3:
+                subprocess.run(
+                    ["adb", "start-server"], text=True, timeout=15, check=False,
+                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                )
+                time.sleep(2)
+        assert result is not None
+        if check:
+            raise subprocess.CalledProcessError(
+                result.returncode, args, output=result.stdout
+            )
+        return result
+
     return subprocess.run(
         args, text=True, timeout=timeout, check=check,
         stdout=subprocess.PIPE if capture else None,
@@ -60,6 +94,8 @@ def main() -> int:
     wait_for_boot()
     run(ADB + ["shell", "locksettings", "set-pin", "1234"])
     run(ADB + ["shell", "locksettings", "verify", "--old", "1234"])
+    run(["adb", "start-server"])
+    run(ADB + ["wait-for-device"])
     run(ADB + ["logcat", "-c"])
     run(ADB + ["install", "-r", "build/app/outputs/flutter-apk/app-release.apk"])
     run(ADB + ["shell", "am", "force-stop", PACKAGE])
@@ -75,6 +111,8 @@ def main() -> int:
 
     log_path = Path(tempfile.gettempdir()) / "finance-emulator-logcat.txt"
     with log_path.open("w", encoding="utf-8") as log_file:
+        run(["adb", "start-server"])
+        run(ADB + ["wait-for-device"])
         logcat = subprocess.Popen(ADB + ["logcat", "-v", "threadtime"],
                                   stdout=log_file, stderr=subprocess.STDOUT,
                                   text=True)
