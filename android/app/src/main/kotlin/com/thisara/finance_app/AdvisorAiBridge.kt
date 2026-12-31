@@ -175,7 +175,16 @@ class AdvisorAiBridge(context: Context) {
     fun validateImportedModel(): Boolean {
         val future = executor.submit<Boolean> {
             runBlocking {
-                ensureLiteRtEngine()
+                val engine = ensureLiteRtEngine()
+                val config = ConversationConfig(
+                    systemInstruction = Contents.of(
+                        "You are validating a local text model. Return a short plain-text response."
+                    )
+                )
+                val output = engine.createConversation(config).use { conversation ->
+                    conversation.sendMessage("Reply with the word READY.").toString()
+                }
+                check(output.isNotBlank()) { "The model returned an empty validation response." }
                 true
             }
         }
