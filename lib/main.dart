@@ -148,12 +148,15 @@ class FinanceApp extends StatelessWidget {
           elevation: 0,
           titleTextStyle: TextStyle(color: ink, fontSize: 21, fontWeight: FontWeight.w800),
         ),
+        dialogTheme: DialogThemeData(
+          shape: ContinuousRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        ),
         cardTheme: CardThemeData(
           color: Colors.white,
           elevation: 1,
           shadowColor: const Color(0x100D2638),
           margin: EdgeInsets.zero,
-          shape: RoundedRectangleBorder(
+          shape: ContinuousRectangleBorder(
             borderRadius: BorderRadius.circular(20),
             side: const BorderSide(color: Color(0xFFE9EEF3)),
           ),
@@ -180,7 +183,7 @@ class FinanceApp extends StatelessWidget {
           style: FilledButton.styleFrom(
             minimumSize: const Size.fromHeight(52),
             tapTargetSize: MaterialTapTargetSize.padded,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            shape: ContinuousRectangleBorder(borderRadius: BorderRadius.circular(16)),
             textStyle: const TextStyle(fontWeight: FontWeight.w700),
           ),
         ),
@@ -215,12 +218,15 @@ class FinanceApp extends StatelessWidget {
           foregroundColor: Color(0xFFF1F5F8),
           elevation: 0,
         ),
+        dialogTheme: DialogThemeData(
+          shape: ContinuousRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        ),
         cardTheme: CardThemeData(
           color: const Color(0xFF18232B),
           elevation: 1,
           shadowColor: Colors.black26,
           margin: EdgeInsets.zero,
-          shape: RoundedRectangleBorder(
+          shape: ContinuousRectangleBorder(
             borderRadius: BorderRadius.circular(20),
             side: const BorderSide(color: Color(0xFF2B3943)),
           ),
