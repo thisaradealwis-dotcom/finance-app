@@ -264,9 +264,9 @@ class _InfoCard extends StatelessWidget {
     child: Padding(padding: EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Icon(Icons.family_restroom, color: Color(0xFF087F8C), size: 30),
       SizedBox(height: 8),
-      Text('Share with family. Keep control of your data.', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+      Text('Transfer your encrypted finance data to another phone.', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
       SizedBox(height: 8),
-      Text('No Finance App server is used. Create an encrypted backup, tap Share encrypted file to open Android's sharing menu, and send it using Quick Share or Bluetooth. The other phone scans your QR, selects the received file and enters the recovery passphrase you share separately. Each bill photo can be up to 5 MB, and the complete encrypted transfer is limited to 12 MB.', style: TextStyle(height: 1.45)),
+      Text("No Finance App server is used. Create an encrypted backup, tap Share encrypted file to open Android's sharing menu, and send it using Quick Share or Bluetooth. The other phone scans your QR, selects the received file and enters the recovery passphrase you share separately. Each bill photo can be up to 5 MB, and the complete encrypted transfer is limited to 12 MB.", style: TextStyle(height: 1.45)),
     ])),
   );
 }
