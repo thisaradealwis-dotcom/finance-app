@@ -43,6 +43,14 @@ void main() {
     expect(answer, contains('LKR 750.00'));
   });
 
+  test('does not answer unsupported weekly or yearly questions with all-time totals', () {
+    final weekly = questions.answer('How much did I spend on Food last week?', basicSnapshot());
+    final yearly = questions.answer('What were my expenses this year?', basicSnapshot());
+    expect(weekly, contains('Weekly'));
+    expect(yearly, contains('date-range totals are not supported'));
+    expect(weekly, isNot(contains('LKR 750.00')));
+  });
+
   test('answers category spending for the requested month', () {
     final snapshot = engine.analyse(
       entries: [
