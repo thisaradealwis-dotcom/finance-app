@@ -20,12 +20,15 @@ allowed = {
     "android.permission.ACCESS_NETWORK_STATE",
     "android.permission.RECEIVE_BOOT_COMPLETED",
     "android.permission.FOREGROUND_SERVICE",
+    # Required by ML Kit GenAI Prompt to bind to Android AICore for Gemini Nano.
+    "com.google.android.apps.aicore.service.BIND_SERVICE",
     "com.thisara.finance_app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
     "com.thisara.finance_app.qa.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
 }
 required = {
     "android.permission.READ_SMS",
     "android.permission.POST_NOTIFICATIONS",
+    "com.google.android.apps.aicore.service.BIND_SERVICE",
 }
 
 unexpected = sorted(actual - allowed)
@@ -52,5 +55,6 @@ for attribute in (
 print("Merged APK manifest audit passed.")
 print("Allowed permissions: " + ", ".join(sorted(actual)))
 print("INTERNET permission: absent")
+print("AICore service binding: present (required by ML Kit GenAI Prompt)")
 print("android:allowBackup: false")
 print("Debuggable/cleartext/legacy external storage: not enabled")
