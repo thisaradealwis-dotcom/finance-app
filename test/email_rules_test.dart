@@ -58,6 +58,17 @@ void main() {
     expect([gone.receipts.length, gone.manual.length, gone.waiting.length], [0, 0, 0]);
   });
 
+  test('known receipt sender with an unreadable date goes to manual review', () {
+    final message = mail(
+      'PickMe receipt Trip ID - 1234567890. Paid Amount LKR 250.00',
+      from: pickMeSender,
+      kind: 'receipt',
+    );
+    final sorted = sortEmail(fileOf([message]), SenderChoices());
+    expect(sorted.manual, hasLength(1));
+    expect(sorted.waiting, isEmpty);
+  });
+
   test('unverified senders cannot use automatic reading rules', () {
     final unverified = EmailMessage(
       id: 'm2',
