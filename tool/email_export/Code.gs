@@ -15,17 +15,17 @@ var SENDERS = {
   finance: [
     'web.jms@keells.com', 'ebill@edl.lk', 'noreply@waterboard.lk',
     'noreply-pay@ceb.lk', 'commercial_bk@combank.net', 'combankqplus@combank.net',
-    'cdswarrantdetails@cse.lk', 'cdse-warrants@cds.lk', 'cdsestatements@cse.lk',
+    'cdswarrantdetails@cse.lk', 'cdse-warrants@cds.lk',
     'documentation@nestorstockbrokers.lk', 'dbauto.email14@db.com',
     'no-reply-cmp@dialog.lk', 'noreply@erl2.gov.lk'
   ],
   bank: [
     'e-statements@sampath.lk', 'noreply@card.sampath.lk',
     'e-statement@combank.net', 'hnbcardstatement@hnb.lk', 'e-statements@hnb.lk',
-    'mobilebanking@hnb.lk', 'estatement@info.nationstrust.com',
+    'mobilebanking@hnb.lk', 'estatement@info.nationstrust.com', 'cdsestatements@cse.lk',
     'do-not-reply@alert.nationstrust.com'
   ],
-  offer: ['digitalbanking@combankoffers.com', 'cardpromo@combank.net', 'combankqplus@combank.net']
+  offer: ['digitalbanking@combankoffers.com', 'cardpromo@combank.net']
 };
 var DAYS = 35;          // how far back to look
 var HOUR = 20;          // daily run, 8 to 9 pm
