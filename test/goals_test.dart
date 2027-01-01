@@ -1,5 +1,5 @@
-import 'package:finance_app/core/entry.dart';
-import 'package:finance_app/goals.dart';
+import 'package:finance_app/records/models/entry.dart';
+import 'package:finance_app/advisor/goals/goals.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Entry spend(String date, int cents, {bool income = false}) => Entry(
