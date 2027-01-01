@@ -68,7 +68,7 @@ jobs:
           grep -q android.permission.READ_SMS "$M" || sed -i 's|<application|<uses-permission android:name="android.permission.READ_SMS" />\n    <application|' "$M"
           grep -q android.permission.POST_NOTIFICATIONS "$M" || sed -i 's|<application|<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application|' "$M"
           grep -q android.permission.READ_SMS "$M"
-          # Records are not encrypted, so Android must not copy them to a cloud backup.
+          # Keep Android cloud backup disabled: financial records and some associated local files require app-managed protection.
           grep -q 'android:allowBackup' "$M" || sed -i 's|<application|<application android:allowBackup="false"|' "$M"
           grep -q 'android:allowBackup="false"' "$M"
 
