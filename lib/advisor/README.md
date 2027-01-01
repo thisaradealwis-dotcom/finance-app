@@ -1,5 +1,7 @@
-# Advisor module
+# Advisor
 
-Owns deterministic spending insights, budget/salary planning, goals and locally stored offers.
+Owns deterministic spending insights, budget/salary planning, goals, home-card logic and locally stored offers.
 
-Existing code to relocate without behaviour changes: goals, insights, home-card logic, goals and offers screens. No external AI processing is permitted; V1 advice must be explainable and based on confirmed local records. Migration is pending.
+The existing goals, insights, home-card logic, goals screen and offers screen have been relocated under `lib/advisor/`. Their tests are grouped under `test/advisor/`. No external AI processing is permitted; advice must be explainable and based on confirmed local records.
+
+Relocation does not imply that every planned Advisor capability is implemented.

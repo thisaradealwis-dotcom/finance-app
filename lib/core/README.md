@@ -1,7 +1,7 @@
 # Core
 
-Shared base that every part of the app uses: the records database and its
-encryption, app lock, design, the record model and file helpers.
+Owns shared infrastructure: encrypted database access, key handling, app lock, file helpers, design, navigation and application composition.
 
-`store.dart` still holds the database code for other parts (backup, matching,
-bills, SMS queue). Move that code out when each part is moved, one at a time.
+The Core source files and Core tests are grouped under `lib/core/` and `test/core/`. Original import paths are retained as compatibility exports where needed.
+
+**Known boundary work remains:** `core/store.dart` still contains feature-specific schema and persistence logic and imports Records, Bills and Inbox types. The Core/feature dependency rule is therefore not yet fully satisfied. Extracting repositories and stable interfaces is a separate database-sensitive refactor; this file move does not complete it.

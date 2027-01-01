@@ -1,7 +1,7 @@
-# Records module
+# Records
 
-Owns the canonical confirmed ledger: income, expenses, transfers, categories, Entry model, matching, duplicate detection and ledger-facing exports.
+Owns the canonical confirmed ledger: income, expenses, transfers, categories, the single `Entry` model, matching, duplicate detection and ledger-facing exports.
 
-Existing code to relocate without behaviour changes: `entry.dart`, `matching.dart`, `export.dart`, and `screens/entry_form.dart`.
+The existing Entry model, matching and export code, and transaction-entry screen have been relocated under `lib/records/`. Their tests are grouped under `test/records/`. Legacy import paths remain as compatibility exports where required.
 
-The canonical Entry model belongs here. Other modules must depend on this model through a stable public contract and must not duplicate it. Migration is pending; this folder currently establishes the ownership boundary only.
+Other modules must use this canonical Entry model and must not create competing transaction models.

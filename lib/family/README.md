@@ -1,5 +1,5 @@
-# Family module
+# Family
 
 Owns local device pairing, device identity, encrypted device-to-device transfer, record ownership, permissions, approval queues and conflict handling.
 
-Existing workspace prototypes are currently under `lib/workspaces/` and are to be assessed and relocated selectively. No backend, cloud relay or internet-dependent sync is permitted. Bluetooth is the initial transport; any later transport must remain direct device-to-device. Migration is pending.
+The existing workspace prototypes have been relocated under `lib/family/workspaces/`, and their tests are grouped under `test/family/`. These are prototypes only: a finished Bluetooth pairing/transfer implementation has not been delivered. No backend, cloud relay or internet-dependent sync is permitted.

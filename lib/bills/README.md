@@ -1,5 +1,7 @@
-# Bills module
+# Bills
 
-Owns bill and receipt capture, OCR, verified item lines, bill-to-ledger matching, recurring obligations, due records and local reminders.
+Owns existing bill and receipt records, bill item lines, due records, recurring obligations and local reminders.
 
-Existing code to relocate without behaviour changes: bill item/bill/due/reminder services and bill/due screens. Keep the canonical financial event in Records; bill evidence must link to it rather than create duplicate spending. Migration is pending.
+The existing bill-item and due models, bill service, reminder service and bill/due screens have been relocated under `lib/bills/`. Their tests are grouped under `test/bills/`.
+
+This relocation does not claim that every planned bill-capture or OCR capability is complete. Bill evidence must link to the canonical Records entry rather than create duplicate spending.

@@ -1,5 +1,7 @@
-# Debt module
+# Debt
 
-Owns credit-card, loan and lease debt records, account liability details and repayment planning.
+Owns credit-card, loan and lease liability records, financial-account screens and debt payoff planning.
 
-Existing code to relocate without behaviour changes: debt payoff feature and financial-account screen. Card repayments must remain distinct from purchases and must not inflate expense totals. Migration is pending.
+The existing debt-payoff implementation and financial-account/debt screens have been relocated under `lib/debt/`. Their tests are grouped under `test/debt/`.
+
+Card repayments must remain distinct from purchases and must not inflate expense totals.

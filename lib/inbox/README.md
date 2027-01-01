@@ -1,7 +1,7 @@
-# Inbox module
+# Inbox
 
-Owns financial evidence intake and review: Android SMS scan/import, SMS staging, manually imported email files, local email parsing/rules, bank/card statement import, evidence classification and reconciliation review.
+Owns financial evidence intake and review: Android SMS capture/import, SMS staging, manually imported email content/files, local email parsing and rules, bank/card statement import, and review screens.
 
-Existing code to relocate without behaviour changes: SMS, email and statement services/parsers plus their screens.
+The existing SMS, email-import and statement services/parsers and their screens have been relocated under `lib/inbox/`. Their tests are grouped under `test/inbox/`. Email import is manual/local only: no Gmail API, mailbox scanning, Apps Script, Google Drive dependency or external AI processing is permitted.
 
-Local-only rule: no direct Gmail API, cloud mailbox scanning, Apps Script dependency, Google Drive dependency or external AI processing. Only user-selected local files and on-device SMS access are in scope. Migration is pending.
+Inbox evidence is not a ledger transaction until the user reviews and confirms it.
