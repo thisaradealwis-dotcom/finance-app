@@ -221,7 +221,7 @@ class _EmailScreenState extends State<EmailScreen> {
         _last = file;
         if (file != null) await _saveOffers(file);
         _status = file == null
-            ? 'This is not the email file. Choose finance-email.json.'
+            ? 'This file format is not recognised. Choose a supported local finance email data file.'
             : _summary(file);
         await _check();
       });
@@ -239,7 +239,7 @@ class _EmailScreenState extends State<EmailScreen> {
   String? _warning(FileReceipt item) {
     final r = item.receipt;
     if (_added.contains(r.id)) return 'This receipt was already added.';
-    if (!item.verified) return 'Gmail could not confirm who sent this. Check it before adding.';
+    if (!item.verified) return 'The imported file does not mark this sender as verified. Check it before adding.';
     if (item.fromBank) {
       return 'From a bank email. Do not add a card payment or money moved between your own accounts.';
     }
