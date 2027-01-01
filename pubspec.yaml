@@ -26,5 +26,3 @@ flutter:
   assets:
     - assets/tessdata_config.json
     - assets/tessdata/
-    - tool/email_export/Code.gs
-    - tool/email_export/appsscript.json
