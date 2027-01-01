@@ -51,6 +51,7 @@ class _AccountingScreenState extends State<AccountingScreen> {
     final opening = TextEditingController(text: '0');
     var kind = AccountKind.bank;
     var provider = '';
+    var openingDate = DateTime.now();
     final result = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(builder: (context, redraw) => AlertDialog(
@@ -81,6 +82,20 @@ class _AccountingScreenState extends State<AccountingScreen> {
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: const InputDecoration(labelText: 'Opening balance (LKR)'),
           ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () async {
+              final selected = await showDatePicker(
+                context: context,
+                initialDate: openingDate,
+                firstDate: DateTime(2000),
+                lastDate: DateTime(2100),
+              );
+              if (selected != null) redraw(() => openingDate = selected);
+            },
+            icon: const Icon(Icons.calendar_today),
+            label: Text('Opening balance date: ${formatDate(openingDate)}'),
+          ),
         ])),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
@@ -97,6 +112,7 @@ class _AccountingScreenState extends State<AccountingScreen> {
       await widget.store.saveAccountingAccount(
         id: newId(), kind: kind, name: name.text.trim(),
         provider: provider, openingBalanceCents: cents,
+        openingDate: formatDate(openingDate),
       );
       await _load();
     } catch (error) {
