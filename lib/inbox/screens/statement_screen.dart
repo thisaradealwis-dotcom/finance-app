@@ -91,6 +91,7 @@ class _StatementScreenState extends State<StatementScreen> {
                 TextField(
                   autofocus: true,
                   obscureText: true,
+                  textInputAction: TextInputAction.done,
                   onChanged: (value) => typed = value,
                   onSubmitted: (value) => Navigator.pop(context, (value, remember)),
                 ),
