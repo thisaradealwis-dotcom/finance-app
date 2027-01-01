@@ -42,6 +42,7 @@ class WeeklySmsWorker(context: Context, params: WorkerParameters) : Worker(conte
                 val bodyIndex = cursor.getColumnIndex(Telephony.Sms.BODY)
                 val dateIndex = cursor.getColumnIndex(Telephony.Sms.DATE)
                 while (cursor.moveToNext()) {
+                    if (!smsProcessingEnabled(preferences)) break
                     val sender = cursor.getString(senderIndex) ?: continue
                     val body = cursor.getString(bodyIndex) ?: continue
                     val receivedAt = cursor.getLong(dateIndex)
@@ -55,6 +56,10 @@ class WeeklySmsWorker(context: Context, params: WorkerParameters) : Worker(conte
                     )
                 }
             }
+            if (!smsProcessingEnabled(preferences)) {
+                db.delete("sms_pending", null, null)
+                return Result.success()
+            }
         } catch (_: SecurityException) {
             return Result.success()
         } catch (_: Exception) {
@@ -65,6 +70,10 @@ class WeeklySmsWorker(context: Context, params: WorkerParameters) : Worker(conte
         preferences.edit().putLong("weeklyLastRun", now).apply()
         return Result.success()
     }
+
+    private fun smsProcessingEnabled(preferences: android.content.SharedPreferences) =
+        preferences.getBoolean("smsConsentAccepted", false) &&
+            preferences.getBoolean("weeklyScan", false)
 
     /** Personal messages are never copied. */
     private fun mentionsMoney(body: String): Boolean =
