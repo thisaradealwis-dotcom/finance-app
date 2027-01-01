@@ -116,7 +116,7 @@ class _AccountingScreenState extends State<AccountingScreen> {
     final category = TextEditingController(text: 'Other');
     final counterparty = TextEditingController();
     final note = TextEditingController();
-    final related = TextEditingController();
+    String? relatedTransactionId;
     var kind = TransactionKind.expense;
     var date = formatDate(DateTime.now());
     var paymentChannel = 'other';
@@ -250,7 +250,21 @@ class _AccountingScreenState extends State<AccountingScreen> {
               if ({TransactionKind.sharedExpenseContribution, TransactionKind.refundToBank,
                 TransactionKind.cardRefund}.contains(kind)) ...[
                 const SizedBox(height: 10),
-                TextField(controller: related, decoration: const InputDecoration(labelText: 'Original transaction ID')),
+                DropdownButtonFormField<String>(
+                  initialValue: relatedTransactionId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Original purchase / shared expense'),
+                  items: [
+                    for (final row in _transactions)
+                      if ({TransactionKind.expense.name, TransactionKind.cardPurchase.name,
+                        TransactionKind.cardInterestOrFee.name}.contains(row['kind']))
+                        DropdownMenuItem(
+                          value: row['id'] as String,
+                          child: Text('${row['date']} · LKR ${formatCents(row['amount_cents'] as int)} · ${row['note'] ?? row['kind']}'),
+                        ),
+                  ],
+                  onChanged: (value) => redraw(() => relatedTransactionId = value),
+                ),
               ],
               const SizedBox(height: 10),
               TextField(controller: note, decoration: const InputDecoration(labelText: 'Note (optional)')),
@@ -269,7 +283,7 @@ class _AccountingScreenState extends State<AccountingScreen> {
                   (needsSource(kind) && source == null) ||
                   (needsDestination(kind) && destination == null) ||
                   ({TransactionKind.sharedExpenseContribution, TransactionKind.refundToBank,
-                    TransactionKind.cardRefund}.contains(kind) && related.text.trim().isEmpty)) {
+                    TransactionKind.cardRefund}.contains(kind) && relatedTransactionId == null)) {
                 redraw(() => localError = 'Complete the required amount, account and original transaction details.');
                 return;
               }
@@ -288,7 +302,7 @@ class _AccountingScreenState extends State<AccountingScreen> {
           category: category.text.trim(), paymentChannel: paymentChannel,
           counterparty: counterparty.text.trim(),
           note: note.text.trim(),
-          relatedTransactionId: related.text.trim().isEmpty ? null : related.text.trim(),
+          relatedTransactionId: relatedTransactionId,
         );
         await widget.store.postAccountingTransaction(event);
         await _load();
@@ -296,7 +310,7 @@ class _AccountingScreenState extends State<AccountingScreen> {
         if (mounted) setState(() => _error = '$error');
       }
     }
-    amount.dispose(); category.dispose(); counterparty.dispose(); note.dispose(); related.dispose();
+    amount.dispose(); category.dispose(); counterparty.dispose(); note.dispose();
   }
 
   String _kindLabel(TransactionKind value) => switch (value) {
