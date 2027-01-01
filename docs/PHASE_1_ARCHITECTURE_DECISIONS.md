@@ -1,5 +1,7 @@
 # Phase 1 — Repository Audit and Architecture Decisions
 
+> **Superseded architecture note (1 January 2027):** The Product Owner's approved `FINANCE APP_5.pdf` is the controlling requirement. This earlier Drive-sync proposal is no longer current. The application must remain local-only: no Google Drive authorisation, cloud storage/sync, backend, hosted API or external AI. Family sharing is planned as controlled Bluetooth device-to-device transfer. Backups must be encrypted before export.
+
 **Status:** Phase 1 design and planning complete  
 **Baseline audited:** `main` at `48d5fae1da52c3c595d6561eb1074368e5780fbb`  
 **Date:** 28 December 2026  
@@ -89,8 +91,8 @@ A more detailed, design-only worker boundary and encrypted staging proposal is m
 ### 4.5 Backup and restore
 
 - Replace JSON backup with a versioned authenticated-encryption package.
-- Encrypt records and attachments before writing to the user-visible normal Google Drive location via the user-authorised document provider.
-- Do not use Drive appDataFolder. Drive must contain ciphertext only.
+- Keep records and attachments on-device. No application-managed cloud export or sync.
+- Do not request Google Drive account access or implement Drive appDataFolder integration.
 - The recovery passphrase protects a backup key envelope; authenticate the complete package before parsing records.
 - Manifest and coverage must include, where applicable: ledger entries, dues, financial accounts, statement links, bill-item details, bill photos, user settings, source approvals, scan checkpoints and workspace metadata.
 - Restore to temporary storage; verify authentication, integrity, schema and attachment hashes; show a conflict preview; commit transactionally only after confirmation.
@@ -101,7 +103,7 @@ A more detailed, design-only worker boundary and encrypted staging proposal is m
 - Personal and shared workspaces have independent random workspace keys.
 - Each enrolled device has an identity/keypair and explicit verified enrolment.
 - Invitations require explicit acceptance. Roles: OWNER, ADMIN, MEMBER and READ_ONLY, with account-level visibility controls.
-- Encrypt records and attachments on-device before Drive sync. No company-operated server may receive readable financial records.
+- No Drive sync is permitted. Encrypt backups on-device before any user-initiated export.
 - Use versioned change records, idempotent delta sync, conflict review, audit events, revocation and workspace-key rotation.
 - Explain the revocation limitation: revocation blocks future access but cannot erase information already decrypted or copied by a formerly authorised device.
 
@@ -133,7 +135,7 @@ Imported candidates must not become confirmed ledger entries or obligations mere
 | Recovery KDF | Argon2id | Preferred; select maintained compatible implementation and benchmark on supported devices |
 | Backup AEAD | AES-256-GCM or another reviewed AEAD construction | Format decision required before implementation; use vetted library, unique nonce and authenticated manifest |
 | Background ingestion | Restricted encrypted staging queue | Preferred design; Claude/ChatGPT interface agreement required |
-| Drive storage | Android Storage Access Framework / user-selected Drive provider destination | Direction confirmed; ciphertext-only acceptance test required |
+| File import/export | Android Storage Access Framework / user-selected file provider | Manual user action only; encrypted backups required before export |
 | Workspace sync | Encrypted versioned change records | Design direction; detailed protocol required before feature implementation |
 
 ### SQLCipher package compatibility notes
@@ -173,7 +175,7 @@ No ownership transfer or merge is authorised by this Phase 1 document.
 | R6 | Background worker cannot use an auth-bound key after reboot/while locked | High | Restricted staging key design and device-state tests, joint |
 | R7 | SMS/statement evidence contains authentication secrets | Critical | Pre-persistence exclusion, allowlisted extraction, redacted logs, Claude |
 | R8 | Backup omits attachments/settings/checkpoints | High | Explicit manifest and coverage tests, Claude |
-| R9 | Drive sync conflicts or stale devices expose data | High | Versioned change log, revocation and rotation, ChatGPT |
+| R9 | Local device-to-device transfer conflicts expose or overwrite data | High | Bluetooth transfer, ownership checks, approval and conflict review |
 | R10 | Tests use plaintext SQLite while production uses SQLCipher | High | Cipher-aware integration and Android tests, ChatGPT |
 | R11 | Old stage ownership rules conflict with approved allocation | Medium | Review PR #14; no silent reassignment, ChatGPT |
 | R12 | Inferred recurring payment becomes a confirmed debt/bill | High | Candidate/confirmed state separation and confidence gates, Claude |
