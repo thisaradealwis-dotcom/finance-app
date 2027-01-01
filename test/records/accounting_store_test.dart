@@ -26,6 +26,7 @@ void main() {
               name TEXT NOT NULL,
               outstanding_cents INTEGER NOT NULL,
               credit_limit_cents INTEGER,
+              start_date TEXT NOT NULL,
               active INTEGER NOT NULL,
               updated_at INTEGER NOT NULL
             )
@@ -61,6 +62,7 @@ void main() {
       'name': 'Synthetic Card',
       'outstanding_cents': 0,
       'credit_limit_cents': 500000,
+      'start_date': '2020-01-01',
       'active': 1,
       'updated_at': 1,
     });
@@ -91,11 +93,12 @@ void main() {
     String? destination,
     String? related,
     String channel = '',
+    String date = '2030-01-02',
   }) => LedgerTransaction(
     id: id,
     kind: kind,
     amountCents: cents,
-    date: '2030-01-02',
+    date: date,
     sourceAccountId: source,
     destinationAccountId: destination,
     relatedTransactionId: related,
@@ -154,6 +157,25 @@ void main() {
     expect(await balance('loan-payable-test'), 40000);
     expect((await store.accountingTotals()).incomeCents, 0);
     expect((await store.accountingTotals()).spendingCents, 0);
+  });
+
+  test('transactions before the opening balance date do not alter the current balance', () async {
+    await store.saveAccountingAccount(
+      id: 'later-start-bank',
+      kind: AccountKind.bank,
+      name: 'Bank tracked from later date',
+      openingBalanceCents: 100000,
+      openingDate: '2030-01-10',
+    );
+    await store.postAccountingTransaction(tx(
+      'historic-expense-before-opening',
+      TransactionKind.expense,
+      5000,
+      source: 'later-start-bank',
+      date: '2030-01-05',
+    ));
+    expect(await balance('later-start-bank'), 100000);
+    expect((await store.accountingTotals()).spendingCents, 5000);
   });
 
   test('payment channel is stored separately from the selected funding account', () async {
