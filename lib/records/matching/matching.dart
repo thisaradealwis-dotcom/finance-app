@@ -238,6 +238,9 @@ ImportPlan planImport(Statement s, List<Entry> records, List<Link> links) {
   final paired = <String>{};
   bool samePayment(Link other, StatementLine line) =>
       !paired.contains(other.id) &&
+      line.ref.trim().isNotEmpty &&
+      other.ref.trim().isNotEmpty &&
+      other.ref == line.ref &&
       other.cents == line.cents &&
       _days(other.date, line.date) <= 3;
 
