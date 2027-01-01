@@ -294,6 +294,7 @@ class _TaxReportingScreenState extends State<TaxReportingScreen> {
       child: TextField(
         controller: controller,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        textInputAction: TextInputAction.next,
         decoration: InputDecoration(
           labelText: label,
           helperText: helper,
