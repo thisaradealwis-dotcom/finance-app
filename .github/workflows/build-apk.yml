@@ -72,6 +72,34 @@ jobs:
           grep -q 'android:allowBackup' "$M" || sed -i 's|<application|<application android:allowBackup="false"|' "$M"
           grep -q 'android:allowBackup="false"' "$M"
 
+      - name: Remove internet permission from every Android manifest
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import xml.etree.ElementTree as ET
+
+          android = "{http://schemas.android.com/apk/res/android}"
+          manifests = list(pathlib.Path("android/app/src").rglob("AndroidManifest.xml"))
+          if not manifests:
+              raise SystemExit("No Android manifests were generated")
+          for path in manifests:
+              tree = ET.parse(path)
+              root = tree.getroot()
+              for parent in root.iter():
+                  for child in list(parent):
+                      if child.tag in {"uses-permission", "uses-permission-sdk-23"} and child.get(android + "name") == "android.permission.INTERNET":
+                          parent.remove(child)
+              tree.write(path, encoding="utf-8", xml_declaration=True)
+              check = ET.parse(path).getroot()
+              if any(
+                  element.tag in {"uses-permission", "uses-permission-sdk-23"}
+                  and element.get(android + "name") == "android.permission.INTERNET"
+                  for element in check.iter()
+              ):
+                  raise SystemExit(f"Internet permission remains in {path}")
+          print("Internet permission removed from all generated Android manifests.")
+          PY
+
       - name: Add the PDF reader and the scheduler
         run: |
           G=android/app/build.gradle.kts
