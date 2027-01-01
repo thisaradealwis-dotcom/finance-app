@@ -8,7 +8,6 @@ import '../../core/files.dart';
 import '../../records/matching/matching.dart';
 import '../sms/sms.dart';
 import '../../core/store.dart';
-import 'email_setup_screen.dart';
 import 'senders_screen.dart';
 import 'statement_screen.dart';
 
@@ -294,15 +293,12 @@ class _EmailScreenState extends State<EmailScreen> {
   Widget build(BuildContext context) {
     final file = _file;
     final rows = <Widget>[
-      const Text('Import the file your Google script made (Drive, folder Finance Email), '
-          'or paste one PickMe or iPay receipt.'),
+      const Text('Import a locally saved email receipt file, or paste one PickMe or iPay receipt. No mailbox connection or cloud export is used.'),
       const SizedBox(height: 12),
       FilledButton(onPressed: _busy ? null : _import, child: const Text('Import email file')),
       Wrap(
         spacing: 8,
         children: [
-          TextButton(
-              onPressed: () => _open(const EmailSetupScreen()), child: const Text('Set up the script')),
           TextButton(
               onPressed: () => _open(StatementScreen(store: widget.store)),
               child: const Text('Import a statement PDF')),
