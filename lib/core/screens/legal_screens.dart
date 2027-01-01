@@ -42,7 +42,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
             ),
             _LegalSection(
               title: 'Retention and deletion',
-              body: 'Your records remain on your device until you delete them, clear the app’s data or uninstall the app. A backup or exported copy may remain wherever you saved it; deleting information in the app does not delete those copies. Keep backups secure and delete copies you no longer need.',
+              body: 'Your records remain on your device until you remove them using the app’s controls, clear the app’s data or uninstall the app. In-app deletion may mark a record as deleted rather than securely erasing its underlying database data. A backup or exported copy may remain wherever you saved it; deleting information in the app does not delete those copies. Keep backups secure and delete copies you no longer need.',
             ),
             _LegalSection(
               title: 'Your choices and requests',
