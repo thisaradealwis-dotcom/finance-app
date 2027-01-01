@@ -181,8 +181,10 @@ class MainActivity : FlutterActivity() {
                     result.success(smsConsentAccepted())
                 } else if (call.method == "setConsent") {
                     val accepted = call.arguments == true
-                    settings().edit().putBoolean("smsConsentAccepted", accepted).apply()
-                    if (!accepted) settings().edit().putBoolean("weeklyScan", false).apply()
+                    settings().edit()
+                        .putBoolean("smsConsentAccepted", accepted)
+                        .putBoolean("weeklyScan", false)
+                        .apply()
                     applyWeeklyScan()
                     result.success(null)
                 } else if (call.method == "weekly") {
