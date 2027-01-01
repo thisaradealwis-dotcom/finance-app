@@ -246,6 +246,33 @@ class Store {
     ''');
     await db.execute('CREATE INDEX IF NOT EXISTS idx_accounting_transactions_date ON accounting_transactions(date DESC, updated_at DESC)');
     await db.execute('CREATE INDEX IF NOT EXISTS idx_accounting_transactions_related ON accounting_transactions(related_transaction_id)');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS accounting_statement_lines (
+        id TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL,
+        account_kind TEXT NOT NULL CHECK (account_kind IN ('bankOrWallet', 'creditCard')),
+        direction TEXT NOT NULL CHECK (direction IN ('debit', 'credit')),
+        amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+        date TEXT NOT NULL,
+        description TEXT NOT NULL,
+        reference TEXT NOT NULL DEFAULT '',
+        related_account_id TEXT,
+        paired INTEGER NOT NULL DEFAULT 0 CHECK (paired IN (0, 1)),
+        updated_at INTEGER NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS accounting_card_payment_pairs (
+        id TEXT PRIMARY KEY,
+        bank_line_id TEXT NOT NULL,
+        card_line_id TEXT NOT NULL,
+        amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+        status TEXT NOT NULL CHECK (status IN ('pending', 'posted')),
+        updated_at INTEGER NOT NULL
+      )
+    ''');
+    await db.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_card_payment_bank_line ON accounting_card_payment_pairs(bank_line_id)');
+    await db.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_card_payment_card_line ON accounting_card_payment_pairs(card_line_id)');
   }
 
   /// Returns asset/loan accounts plus each active card as a distinct liability.
@@ -967,6 +994,8 @@ class Store {
     'sms_offers': ['id', 'sender_key', 'fingerprint', 'received_at', 'masked_body', 'dismissed'],
     'accounting_accounts': ['id', 'kind', 'name', 'provider', 'opening_balance_cents', 'balance_cents', 'active', 'updated_at'],
     'accounting_transactions': ['id', 'kind', 'amount_cents', 'date', 'source_account_id', 'destination_account_id', 'category', 'payment_channel', 'counterparty', 'note', 'related_transaction_id', 'spending_delta_cents', 'income_delta_cents', 'postings_json', 'updated_at'],
+    'accounting_statement_lines': ['id', 'account_id', 'account_kind', 'direction', 'amount_cents', 'date', 'description', 'reference', 'related_account_id', 'paired', 'updated_at'],
+    'accounting_card_payment_pairs': ['id', 'bank_line_id', 'card_line_id', 'amount_cents', 'status', 'updated_at'],
   };
 
   /// Merges a validated backup atomically. Newer local rows always win.
@@ -1317,6 +1346,119 @@ class Store {
       )
     ''');
   }
+  
+  /// Saves imported statement evidence and pairs card repayments regardless
+  /// of which statement arrives first. Amount/date alone are never sufficient:
+  /// a non-empty exact bank reference and a unique one-to-one match are required.
+  Future<int> importStatementObservations(List<StatementObservation> incoming) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    for (final line in incoming) {
+      if (line.id.trim().isEmpty || line.accountId.trim().isEmpty ||
+          line.amountCents <= 0 || !isValidEntryDate(line.date) ||
+          line.description.trim().isEmpty || !{'bankOrWallet', 'creditCard'}.contains(line.accountKind.name)) {
+        throw ArgumentError('Invalid statement observation');
+      }
+    }
+
+    await _db.transaction((txn) async {
+      for (final line in incoming) {
+        await txn.insert('accounting_statement_lines', {
+          'id': line.id,
+          'account_id': line.accountId,
+          'account_kind': line.accountKind.name,
+          'direction': line.direction.name,
+          'amount_cents': line.amountCents,
+          'date': line.date,
+          'description': line.description,
+          'reference': line.reference,
+          'related_account_id': line.relatedAccountId,
+          'paired': 0,
+          'updated_at': now,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      }
+
+      final all = await txn.query('accounting_statement_lines', where: 'paired = 0');
+      final banks = all.where((row) =>
+        row['account_kind'] == StatementAccountKind.bankOrWallet.name &&
+        row['direction'] == StatementDirection.debit &&
+        (row['reference'] as String).trim().isNotEmpty).toList();
+      final cards = all.where((row) =>
+        row['account_kind'] == StatementAccountKind.creditCard.name &&
+        row['direction'] == StatementDirection.credit &&
+        (row['reference'] as String).trim().isNotEmpty &&
+        RegExp(r'^payment\\b', caseSensitive: false)
+          .hasMatch((row['description'] as String).trim())).toList();
+
+      bool matches(Map<String, Object?> bank, Map<String, Object?> card) {
+        if (bank['reference'] != card['reference'] ||
+            bank['amount_cents'] != card['amount_cents']) return false;
+        final bankDate = DateTime.parse(bank['date'] as String);
+        final cardDate = DateTime.parse(card['date'] as String);
+        if (bankDate.difference(cardDate).inDays.abs() > 3) return false;
+        final bankRelated = bank['related_account_id'];
+        final cardRelated = card['related_account_id'];
+        if (bankRelated != null && bankRelated != card['account_id']) return false;
+        if (cardRelated != null && cardRelated != bank['account_id']) return false;
+        return true;
+      }
+
+      for (final bank in banks) {
+        final cardMatches = cards.where((card) => matches(bank, card)).toList();
+        if (cardMatches.length != 1) continue;
+        final card = cardMatches.single;
+        final bankMatches = banks.where((candidate) => matches(candidate, card)).toList();
+        if (bankMatches.length != 1) continue;
+        final bankId = bank['id'] as String;
+        final cardId = card['id'] as String;
+        final pairId = 'card-payment-$bankId-$cardId';
+        await txn.insert('accounting_card_payment_pairs', {
+          'id': pairId,
+          'bank_line_id': bankId,
+          'card_line_id': cardId,
+          'amount_cents': bank['amount_cents'],
+          'status': 'pending',
+          'updated_at': now,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        await txn.update('accounting_statement_lines', {'paired': 1},
+          where: 'id IN (?, ?)', whereArgs: [bankId, cardId]);
+      }
+    });
+
+    final pending = await _db.query('accounting_card_payment_pairs',
+      where: "status = 'pending'", orderBy: 'updated_at, id');
+    var posted = 0;
+    for (final pair in pending) {
+      final bankRows = await _db.query('accounting_statement_lines',
+        where: 'id = ?', whereArgs: [pair['bank_line_id']], limit: 1);
+      final cardRows = await _db.query('accounting_statement_lines',
+        where: 'id = ?', whereArgs: [pair['card_line_id']], limit: 1);
+      if (bankRows.isEmpty || cardRows.isEmpty) continue;
+      final bank = bankRows.single;
+      final card = cardRows.single;
+      await postAccountingTransaction(LedgerTransaction(
+        id: pair['id'] as String,
+        kind: TransactionKind.cardPayment,
+        amountCents: pair['amount_cents'] as int,
+        date: bank['date'] as String,
+        sourceAccountId: bank['account_id'] as String,
+        destinationAccountId: card['account_id'] as String,
+        note: 'Card payment reconciled from both statements',
+      ));
+      await _db.update('accounting_card_payment_pairs', {
+        'status': 'posted',
+        'updated_at': DateTime.now().millisecondsSinceEpoch,
+      }, where: 'id = ?', whereArgs: [pair['id']]);
+      posted++;
+    }
+    return posted;
+  }
+
+  Future<List<Map<String, Object?>>> unmatchedAccountingStatementLines() async {
+    final rows = await _db.query('accounting_statement_lines',
+      where: 'paired = 0', orderBy: 'date DESC, id');
+    return rows.map((row) => Map<String, Object?>.from(row)).toList();
+  }
+
 
   static Future<void> _addSmsSourceRules(DatabaseExecutor db) async {
     await db.execute('''
