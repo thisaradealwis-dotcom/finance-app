@@ -23,7 +23,7 @@ void main() {
     database = await databaseFactoryFfi.openDatabase(
       inMemoryDatabasePath,
       options: OpenDatabaseOptions(
-        version: 11,
+        version: 12,
         onCreate: (db, _) async {
           await db.execute('''
             CREATE TABLE entries (
@@ -130,6 +130,7 @@ void main() {
             )
           ''');
           await Store.addLinks(db);
+          await Store.addAccountingTables(db);
           await Store.addBillItems(db);
         },
       ),
