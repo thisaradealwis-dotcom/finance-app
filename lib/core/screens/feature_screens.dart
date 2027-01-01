@@ -12,7 +12,7 @@ class AdvisorScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Financial advisor')),
+        appBar: AppBar(title: const Text('Financial insights')),
         body: FutureBuilder<List<Entry>>(
           future: store.all(),
           builder: (context, snapshot) {
