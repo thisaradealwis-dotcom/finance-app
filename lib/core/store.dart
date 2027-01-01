@@ -234,6 +234,7 @@ class Store {
         source_account_id TEXT,
         destination_account_id TEXT,
         category TEXT NOT NULL DEFAULT '',
+        payment_channel TEXT NOT NULL DEFAULT '',
         counterparty TEXT NOT NULL DEFAULT '',
         note TEXT NOT NULL DEFAULT '',
         related_transaction_id TEXT,
@@ -338,7 +339,39 @@ class Store {
             balanceCents: row['outstanding_cents'] as int,
           ),
       };
-      final result = AccountingRules.evaluate(event, accounts);
+      const paymentChannels = {'', 'online', 'inStore', 'atm', 'qr', 'bankTransfer', 'other'};
+    if (!paymentChannels.contains(event.paymentChannel)) {
+      throw ArgumentError('Unsupported payment channel');
+    }
+    if (event.relatedTransactionId != null) {
+      final originalRows = await txn.query('accounting_transactions',
+        where: 'id = ?', whereArgs: [event.relatedTransactionId], limit: 1);
+      if (originalRows.isEmpty) {
+        throw ArgumentError('The original transaction could not be found.');
+      }
+      final original = originalRows.single;
+      final originalKind = original['kind'] as String;
+      if (event.kind == TransactionKind.sharedExpenseContribution &&
+          !{TransactionKind.expense.name, TransactionKind.cardPurchase.name}.contains(originalKind)) {
+        throw ArgumentError('A shared contribution must link to an original expense.');
+      }
+      if ({TransactionKind.refundToBank, TransactionKind.cardRefund}.contains(event.kind) &&
+          !{TransactionKind.expense.name, TransactionKind.cardPurchase.name,
+            TransactionKind.cardInterestOrFee.name}.contains(originalKind)) {
+        throw ArgumentError('A refund must link to an original purchase or fee.');
+      }
+      final priorRows = await txn.rawQuery(
+        'SELECT COALESCE(SUM(amount_cents), 0) AS total FROM accounting_transactions '
+        'WHERE related_transaction_id = ? AND kind IN (?, ?, ?)',
+        [event.relatedTransactionId, TransactionKind.sharedExpenseContribution.name,
+          TransactionKind.refundToBank.name, TransactionKind.cardRefund.name]);
+      final prior = (priorRows.first['total'] as num).toInt();
+      final originalAmount = original['amount_cents'] as int;
+      if (prior + event.amountCents > originalAmount) {
+        throw ArgumentError('Linked contributions and refunds cannot exceed the original amount.');
+      }
+    }
+    final result = AccountingRules.evaluate(event, accounts);
       for (final change in result.accountDeltas) {
         final account = accounts[change.accountId]!;
         final next = account.balanceCents + change.balanceDeltaCents;
@@ -378,6 +411,7 @@ class Store {
         'source_account_id': event.sourceAccountId,
         'destination_account_id': event.destinationAccountId,
         'category': event.category,
+        'payment_channel': event.paymentChannel,
         'counterparty': event.counterparty,
         'note': event.note,
         'related_transaction_id': event.relatedTransactionId,
@@ -932,7 +966,7 @@ class Store {
     ],
     'sms_offers': ['id', 'sender_key', 'fingerprint', 'received_at', 'masked_body', 'dismissed'],
     'accounting_accounts': ['id', 'kind', 'name', 'provider', 'opening_balance_cents', 'balance_cents', 'active', 'updated_at'],
-    'accounting_transactions': ['id', 'kind', 'amount_cents', 'date', 'source_account_id', 'destination_account_id', 'category', 'counterparty', 'note', 'related_transaction_id', 'spending_delta_cents', 'income_delta_cents', 'postings_json', 'updated_at'],
+    'accounting_transactions': ['id', 'kind', 'amount_cents', 'date', 'source_account_id', 'destination_account_id', 'category', 'payment_channel', 'counterparty', 'note', 'related_transaction_id', 'spending_delta_cents', 'income_delta_cents', 'postings_json', 'updated_at'],
   };
 
   /// Merges a validated backup atomically. Newer local rows always win.
