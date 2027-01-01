@@ -121,6 +121,7 @@ class _GoalsScreenState extends State<GoalsScreen> {
                 TextField(
                   controller: _saved,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  textInputAction: TextInputAction.next,
                   decoration: const InputDecoration(labelText: 'Savings and investments now (LKR)'),
                   onChanged: (_) => _keep(),
                 ),
@@ -128,6 +129,7 @@ class _GoalsScreenState extends State<GoalsScreen> {
                 TextField(
                   controller: _monthly,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  textInputAction: TextInputAction.done,
                   decoration: InputDecoration(
                     labelText: 'Spending in a normal month (LKR)',
                     hintText: _average == null
