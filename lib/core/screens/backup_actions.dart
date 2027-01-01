@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../core/app_files.dart';
+import '../app_files.dart';
 import '../backup.dart';
-import '../core/entry.dart';
-import '../export.dart';
-import '../core/files.dart';
-import '../core/lock.dart';
+import '../../records/models/entry.dart';
+import '../../records/export/export.dart';
+import '../files.dart';
+import '../lock.dart';
 import '../store.dart';
 
 /// Backup, restore and export, used by the Home menu and the Backup screen.
