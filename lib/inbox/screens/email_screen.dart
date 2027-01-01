@@ -114,6 +114,7 @@ class _EmailScreenState extends State<EmailScreen> {
               children: [
                 TextField(
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  textInputAction: TextInputAction.done,
                   decoration: const InputDecoration(labelText: 'Amount (LKR)'),
                   onChanged: (v) => typed = v,
                 ),
@@ -307,6 +308,7 @@ class _EmailScreenState extends State<EmailScreen> {
       const SizedBox(height: 12),
       TextField(
         controller: _text,
+        textInputAction: TextInputAction.done,
         minLines: 2,
         maxLines: 8,
         decoration: const InputDecoration(labelText: 'Paste a receipt', border: OutlineInputBorder()),
