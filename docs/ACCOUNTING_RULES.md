@@ -49,12 +49,38 @@ Amount/date-only matches are deliberately not automatic. Ambiguous lines remain
 unpaired for review. A confirmed pair emits one `cardPayment` ledger event:
 bank asset decreases, selected card liability decreases, and spending is unchanged.
 
-## Integration boundary
+## Application integration
 
-The accounting rules and statement reconciliation core are deterministic and
-unit-tested with synthetic data. They do not yet replace the existing `Entry`,
-`Link`, statement import UI or `Store` persistence path. Durable database
-persistence, migration, user-facing account/classification forms and end-to-end
-statement import wiring remain required before these rules are active in the
-installed application. This PR must not be represented as a completed user-facing
-accounting feature.
+The integration branch now connects the rules to the app:
+
+- SQLCipher database schema version 12 stores bank/wallet/cash/loan accounts,
+  accounting events, statement observations and card-payment pairs.
+- Store posts the event, account balance changes, reporting deltas and posting
+  audit data in one SQLite transaction. Duplicate event IDs are no-ops.
+- Existing credit-card records in `financial_accounts` are reused as separate
+  card liability accounts; no duplicate card registry is created.
+- The Accounts & money movements screen supports account creation, account
+  selection, transaction classification and payment-channel capture.
+- Statement import asks the user to select the exact bank/wallet or card account.
+  Statement observations are persisted with stable account-scoped IDs.
+- Card repayments are paired across statement import order only when the
+  non-empty reference, amount, date tolerance and one-to-one match agree.
+  Ambiguous/no-reference lines remain unpaired; they are not auto-matched by
+  amount/date alone.
+- Accounting accounts, events and reconciliation evidence are included in the
+  existing encrypted database backup extras and restore path.
+
+## Remaining integration boundary
+
+The new accounting ledger is an additional accounting path; it does not silently
+rewrite historical `Entry` records. The legacy Activity list, legacy manual
+Entry form, Home/Reports/Advisor totals and SMS/email candidate flows still use
+the original `Entry` ledger. Those screens are not yet unified with the new
+accounting event totals. Statement import writes the existing statement review
+links and the new account-scoped reconciliation evidence; user decisions for
+unmatched lines still use the existing review flow.
+
+Therefore this PR integrates the accounting rules with local persistence,
+accounting entry UI and statement import, but it is **not yet a complete
+replacement of every legacy transaction workflow or dashboard**. Product Owner
+acceptance and independent review remain required before merge.
