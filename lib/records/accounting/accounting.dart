@@ -51,6 +51,7 @@ class LedgerTransaction {
     this.category = '',
     this.counterparty = '',
     this.note = '',
+    this.relatedTransactionId,
   });
 
   final String id;
@@ -62,6 +63,8 @@ class LedgerTransaction {
   final String category;
   final String counterparty;
   final String note;
+  /// Original expense/payment being refunded or shared.
+  final String? relatedTransactionId;
 }
 
 class AccountDelta {
@@ -106,6 +109,12 @@ class AccountingRules {
     AccountDelta delta(LedgerAccount account, int cents) =>
         AccountDelta(account.id, cents);
     final amount = transaction.amountCents;
+    if ({TransactionKind.refundToBank, TransactionKind.cardRefund,
+      TransactionKind.sharedExpenseContribution}.contains(transaction.kind) &&
+        (transaction.relatedTransactionId == null ||
+         transaction.relatedTransactionId!.trim().isEmpty)) {
+      throw ArgumentError('A related original transaction is required');
+    }
     final assetKinds = {AccountKind.bank, AccountKind.wallet, AccountKind.cash};
     final cardKinds = {AccountKind.creditCard};
     final receivableKinds = {AccountKind.loanReceivable};
@@ -263,6 +272,12 @@ class StatementReconciler {
   final Map<String, StatementObservation> _observations = {};
   final Set<String> _pairedBankLines = {};
   final Set<String> _pairedCardLines = {};
+
+  /// Observations not yet paired as a card payment remain available for review.
+  List<StatementObservation> get unpairedObservations => _observations.values
+      .where((line) => !_pairedBankLines.contains(line.id) &&
+          !_pairedCardLines.contains(line.id))
+      .toList(growable: false);
 
   StatementImportResult import(List<StatementObservation> incoming) {
     var added = 0;
