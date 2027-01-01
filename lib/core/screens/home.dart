@@ -35,7 +35,6 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  static const _muted = mutedTone;
 
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
   List<Entry> _all = [];
@@ -152,7 +151,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ? Center(child: Padding(
                     padding: const EdgeInsets.all(24),
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      const Icon(Icons.error_outline_rounded, size: 40, color: _muted),
+                      const Icon(Icons.error_outline_rounded, size: 40, color: mutedToneFor(context)),
                       const SizedBox(height: 12),
                       Text(_error!, textAlign: TextAlign.center),
                       const SizedBox(height: 12),
