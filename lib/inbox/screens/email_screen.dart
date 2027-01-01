@@ -239,7 +239,7 @@ class _EmailScreenState extends State<EmailScreen> {
   String? _warning(FileReceipt item) {
     final r = item.receipt;
     if (_added.contains(r.id)) return 'This receipt was already added.';
-    if (!item.verified) return 'Gmail could not confirm who sent this. Check it before adding.';
+    if (!item.verified) return 'The file does not mark this sender as verified. Check it before adding.';
     if (item.fromBank) {
       return 'From a bank email. Do not add a card payment or money moved between your own accounts.';
     }
@@ -319,7 +319,7 @@ class _EmailScreenState extends State<EmailScreen> {
       if (_status.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_status)),
       const SizedBox(height: 8),
       if (file != null)
-        const Text('Statement PDFs are in Drive: Finance Email, statements. Import them with the button above.'),
+        const Text('Import statement PDFs saved on this phone with the button above.'),
       TextButton(
           onPressed: _busy ? null : _senders,
           child: Text(_waiting > 0 ? 'New senders: $_waiting. Review' : 'Email senders')),

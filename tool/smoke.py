@@ -388,10 +388,6 @@ def main():
     adb('shell', 'input', 'keyevent', '4')
     tap('Email receipts', 'email receipts')
     see('Read receipt', 'email receipt screen')
-    tap('Set up the script', 'script setup')
-    tap('Copy script', 'copying the script')
-    see('Script copied', 'the script is inside the app')
-    adb('shell', 'input', 'keyevent', '4')
     adb('push', 'tool/made-up-email.json', '/sdcard/Download/made-up-email.json')
     tap('Import email file', 'importing the email file')
     if not find('made-up-email'):

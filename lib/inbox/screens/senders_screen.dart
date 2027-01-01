@@ -41,14 +41,8 @@ class _SendersScreenState extends State<SendersScreen> {
       );
 
   Future<void> _approve(String sender) async {
-    final wasRejected = _choices.status[sender] == rejected;
     _choices.status[sender] = approved;
     await _keep();
-    if (!mounted) return;
-    if (wasRejected) {
-      await _tell('Remove the NRF label',
-          'If you labelled an email from $sender NRF in Gmail, remove that label, or the script will not send their emails.');
-    }
     if (mounted && _from(sender).isNotEmpty) await _rule(sender);
   }
 
@@ -56,8 +50,7 @@ class _SendersScreenState extends State<SendersScreen> {
     _choices.status[sender] = rejected;
     await _keep();
     if (!mounted) return;
-    await _tell('Rejected',
-        'The app now ignores $sender. To stop the script copying their mail, label one of their emails NRF in Gmail when you have time.');
+    await _tell('Rejected', 'The app now ignores $sender.');
   }
 
   Future<void> _rule(String sender) async {
@@ -104,7 +97,7 @@ class _SendersScreenState extends State<SendersScreen> {
             Text(sender, style: const TextStyle(fontWeight: FontWeight.w800)),
             if (mail.isNotEmpty) Text('${mail.length} emails  ·  ${mail.first.subject}'),
             if (!checked)
-              Text('Gmail could not confirm this sender.',
+              Text('This sender is not marked as verified in the file.',
                   style: TextStyle(color: Theme.of(context).colorScheme.error)),
             Wrap(
               spacing: 8,
@@ -149,7 +142,7 @@ class _SendersScreenState extends State<SendersScreen> {
       const Text('Approved'),
       for (final s in having(approved)) _tile(s),
       const SizedBox(height: 16),
-      const Text('Rejected. Label them NRF in Gmail to stop the copying.'),
+      const Text('Rejected'),
       for (final s in having(rejected)) _tile(s),
       OutlinedButton(onPressed: _addRejected, child: const Text('Reject an address')),
     ];

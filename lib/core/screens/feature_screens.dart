@@ -338,7 +338,7 @@ class MessageIntelligenceScreen extends StatelessWidget {
                     _SmallStatus(label: 'Available'),
                   ]),
                   const SizedBox(height: 8),
-                  const Text('Import the file your Google script made, or paste a receipt. You check each record before it is saved.', style: TextStyle(color: Color(0xFF6B7C93), height: 1.4, fontSize: 12)),
+                  const Text('Import an email file saved on this phone, or paste a receipt. You check each record before it is saved.', style: TextStyle(color: Color(0xFF6B7C93), height: 1.4, fontSize: 12)),
                   const SizedBox(height: 14),
                   FilledButton.icon(
                     onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => EmailScreen(store: store))),
