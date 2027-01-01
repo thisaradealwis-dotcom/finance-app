@@ -138,8 +138,11 @@ void main() {
 
     final cardFirst = planImport(card, [], []);
     expect(states(cardFirst), ['transfer']);
-    final bankSecond = planImport(bank, [], cardFirst.links);
+    final bankSecond = planImport(bank, [
+      spent('synthetic-existing-expense', 10000, '2030-01-03', 'Unrelated purchase'),
+    ], cardFirst.links);
     expect(states(bankSecond), ['transfer']);
+    expect(bankSecond.records, isEmpty);
 
     final bankFirst = planImport(bank, [], []);
     expect(states(bankFirst), ['ask']);
