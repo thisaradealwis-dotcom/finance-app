@@ -164,7 +164,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                               leading: CircleAvatar(
                                 backgroundColor: e.isIncome ? const Color(0x1F2E9E6B) : const Color(0x1FB57A24),
                                 child: Icon(e.isIncome ? Icons.south_west_rounded : Icons.north_east_rounded,
-                                  color: e.isIncome ? const Color(0xFF2E9E6B) : const Color(0xFFB57A24)),
+                                  color: e.isIncome ? incomeToneFor(context) : spendToneFor(context)),
                               ),
                               title: Text(e.category, style: const TextStyle(fontWeight: FontWeight.w700)),
                               subtitle: Text('${e.date}${e.note.isEmpty ? '' : ' · ${e.note}'}',
