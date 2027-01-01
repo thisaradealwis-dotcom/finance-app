@@ -1,6 +1,6 @@
 import '../models/entry.dart';
-import '../../sms.dart';
-import '../../statements.dart';
+import '../../inbox/sms/sms.dart';
+import '../../inbox/statements/statements.dart';
 
 /// What happened to a statement line.
 /// added: a new record was made. matched: it is an existing record.
