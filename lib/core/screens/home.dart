@@ -415,7 +415,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _transactionTile(Entry e) {
     final positive = e.isIncome;
-    final color = positive ? const Color(0xFF2E9E6B) : const Color(0xFFB57A24);
+    final color = positive ? incomeToneFor(context) : spendToneFor(context);
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
       leading: Container(
