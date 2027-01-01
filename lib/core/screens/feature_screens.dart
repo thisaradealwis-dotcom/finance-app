@@ -167,7 +167,7 @@ class FreedomScreen extends StatelessWidget {
                 const _GoalTile(icon: Icons.account_balance_outlined, title: 'Net worth', detail: 'Combine verified assets and liabilities.', status: 'Enter your savings under More, Freedom goals'),
                 const _GoalTile(icon: Icons.flag_outlined, title: 'Financial independence target', detail: 'Define a target and estimate progress over time.', status: 'Set it under More, Freedom goals'),
                 const SizedBox(height: 14),
-                const Text('Important: net cash flow is not net worth. This app does not yet collect all your assets, account balances or outstanding liabilities, so it cannot calculate your true net worth or financial-independence date.', style: TextStyle(color: mutedToneFor(context), height: 1.45, fontSize: 12)),
+                Text('Important: net cash flow is not net worth. This app does not yet collect all your assets, account balances or outstanding liabilities, so it cannot calculate your true net worth or financial-independence date.', style: TextStyle(color: mutedToneFor(context), height: 1.45, fontSize: 12)),
               ],
             );
           },
