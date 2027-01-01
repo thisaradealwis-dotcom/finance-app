@@ -59,6 +59,9 @@ The integration branch now connects the rules to the app:
   audit data in one SQLite transaction. Duplicate event IDs are no-ops.
 - Existing credit-card records in `financial_accounts` are reused as separate
   card liability accounts; no duplicate card registry is created.
+- Each account has an opening-balance date. Older imported transactions remain in
+  spending/income history but do not change a balance already established at a
+  later opening date; posting audit data records whether a balance was affected.
 - The Accounts & money movements screen supports account creation, account
   selection, transaction classification and payment-channel capture.
 - Statement import asks the user to select the exact bank/wallet or card account.
