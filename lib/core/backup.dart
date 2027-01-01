@@ -32,8 +32,9 @@ class Backup {
   /// Verified line items. Their parent expense records remain in [entries].
   final List<BillItemRecord> billItems;
 
-  /// SMS sender choices and saved offers by table name, and settings files
-  /// under "files". Older backups have none.
+  /// Local accounting accounts, ledger events and statement-reconciliation
+  /// evidence, plus SMS choices/offers by table name and settings files under
+  /// "files". Older backups may not contain these extras.
   final Map<String, Object?> extras;
 
   Backup withFiles(Map<String, String> files) => Backup(entries, dues, links,
