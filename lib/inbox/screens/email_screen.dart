@@ -8,11 +8,10 @@ import '../../core/files.dart';
 import '../../records/matching/matching.dart';
 import '../sms/sms.dart';
 import '../../core/store.dart';
-import 'email_setup_screen.dart';
 import 'senders_screen.dart';
 import 'statement_screen.dart';
 
-/// Reads receipt emails, pasted or from the file the optional Google script makes.
+/// Reads manually imported email files and pasted receipts. No account connection.
 /// Nothing is saved without a tap.
 class EmailScreen extends StatefulWidget {
   const EmailScreen({super.key, required this.store});
@@ -294,15 +293,13 @@ class _EmailScreenState extends State<EmailScreen> {
   Widget build(BuildContext context) {
     final file = _file;
     final rows = <Widget>[
-      const Text('Import the file your Google script made (Drive, folder Finance Email), '
-          'or paste one PickMe or iPay receipt. The app itself never connects to your mailbox.'),
+      const Text('Select an email data file from device storage, or paste one PickMe or iPay receipt. '
+          'The app does not connect to Gmail or cloud accounts.'),
       const SizedBox(height: 12),
       FilledButton(onPressed: _busy ? null : _import, child: const Text('Import email file')),
       Wrap(
         spacing: 8,
         children: [
-          TextButton(
-              onPressed: () => _open(const EmailSetupScreen()), child: const Text('Set up the script')),
           TextButton(
               onPressed: () => _open(StatementScreen(store: widget.store)),
               child: const Text('Import a statement PDF')),
@@ -323,7 +320,7 @@ class _EmailScreenState extends State<EmailScreen> {
       if (_status.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_status)),
       const SizedBox(height: 8),
       if (file != null)
-        const Text('Statement PDFs are in Drive: Finance Email, statements. Import them with the button above.'),
+        const Text('You can also import statement PDFs directly from device storage.'),
       TextButton(
           onPressed: _busy ? null : _senders,
           child: Text(_waiting > 0 ? 'New senders: $_waiting. Review' : 'Email senders')),
