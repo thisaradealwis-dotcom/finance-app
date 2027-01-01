@@ -25,11 +25,6 @@ class _FinanceBootstrapState extends State<FinanceBootstrap> {
   bool _opening = true;
   bool _busy = false;
 
-  @override
-  void initState() {
-    super.initState();
-  }
-
   Future<void> _openStore() async {
     // Two openings at once could both try to encrypt an old database.
     if (_busy || _store != null) return;
