@@ -1,0 +1,337 @@
+import '../models/entry.dart';
+import '../../inbox/sms/sms.dart';
+import '../../inbox/statements/statements.dart';
+
+/// What happened to a statement line.
+/// added: a new record was made. matched: it is an existing record.
+/// transfer: money moved between own accounts, not income or expense.
+/// cancelled: charged and refunded. ignored: left out by the user.
+/// ask: only the user can say.
+const linkStates = ['added', 'matched', 'transfer', 'cancelled', 'ignored', 'ask'];
+
+/// Remembers a statement line, so it is never handled twice and can be undone.
+class Link {
+  Link({
+    required this.id,
+    required this.account,
+    required this.date,
+    required this.description,
+    required this.cents,
+    required this.moneyIn,
+    this.ref = '',
+    required this.status,
+    this.entryId = '',
+    required this.updatedAt,
+  });
+
+  final String id;
+  final String account;
+  final String date;
+  final String description;
+  final int cents;
+  final bool moneyIn;
+  final String ref;
+  final String status;
+
+  /// The record this line belongs to, if any.
+  final String entryId;
+  final int updatedAt;
+
+  bool get isCard => account.endsWith('card');
+
+  Link change(String status, [String entryId = '']) => Link(
+        id: id,
+        account: account,
+        date: date,
+        description: description,
+        cents: cents,
+        moneyIn: moneyIn,
+        ref: ref,
+        status: status,
+        entryId: entryId,
+        updatedAt: DateTime.now().millisecondsSinceEpoch,
+      );
+
+  /// A new record for this line. It keeps the line's id, so it cannot repeat.
+  Entry toEntry({String? category}) => Entry(
+        id: id,
+        isIncome: moneyIn,
+        amountCents: cents,
+        category: category ?? defaultCategory(),
+        date: date,
+        note: description,
+        updatedAt: DateTime.now().millisecondsSinceEpoch,
+      );
+
+  /// The category to offer when nothing better is known.
+  String defaultCategory() {
+    if (!moneyIn) return guessCategory(description);
+    // A credit on a card is money given back, not earnings.
+    if (isCard) return 'Refund or cashback';
+    return RegExp(r'int\.|interest', caseSensitive: false).hasMatch(description)
+        ? 'Interest'
+        : 'Other income';
+  }
+
+  Map<String, Object?> toMap() => {
+        'id': id,
+        'account': account,
+        'date': date,
+        'description': description,
+        'amount_cents': cents,
+        'money_in': moneyIn ? 1 : 0,
+        'ref': ref,
+        'status': status,
+        'entry_id': entryId,
+        'updated_at': updatedAt,
+      };
+
+  factory Link.fromMap(Map<String, Object?> m) => Link(
+        id: m['id'] as String,
+        account: m['account'] as String,
+        date: m['date'] as String,
+        description: m['description'] as String,
+        cents: m['amount_cents'] as int,
+        moneyIn: m['money_in'] == 1,
+        ref: m['ref'] as String,
+        status: m['status'] as String,
+        entryId: m['entry_id'] as String,
+        updatedAt: m['updated_at'] as int,
+      );
+}
+
+/// Whether an answer about one line can be used for another like it. A bare
+/// "CEFTS" says nothing; a number says where the money went.
+bool sameKind(Link a, Link b) =>
+    a.account == b.account &&
+    a.moneyIn == b.moneyIn &&
+    a.description == b.description &&
+    RegExp(r'\d').hasMatch(a.description);
+
+/// Whether a statement import already recorded this payment.
+bool fromStatement(List<Link> links, int cents, DateTime date) => links.any((l) =>
+    l.status == 'added' &&
+    !l.moneyIn &&
+    l.cents == cents &&
+    _days(l.date, formatDate(date)) <= 3);
+
+/// The changes one statement import makes.
+class ImportPlan {
+  final records = <Entry>[];
+  final links = <Link>[];
+
+  /// Earlier lines that this statement turned out to explain.
+  final updates = <Link>[];
+  var alreadyKnown = 0;
+
+  int count(String status) => links.where((l) => l.status == status).length;
+}
+
+int _days(String a, String b) => DateTime.parse('${a}T00:00:00Z')
+    .difference(DateTime.parse('${b}T00:00:00Z'))
+    .inDays
+    .abs();
+
+Set<String> _words(String s) => s
+    .toUpperCase()
+    .split(RegExp(r'[^A-Z]+'))
+    .where((w) => w.length > 3)
+    .toSet();
+
+/// Card statements call a payment to the card "Payment received" or "Payment nnn".
+bool _isCardPayment(bool moneyIn, String description) =>
+    moneyIn && RegExp(r'^payment\b', caseSensitive: false).hasMatch(description);
+
+/// Money leaving a bank account that is certainly spending.
+final _clearSpend = RegExp(
+    r'charge|fee|tax|schedule fund transfer|bill[- ]?pay|flexiplan',
+    caseSensitive: false);
+final _clearIncome = RegExp(r'int\.pd|interest', caseSensitive: false);
+
+String _hash(String text) {
+  var h = 0x811c9dc5;
+  for (final unit in text.codeUnits) {
+    h = ((h ^ unit) * 0x01000193) & 0xffffffff;
+  }
+  return h.toRadixString(16);
+}
+
+/// Ids that stay the same when a statement is imported again. A bank reference
+/// is used when there is one, so two statements of one account agree.
+List<String> lineIds(Statement s) {
+  final seen = <String, int>{};
+  return [
+    for (final l in s.lines)
+      () {
+        final key = '${s.account}|${l.date}|${l.cents}|${l.moneyIn}|'
+            '${l.ref.isEmpty ? l.description.toUpperCase() : l.ref}';
+        final n = seen.update(key, (v) => v + 1, ifAbsent: () => 0);
+        return 'stm-${_hash(key)}-${l.date.replaceAll('-', '')}-${l.cents}-$n';
+      }()
+  ];
+}
+
+/// Decides what to do with every line. [records] are the records not deleted,
+/// [links] the lines handled before. Nothing is saved here.
+ImportPlan planImport(Statement s, List<Entry> records, List<Link> links) {
+  final plan = ImportPlan();
+  final ids = lineIds(s);
+  final known = {for (final l in links) l.id};
+  final taken = {
+    for (final l in links)
+      if (l.entryId.isNotEmpty) l.entryId
+  };
+  final now = DateTime.now().millisecondsSinceEpoch;
+
+  Link link(int i, String status, [String entryId = '']) {
+    final l = s.lines[i];
+    return Link(
+      id: ids[i],
+      account: s.account,
+      date: l.date,
+      description: l.description,
+      cents: l.cents,
+      moneyIn: l.moneyIn,
+      ref: l.ref,
+      status: status,
+      entryId: entryId,
+      updatedAt: now,
+    );
+  }
+
+  List<Entry> candidates(StatementLine l) => records
+      .where((e) =>
+          !e.deleted &&
+          !e.id.startsWith('stm-') &&
+          !taken.contains(e.id) &&
+          e.isIncome == l.moneyIn &&
+          e.amountCents == l.cents &&
+          _days(e.date, l.date) <= 3)
+      .toList();
+
+  // Refunds: a card credit that undoes a charge from the same place.
+  final cancelled = <int>{};
+  if (s.isCard && s.balanced) {
+    for (var i = 0; i < s.lines.length; i++) {
+      final back = s.lines[i];
+      if (known.contains(ids[i]) ||
+          !back.moneyIn ||
+          _isCardPayment(true, back.description)) {
+        continue;
+      }
+      for (var j = 0; j < s.lines.length; j++) {
+        final charge = s.lines[j];
+        if (known.contains(ids[j]) ||
+            cancelled.contains(j) ||
+            charge.moneyIn ||
+            charge.cents != back.cents ||
+            charge.description.toUpperCase() != back.description.toUpperCase() ||
+            candidates(charge).isNotEmpty) {
+          continue;
+        }
+        cancelled.addAll([i, j]);
+        break;
+      }
+    }
+  }
+
+  final paired = <String>{};
+  bool samePayment(Link other, StatementLine line) =>
+      !paired.contains(other.id) &&
+      other.cents == line.cents &&
+      _days(other.date, line.date) <= 3;
+
+  for (var i = 0; i < s.lines.length; i++) {
+    final line = s.lines[i];
+    if (known.contains(ids[i])) {
+      plan.alreadyKnown++;
+      continue;
+    }
+    // If the statement does not add up, record nothing without the user.
+    if (!s.balanced) {
+      plan.links.add(link(i, 'ask'));
+      continue;
+    }
+    if (cancelled.contains(i)) {
+      plan.links.add(link(i, 'cancelled'));
+      continue;
+    }
+    if (s.isCard && _isCardPayment(line.moneyIn, line.description)) {
+      plan.links.add(link(i, 'transfer'));
+      // The bank side of this payment may be waiting for an answer.
+      final bank = links
+          .where((l) =>
+              l.status == 'ask' && !l.moneyIn && !l.isCard && samePayment(l, line))
+          .toList();
+      if (bank.length == 1) {
+        paired.add(bank.first.id);
+        plan.updates.add(bank.first.change('transfer'));
+      }
+      continue;
+    }
+
+    final close = candidates(line);
+    if (close.isNotEmpty) {
+      int score(Entry e) =>
+          _days(e.date, line.date) * 2 -
+          (_words(e.note).intersection(_words(line.description)).isEmpty ? 0 : 3);
+      close.sort((a, b) => score(a).compareTo(score(b)));
+      final best = close.first;
+      final tied = close.where((e) => score(e) == score(best));
+      final sameShop = tied.map((e) => e.note).toSet().length == 1;
+      if (score(best) <= 2 && sameShop) {
+        taken.add(best.id);
+        plan.links.add(link(i, 'matched', best.id));
+      } else {
+        plan.links.add(link(i, 'ask'));
+      }
+      continue;
+    }
+
+    if (!s.isCard && !line.moneyIn) {
+      final pay = links.where((l) =>
+          l.isCard && _isCardPayment(l.moneyIn, l.description) && samePayment(l, line));
+      if (pay.isNotEmpty) {
+        paired.add(pay.first.id);
+        plan.links.add(link(i, 'transfer'));
+        continue;
+      }
+    }
+
+    // On a bank account a bare transfer may be spending, income or neither.
+    final clear = s.isCard ||
+        (line.moneyIn ? _clearIncome : _clearSpend).hasMatch(line.description);
+    if (!clear) {
+      final asked = link(i, 'ask');
+      final answers = links
+          .where((l) =>
+              sameKind(l, asked) &&
+              (l.status == 'transfer' || (l.status == 'added' && l.entryId == l.id)))
+          .toList();
+      final statuses = answers.map((l) => l.status).toSet();
+      if (statuses.length != 1) {
+        plan.links.add(asked);
+      } else if (statuses.first == 'transfer') {
+        plan.links.add(link(i, 'transfer'));
+      } else {
+        final old = records.where((e) => e.id == answers.last.entryId);
+        if (old.isEmpty) {
+          plan.links.add(asked);
+        } else {
+          final added = link(i, 'added', ids[i]);
+          plan.links.add(added);
+          plan.records.add(added.toEntry(category: old.first.category));
+        }
+      }
+      continue;
+    }
+    // A shop keeps the category the user gave it before.
+    final before = records.where((e) =>
+        !e.deleted && e.isIncome == line.moneyIn && e.note == line.description);
+    final added = link(i, 'added', ids[i]);
+    plan.links.add(added);
+    plan.records
+        .add(added.toEntry(category: before.isEmpty ? null : before.first.category));
+  }
+  return plan;
+}
