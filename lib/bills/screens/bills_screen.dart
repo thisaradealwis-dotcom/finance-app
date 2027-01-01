@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../core/app_files.dart';
+import '../../core/app_files.dart';
 import '../services/bills.dart';
-import '../core/design.dart';
+import '../../core/design.dart';
 import '../../records/models/entry.dart';
 import '../../core/store.dart';
-import 'entry_form.dart';
+import '../../records/screens/entry_form.dart';
 
 /// Expenses still waiting for a bill photo or a reason.
 class BillsToMatchScreen extends StatefulWidget {
