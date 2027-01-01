@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../models/due.dart';
-import '../core/design.dart';
+import '../../core/design.dart';
 import '../../records/models/entry.dart';
-import '../reminders.dart';
+import '../reminders/reminders.dart';
 import '../../core/store.dart';
 
 /// Bills and card payments that are still to be paid.
