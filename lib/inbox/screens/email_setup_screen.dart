@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../core/design.dart';
-import '../core/lock.dart';
+import '../../core/design.dart';
+import '../../core/lock.dart';
 
 /// How to install the Google script, with buttons that copy its two files.
 class EmailSetupScreen extends StatefulWidget {
