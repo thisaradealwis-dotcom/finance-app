@@ -1,5 +1,7 @@
 # Finance App — Project Responsibility and Accountability Agreement
 
+> **Current architecture override (1 January 2027):** The Product Owner's approved `FINANCE APP_5.pdf` supersedes any earlier Google Drive authorisation, Drive sync or cloud backup assignments below. No Google account OAuth, Apps Script dependency, cloud storage/sync or backend is permitted. Family sharing is local Bluetooth device-to-device. Backups must be encrypted before export.
+
 **Status:** Approved by the Product Owner on 28 December 2026  
 **Product Owner:** Thisara De Alwis  
 **Repository:** thisaradealwis-dotcom/finance-app  
@@ -55,15 +57,15 @@ Each development partner owns the complete delivery of assigned tasks: design, i
 ### Group 4 — Backup, restore and device migration
 **Accountable lead: Claude**
 - Encrypted backup format.
-- User-visible encrypted backup files in the user's normal Google Drive.
-- Google Drive authorisation and file handling.
+- Local encrypted backup export and restore.
+- No Google Drive authorisation or cloud account integration.
 - Backup integrity and authenticity verification.
 - Restore to a new device.
 - Restore conflict preview and safe resolution.
 - Backup version compatibility.
 - Backup and restore testing, including failure recovery.
 
-Claude must coordinate with ChatGPT on encryption, key hierarchy, database access and recovery interfaces. Google Drive stores ciphertext only.
+Claude must coordinate with ChatGPT on encryption, key hierarchy, database access and recovery interfaces. Financial data remains on-device; backups are encrypted before user export.
 
 ### Group 5 — Family workspaces and multi-device sharing
 **Accountable lead: ChatGPT**
@@ -72,7 +74,7 @@ Claude must coordinate with ChatGPT on encryption, key hierarchy, database acces
 - Device identity and device keypairs.
 - Verified invitations and acceptance.
 - Roles, permissions and account visibility.
-- Encrypted Drive-based delta synchronisation.
+- Controlled Bluetooth device-to-device family transfer without a server.
 - Conflict detection and resolution.
 - Access revocation and key rotation.
 - Sharing audit trail and security tests.
@@ -205,7 +207,7 @@ These requirements apply to every workstream:
 - All AI processing is on-device only. No readable financial records are sent to cloud services.
 - Database encryption uses the approved SQLCipher architecture; key management uses Android Keystore.
 - App access uses Android biometric or device credentials, with a separate recovery passphrase and versioned key envelope.
-- Backups are encrypted, user-visible files in the user's normal Google Drive, accessed with explicit authorisation. Drive stores ciphertext only.
+- Backups are encrypted on-device before user-initiated export. Until encryption is implemented and verified, backup files must not be uploaded to cloud storage or shared.
 - Restore verifies integrity and authenticity, previews conflicts and avoids destructive overwrite.
 - SMS/email scanning is manual or user-scheduled only; never trigger immediate scanning on message arrival.
 - Scanning uses durable per-source/per-folder checkpoints, overlap, idempotency and safe retry/resume. Historical scans must not corrupt incremental checkpoints.
