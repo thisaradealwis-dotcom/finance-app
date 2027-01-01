@@ -1,7 +1,7 @@
-import 'package:finance_app/due.dart';
-import 'package:finance_app/core/entry.dart';
-import 'package:finance_app/export.dart';
-import 'package:finance_app/sms.dart';
+import 'package:finance_app/bills/models/due.dart';
+import 'package:finance_app/records/models/entry.dart';
+import 'package:finance_app/records/export/export.dart';
+import 'package:finance_app/inbox/sms/sms.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Entry entry(String id, {String note = '', String date = '2030-01-05'}) => Entry(
