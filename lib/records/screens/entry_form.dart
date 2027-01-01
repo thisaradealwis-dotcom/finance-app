@@ -304,6 +304,7 @@ class _EntryFormState extends State<EntryForm> {
                 controller: _amount,
                 autofocus: widget.entry == null,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(labelText: 'Amount (LKR)'),
                 validator: (v) {
                   final cents = parseCents(v ?? '');
@@ -328,6 +329,7 @@ class _EntryFormState extends State<EntryForm> {
               const SizedBox(height: 14),
               TextFormField(
                 controller: _note,
+                textInputAction: _isIncome ? TextInputAction.next : TextInputAction.done,
                 decoration: const InputDecoration(labelText: 'Reason or shop'),
               ),
               if (_isIncome) const SizedBox(height: 14),
@@ -335,6 +337,7 @@ class _EntryFormState extends State<EntryForm> {
                 TextFormField(
                   controller: _tax,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  textInputAction: TextInputAction.done,
                   decoration: const InputDecoration(
                     labelText: 'Tax deducted (leave empty if none)',
                   ),
