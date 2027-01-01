@@ -151,7 +151,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ? Center(child: Padding(
                     padding: const EdgeInsets.all(24),
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      const Icon(Icons.error_outline_rounded, size: 40, color: mutedToneFor(context)),
+                      Icon(Icons.error_outline_rounded, size: 40, color: mutedToneFor(context)),
                       const SizedBox(height: 12),
                       Text(_error!, textAlign: TextAlign.center),
                       const SizedBox(height: 12),
@@ -328,8 +328,8 @@ class _HomeScreenState extends State<HomeScreen> {
       },
       child: Column(children: [
         Row(children: [
-          const Text('Month overview', style: TextStyle(
-            color: _muted, fontSize: 13, fontWeight: FontWeight.w700,
+          Text('Month overview', style: TextStyle(
+            color: mutedToneFor(context), fontSize: 13, fontWeight: FontWeight.w700,
           )),
           const Spacer(),
           IconButton(tooltip: 'Previous month',
@@ -426,11 +426,11 @@ class _HomeScreenState extends State<HomeScreen> {
       title: Text(e.category, style: const TextStyle(fontWeight: FontWeight.w700)),
       subtitle: Text([e.date, if (e.note.isNotEmpty) e.note].join('  ·  '),
         maxLines: 1, overflow: TextOverflow.ellipsis,
-        style: const TextStyle(color: _muted, fontSize: 11)),
+        style: TextStyle(color: mutedToneFor(context), fontSize: 11)),
       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
         if (e.billFile.isNotEmpty)
-          const Padding(padding: EdgeInsets.only(right: 5),
-            child: Icon(Icons.receipt_long_rounded, size: 17, color: _muted)),
+          Padding(padding: const EdgeInsets.only(right: 5),
+            child: Icon(Icons.receipt_long_rounded, size: 17, color: mutedToneFor(context))),
         RowAmount(e),
       ]),
       onTap: () => _openForm(e),
