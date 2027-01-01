@@ -13,7 +13,7 @@ void main() {
   };
 
   LedgerTransaction tx(TransactionKind kind, int cents, {
-    String? source, String? destination, String id = 'test',
+    String? source, String? destination, String id = 'test', String? related,
   }) => LedgerTransaction(
     id: id,
     kind: kind,
@@ -21,6 +21,7 @@ void main() {
     date: '2030-01-02',
     sourceAccountId: source,
     destinationAccountId: destination,
+    relatedTransactionId: related,
   );
 
   test('card purchase increases only the selected card debt and spending', () {
@@ -87,7 +88,7 @@ void main() {
     final gift = AccountingRules.evaluate(
       tx(TransactionKind.giftReceived, 10000, destination: 'bank'), accounts);
     final mealShare = AccountingRules.evaluate(
-      tx(TransactionKind.sharedExpenseContribution, 5000, destination: 'bank'), accounts);
+      tx(TransactionKind.sharedExpenseContribution, 5000, destination: 'bank', related: 'trip-expense-1'), accounts);
     final unclassified = AccountingRules.evaluate(
       tx(TransactionKind.unclassifiedReceipt, 7000, destination: 'bank'), accounts);
     expect(gift.incomeDeltaCents, 10000);
