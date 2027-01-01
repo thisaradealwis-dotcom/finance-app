@@ -11,7 +11,7 @@ import '../../core/store.dart';
 import 'senders_screen.dart';
 import 'statement_screen.dart';
 
-/// Reads receipt emails, pasted or from the file the Google script makes.
+/// Reads receipt emails from user-selected local files or pasted text.
 /// Nothing is saved without a tap.
 class EmailScreen extends StatefulWidget {
   const EmailScreen({super.key, required this.store});
