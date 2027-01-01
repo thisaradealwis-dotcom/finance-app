@@ -89,6 +89,7 @@ class Store {
         await _addSmsPending(db);
         await _addFinancialAccounts(db);
         await addMinimumPayment(db);
+        await addAccountingTables(db);
         await addBillItems(db);
       },
     );
