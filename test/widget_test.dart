@@ -1,10 +1,10 @@
 import 'dart:convert';
 
-import 'package:finance_app/backup.dart';
-import 'package:finance_app/due.dart';
-import 'package:finance_app/core/entry.dart';
-import 'package:finance_app/export.dart';
-import 'package:finance_app/sms.dart';
+import 'package:finance_app/core/backup.dart';
+import 'package:finance_app/bills/models/due.dart';
+import 'package:finance_app/records/models/entry.dart';
+import 'package:finance_app/records/export/export.dart';
+import 'package:finance_app/inbox/sms/sms.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
