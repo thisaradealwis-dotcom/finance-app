@@ -431,8 +431,8 @@ class SettingsScreen extends StatelessWidget {
     appBar: AppBar(title: const Text('Settings & security')),
     body: ListView(
       padding: const EdgeInsets.all(16),
-      children: const [
-        AppLockSwitch(),
+      children: [
+        const AppLockSwitch(),
         _SettingsSection(title: 'Storage & privacy', items: [
           _SettingsItem(icon: Icons.phone_android_rounded, title: 'Local-first storage',
             detail: 'Your current records are stored on this phone. Cloud backup and multi-device sync are not connected.'),
