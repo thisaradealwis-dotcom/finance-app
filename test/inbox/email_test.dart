@@ -1,4 +1,4 @@
-import 'package:finance_app/email.dart';
+import 'package:finance_app/inbox/email_import/email.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // Every amount, number and name here is made up.

@@ -1,49 +1,28 @@
-# Finance app: partnership agreement and working rules
+# Finance app: working rules
 
-Claude and ChatGPT must read this file, `docs/PROJECT_RESPONSIBILITIES.md`, the latest main branch and open pull requests before starting work.
+Read this before any work. The approved plan is kept by the Product Owner.
 
-**Product Owner:** Thisara De Alwis. The Product Owner has final authority over product scope, priorities, business rules, real-world acceptance, responsibility changes, merges and releases.
+## Roles
+- **Product Owner (Thisara):** scope, approvals, acceptance, merges and releases.
+- **Developer (ChatGPT):** implements and tests one task at a time.
+- **Project Manager (Claude):** defines tasks, reviews pull requests, checks test evidence.
 
-**Approved responsibility allocation:** The complete, authoritative allocation is in [docs/PROJECT_RESPONSIBILITIES.md](docs/PROJECT_RESPONSIBILITIES.md). It was approved by the Product Owner on 28 December 2026. If older instructions in this file conflict with that agreement, the approved responsibility agreement takes precedence. Do not silently transfer ownership of existing open PRs; follow the transition rules in that document.
+## Rules
+- Finish and test one task before starting another. One task, one pull request, from the latest `main`.
+- No direct pushes to `main`. No stacked branches. No merge or release without the Product Owner's approval.
+- A database change needs a short proposal and approval first.
+- Do not weaken or skip tests.
 
-## 1. Partnership and accountability
-- Claude and ChatGPT are equal development partners. Neither owns the product.
-- Each partner is accountable for complete delivery of assigned tasks: design, implementation, tests, documentation, self-review, integration preparation, status reporting, early risk escalation and handover.
-- Shared tasks must have one named accountable lead. Both partners review material cross-cutting changes.
-- The Product Owner is not responsible for developer coordination, implementation, debugging or chasing progress.
+## Architecture: local only
+- No servers, cloud databases, cloud sync, internet permission or external AI.
+- Named exception (Product Owner, 1 January 2027): the optional script in `tool/email_export` runs in the user's own Google account and saves to their own Drive. The app never connects to Google.
 
-## 2. Development workflow
-1. Read this file, the approved responsibility agreement, latest main and open PRs before starting.
-2. One active task and one associated branch/PR per partner at a time.
-3. No direct pushes to `main`.
-4. Coordinate before changing shared files, database interfaces, app shell, Android integration, workflows or package configuration. Record the proposed change and interface in the relevant issue/PR.
-5. Keep PRs focused and reviewable. Include tests and documentation.
-6. Do not weaken tests to make CI pass.
-7. Run required static analysis, full CI, release build and install/update smoke checks.
-8. Both partners review material cross-workstream changes. Record review evidence in the PR.
-9. Raise genuine defects and integration risks in the relevant PR discussion/review. Continue independent work where possible; do not wait silently.
-10. No merge, destructive migration or release without explicit Product Owner approval.
+## Money rules
+- A credit card purchase is spending. Paying the card is not spending.
+- Moving money between own accounts is not income or spending.
+- A refund reduces the original spending.
+- Importing the same data again adds nothing.
 
-## 3. Existing work and stage instructions
-- Preserve existing merged PRs #5, #8 and #9 as the baseline.
-- Reconcile open PRs #6, #7, #10, #11 and #12 against the approved responsibility agreement before changing ownership or starting duplicate work.
-- Existing open PR ownership remains unchanged unless the Product Owner explicitly approves a transfer.
-- Older stage-based ownership and integrator allocations are superseded where they conflict with the approved responsibility agreement. Existing Product Owner acceptance gates remain in force unless explicitly changed by the Product Owner.
-
-## 4. Repository boundaries and safety
-- Follow existing feature/shared-file boundaries and CI path restrictions. Do not bypass build checks or change permitted paths without an agreed, reviewed change.
-- Local-first: no company-operated central financial-data server.
-- AI processing must be on-device only.
-- Financial database encryption, key management, app lock, encrypted backups and user-controlled sharing must follow the approved security architecture.
-- SMS/email scans must be manual or user-scheduled, never triggered immediately by message arrival.
-- Google Drive stores encrypted backup/sync ciphertext only; use explicit user authorisation.
-- Never commit real financial records, private message content, OTPs, passwords, full card/account numbers, credentials, tokens or encryption keys. Use synthetic test data.
-- Never write sensitive financial or authentication details to logs.
-
-## 5. Definition of done
-A task is not complete merely because code exists or a PR is open. Provide acceptance criteria, implementation, appropriate automated tests, static analysis and CI evidence, migration/data-preservation evidence where applicable, documentation, known limitations, independent partner review and any required Product Owner validation. A feature not integrated, tested end-to-end or included in an approved release is **not delivered**.
-
-## 6. Communication and release
-Maintain the task/PR register with owner, branch/PR, dependencies, status, evidence, blockers and next action. Report material progress, risks, failed CI, security/data-integrity issues and decisions needed promptly in GitHub. Disclose incomplete work and hand over responsibly; no silent abandonment, blame shifting or duplicate implementation.
-
-The Product Owner makes final acceptance, merge and release decisions. Do not merge on the Product Owner's behalf.
+## Data safety
+- Never commit real financial records, private messages, OTPs, passwords, full card or account numbers, keys or tokens. Use made-up test data.
+- Never log sensitive details.

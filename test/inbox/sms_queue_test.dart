@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:finance_app/sms_queue.dart';
+import 'package:finance_app/inbox/sms/sms_queue.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'entry.dart';
+import '../records/models/entry.dart';
 
 /// One look for the whole app, light and dark.
 ///
