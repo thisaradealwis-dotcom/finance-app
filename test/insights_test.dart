@@ -1,5 +1,5 @@
-import 'package:finance_app/core/entry.dart';
-import 'package:finance_app/insights.dart';
+import 'package:finance_app/records/models/entry.dart';
+import 'package:finance_app/advisor/insights/insights.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 var _n = 0;
