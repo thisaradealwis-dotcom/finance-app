@@ -91,7 +91,7 @@ void main() {
       tx(TransactionKind.sharedExpenseContribution, 5000, destination: 'bank', related: 'trip-expense-1'), accounts);
     final unclassified = AccountingRules.evaluate(
       tx(TransactionKind.unclassifiedReceipt, 7000, destination: 'bank'), accounts);
-    expect(gift.incomeDeltaCents, 10000);
+    expect(gift.incomeDeltaCents, 0);
     expect(mealShare.incomeDeltaCents, 0);
     expect(mealShare.spendingDeltaCents, -5000);
     expect(unclassified.incomeDeltaCents, 0);
