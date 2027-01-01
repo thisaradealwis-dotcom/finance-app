@@ -150,7 +150,11 @@ void main() {
       direction: StatementDirection.credit, amountCents: 10000, date: '2030-01-02',
       description: 'Payment received', reference: 'REF-7790', relatedAccountId: 'bank',
     );
-    reconciler.import([bank, card]);
+    final first = reconciler.import([bank, card]);
+    expect(first.cardPaymentTransactions, hasLength(1));
+    expect(first.cardPaymentTransactions.single.kind, TransactionKind.cardPayment);
+    expect(first.cardPaymentTransactions.single.sourceAccountId, 'bank');
+    expect(first.cardPaymentTransactions.single.destinationAccountId, 'card-a');
     final again = reconciler.import([bank, card]);
     expect(again.added, 0);
     expect(again.duplicates, 2);
