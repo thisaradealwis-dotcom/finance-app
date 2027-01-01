@@ -8,10 +8,11 @@ import '../../core/files.dart';
 import '../../records/matching/matching.dart';
 import '../sms/sms.dart';
 import '../../core/store.dart';
+import 'email_setup_screen.dart';
 import 'senders_screen.dart';
 import 'statement_screen.dart';
 
-/// Reads receipt emails from user-selected local files or pasted text.
+/// Reads receipt emails, pasted or from the file the optional Google script makes.
 /// Nothing is saved without a tap.
 class EmailScreen extends StatefulWidget {
   const EmailScreen({super.key, required this.store});
@@ -239,7 +240,7 @@ class _EmailScreenState extends State<EmailScreen> {
   String? _warning(FileReceipt item) {
     final r = item.receipt;
     if (_added.contains(r.id)) return 'This receipt was already added.';
-    if (!item.verified) return 'The file does not mark this sender as verified. Check it before adding.';
+    if (!item.verified) return 'Gmail could not confirm who sent this. Check it before adding.';
     if (item.fromBank) {
       return 'From a bank email. Do not add a card payment or money moved between your own accounts.';
     }
@@ -293,12 +294,15 @@ class _EmailScreenState extends State<EmailScreen> {
   Widget build(BuildContext context) {
     final file = _file;
     final rows = <Widget>[
-      const Text('Import a locally saved email receipt file, or paste one PickMe or iPay receipt. No mailbox connection or cloud export is used.'),
+      const Text('Import the file your Google script made (Drive, folder Finance Email), '
+          'or paste one PickMe or iPay receipt. The app itself never connects to your mailbox.'),
       const SizedBox(height: 12),
       FilledButton(onPressed: _busy ? null : _import, child: const Text('Import email file')),
       Wrap(
         spacing: 8,
         children: [
+          TextButton(
+              onPressed: () => _open(const EmailSetupScreen()), child: const Text('Set up the script')),
           TextButton(
               onPressed: () => _open(StatementScreen(store: widget.store)),
               child: const Text('Import a statement PDF')),
@@ -319,7 +323,7 @@ class _EmailScreenState extends State<EmailScreen> {
       if (_status.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_status)),
       const SizedBox(height: 8),
       if (file != null)
-        const Text('Import statement PDFs saved on this phone with the button above.'),
+        const Text('Statement PDFs are in Drive: Finance Email, statements. Import them with the button above.'),
       TextButton(
           onPressed: _busy ? null : _senders,
           child: Text(_waiting > 0 ? 'New senders: $_waiting. Review' : 'Email senders')),
