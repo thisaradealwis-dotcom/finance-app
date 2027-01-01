@@ -1,10 +1,10 @@
 import 'dart:io';
 
-import 'package:finance_app/backup.dart';
-import 'package:finance_app/bill_item.dart';
-import 'package:finance_app/due.dart';
-import 'package:finance_app/core/entry.dart';
-import 'package:finance_app/matching.dart';
+import 'package:finance_app/core/backup.dart';
+import 'package:finance_app/bills/models/bill_item.dart';
+import 'package:finance_app/bills/models/due.dart';
+import 'package:finance_app/records/models/entry.dart';
+import 'package:finance_app/records/matching/matching.dart';
 import 'package:finance_app/core/store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
