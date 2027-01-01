@@ -336,18 +336,21 @@ class _DueDialogState extends State<_DueDialog> {
             TextField(
               controller: _title,
               textCapitalization: TextCapitalization.sentences,
+              textInputAction: TextInputAction.next,
               decoration: const InputDecoration(labelText: 'Name, e.g. Bike lease'),
             ),
             const SizedBox(height: 14),
             TextField(
               controller: _amount,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              textInputAction: TextInputAction.next,
               decoration: const InputDecoration(labelText: 'Total amount (LKR)'),
             ),
             const SizedBox(height: 14),
             TextField(
               controller: _minimum,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              textInputAction: TextInputAction.done,
               decoration: const InputDecoration(labelText: 'Minimum payment (optional)'),
             ),
             if (_error != null)
