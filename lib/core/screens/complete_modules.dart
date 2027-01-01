@@ -323,7 +323,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
               )),
             const SizedBox(height: 16),
             Text('Data coverage: ${monthRows.length} records this month, ${entries.length} active records overall.',
-              style: const TextStyle(color: mutedToneFor(context), fontSize: 12)),
+              style: TextStyle(color: mutedToneFor(context), fontSize: 12)),
             const SizedBox(height: 6),
             const Text('These reports use transactions saved in this app. They are not bank-verified balances and do not include unrecorded cash, assets or liabilities.',
               style: TextStyle(color: mutedToneFor(context), fontSize: 12, height: 1.45)),
