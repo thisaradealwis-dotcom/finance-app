@@ -57,7 +57,7 @@ class EmailFile {
   /// Reading rules included in the imported file, by sender. Not used until accepted.
   final Map<String, Map<String, Object?>> suggested;
 
-  /// When the script made the file, so an old one is noticed.
+  /// When the imported file was created, so an old file can be identified.
   final String created;
   final List<FileReceipt> receipts;
   final List<Offer> offers;
