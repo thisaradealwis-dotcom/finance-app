@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../core/design.dart';
-import '../core/files.dart';
+import '../design.dart';
+import '../files.dart';
 import '../store.dart';
 import 'backup_actions.dart';
 
@@ -53,7 +53,7 @@ class _BackupScreenState extends State<BackupScreen> {
                 : 'Last backup file: ${DateTime.fromMillisecondsSinceEpoch(_last).toString().substring(0, 10)}'),
             const SizedBox(height: 12),
             _action(Icons.save_alt_rounded, 'Save a backup file',
-                'Choose Google Drive to keep a copy away from the phone',
+                'Choose a location on your device or connected storage to keep a copy',
                 () => saveBackup(context, widget.store)),
             _action(Icons.restore_rounded, 'Restore a backup file',
                 'Newer changes on this phone are kept',
