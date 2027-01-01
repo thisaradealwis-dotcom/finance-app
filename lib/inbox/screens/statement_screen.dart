@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../records/models/entry.dart';
+import '../../records/accounting/accounting.dart';
 import '../../records/matching/matching.dart';
 import '../sms/sms.dart';
 import '../statements/statements.dart';
@@ -154,6 +155,22 @@ class _StatementScreenState extends State<StatementScreen> {
             });
             return;
           }
+          final availableAccounts = await widget.store.accountingAccounts();
+          final eligibleAccounts = availableAccounts.where((account) =>
+            statement.isCard
+              ? account.kind == AccountKind.creditCard
+              : {AccountKind.bank, AccountKind.wallet}.contains(account.kind)).toList();
+          if (eligibleAccounts.isEmpty) {
+            if (mounted) setState(() => _status = statement.isCard
+              ? 'Add this credit card under Credit cards, loans & leases before importing its statement.'
+              : 'Add the bank account or wallet under Accounts & money movements before importing its statement.');
+            return;
+          }
+          final statementAccount = await _chooseStatementAccount(statement, eligibleAccounts);
+          if (statementAccount == null) {
+            if (mounted) setState(() => _status = 'Import cancelled. Nothing was saved.');
+            return;
+          }
           final plan =
               planImport(statement, await widget.store.all(), await widget.store.links());
           if (!await _confirm(statement, plan)) {
@@ -161,6 +178,26 @@ class _StatementScreenState extends State<StatementScreen> {
             return;
           }
           await widget.store.applyImport(plan);
+          final ids = lineIds(statement);
+          final observations = <StatementObservation>[
+            for (var i = 0; i < statement.lines.length; i++)
+              StatementObservation(
+                id: ids[i],
+                accountId: statementAccount.id,
+                accountKind: statement.isCard
+                    ? StatementAccountKind.creditCard
+                    : StatementAccountKind.bankOrWallet,
+                direction: statement.lines[i].moneyIn
+                    ? StatementDirection.credit
+                    : StatementDirection.debit,
+                amountCents: statement.lines[i].cents,
+                date: statement.lines[i].date,
+                description: statement.lines[i].description,
+                reference: statement.lines[i].ref,
+              ),
+          ];
+          final reconciledCardPayments =
+              await widget.store.importStatementObservations(observations);
           final due = statement.due;
           final today = DateTime.now();
           if (due != null && due.daysLeft(today) >= 0) await widget.store.addDueIfNew(due);
@@ -169,13 +206,39 @@ class _StatementScreenState extends State<StatementScreen> {
             _unreadText = '';
             _status = '${statement.account}: totals checked. '
                 '${plan.records.length} added, ${plan.count('matched')} matched, '
-                '${plan.count('transfer')} own transfers, ${plan.count('ask')} to answer'
+                '${plan.count('transfer')} own transfers, ${plan.count('ask')} to answer, '
+                '$reconciledCardPayments card payments reconciled'
                 '${plan.alreadyKnown > 0 ? ', ${plan.alreadyKnown} seen before' : ''}.';
           });
         } finally {
           await _channel.invokeMethod('forget');
         }
       });
+
+  Future<LedgerAccount?> _chooseStatementAccount(
+    Statement statement, List<LedgerAccount> accounts) {
+    return showDialog<LedgerAccount>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => SimpleDialog(
+        title: Text('Which ${statement.isCard ? 'card' : 'bank / wallet'} account is this?'),
+        children: [
+          for (final account in accounts)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, account),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(account.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text('Current balance LKR ${formatCents(account.balanceCents)}'),
+              ]),
+            ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+        ],
+      ),
+    );
+  }
 
   /// Shows what would be saved. Totals prove the amounts, not the dates or
   /// shop names, so the user looks before anything is stored.
