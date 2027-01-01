@@ -163,6 +163,39 @@ void main() {
     expect((await store.accountingTotals()).spendingCents, 2500);
   });
 
+  test('shared contributions and refunds reduce only their linked original spending', () async {
+    await store.postAccountingTransaction(tx(
+      'shared-meal-original', TransactionKind.expense, 30000, source: 'bank-test'));
+    await store.postAccountingTransaction(tx(
+      'shared-meal-contribution', TransactionKind.sharedExpenseContribution, 10000,
+      destination: 'bank-test', related: 'shared-meal-original'));
+    expect((await store.accountingTotals()).spendingCents, 20000);
+    expect(await balance('bank-test'), 180000);
+    await expectLater(
+      store.postAccountingTransaction(tx(
+        'shared-meal-overage', TransactionKind.sharedExpenseContribution, 25000,
+        destination: 'bank-test', related: 'shared-meal-original')),
+      throwsArgumentError,
+    );
+
+    await store.postAccountingTransaction(tx(
+      'card-purchase-refund-original', TransactionKind.cardPurchase, 25000,
+      source: 'card-test'));
+    await store.postAccountingTransaction(tx(
+      'card-purchase-refund', TransactionKind.cardRefund, 5000,
+      destination: 'card-test', related: 'card-purchase-refund-original'));
+    expect(await balance('card-test'), 20000);
+    expect((await store.accountingTotals()).spendingCents, 40000);
+  });
+
+  test('gift receipts increase the account balance but not recorded income', () async {
+    await store.postAccountingTransaction(tx(
+      'synthetic-gift', TransactionKind.giftReceived, 15000, destination: 'bank-test'));
+    expect(await balance('bank-test'), 215000);
+    expect((await store.accountingTotals()).incomeCents, 0);
+    expect((await store.accountingTotals()).spendingCents, 0);
+  });
+
   test('statement evidence reconciles card payment when card statement arrives first', () async {
     await database.update('financial_accounts', {'outstanding_cents': 10000},
       where: 'id = ?', whereArgs: ['card-test']);
