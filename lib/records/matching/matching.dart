@@ -273,6 +273,16 @@ ImportPlan planImport(Statement s, List<Entry> records, List<Link> links) {
       continue;
     }
 
+    if (!s.isCard && !line.moneyIn) {
+      final pay = links.where((l) =>
+          l.isCard && _isCardPayment(l.moneyIn, l.description) && samePayment(l, line));
+      if (pay.isNotEmpty) {
+        paired.add(pay.first.id);
+        plan.links.add(link(i, 'transfer'));
+        continue;
+      }
+    }
+
     final close = candidates(line);
     if (close.isNotEmpty) {
       int score(Entry e) =>
@@ -289,16 +299,6 @@ ImportPlan planImport(Statement s, List<Entry> records, List<Link> links) {
         plan.links.add(link(i, 'ask'));
       }
       continue;
-    }
-
-    if (!s.isCard && !line.moneyIn) {
-      final pay = links.where((l) =>
-          l.isCard && _isCardPayment(l.moneyIn, l.description) && samePayment(l, line));
-      if (pay.isNotEmpty) {
-        paired.add(pay.first.id);
-        plan.links.add(link(i, 'transfer'));
-        continue;
-      }
     }
 
     // On a bank account a bare transfer may be spending, income or neither.
