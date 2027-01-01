@@ -2,8 +2,7 @@ import 'dart:convert';
 
 import 'email.dart';
 
-/// Reads the file made by tool/email_export/Code.gs in the user's own Google
-/// account. Nothing here goes online.
+/// Parses a user-selected email data file locally. Nothing here goes online.
 
 class Offer {
   Offer(this.from, this.subject, this.date);
