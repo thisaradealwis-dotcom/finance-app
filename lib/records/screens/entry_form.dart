@@ -380,11 +380,15 @@ class _EntryFormState extends State<EntryForm> {
               if (photo != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Image.file(
-                    File(photo),
-                    height: 240,
-                    fit: BoxFit.contain,
-                    errorBuilder: (_, __, ___) => const Text('Bill photo is unavailable on this device.'),
+                  child: Semantics(
+                    label: 'Attached bill or receipt photo',
+                    image: true,
+                    child: Image.file(
+                      File(photo),
+                      height: 240,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, __, ___) => const Text('Bill photo is unavailable on this device.'),
+                    ),
                   ),
                 ),
               const SizedBox(height: 16),
