@@ -10,7 +10,8 @@ const taxInputsFile = 'tax_inputs.json';
 const skippedBillsFile = 'bills_skipped.json';
 const homeCardsFile = 'home_cards.json';
 const goalsFile = 'goals.json';
-const appFiles = [sendersFile, taxInputsFile, skippedBillsFile, homeCardsFile, goalsFile];
+const smsConsentFile = 'sms_consent.json';
+const appFiles = [sendersFile, taxInputsFile, skippedBillsFile, homeCardsFile, goalsFile, smsConsentFile];
 
 Future<File> _file(String name) async => File(p.join(await getDatabasesPath(), name));
 
