@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../design.dart';
 import '../../records/models/entry.dart';
+import '../../records/screens/accounting_screen.dart';
 import '../../debt/debt_payoff/debt_payoff.dart';
 import '../../debt/screens/debt_payoff_screen.dart';
 import '../../tax/screens/tax_reporting_screen.dart';
@@ -366,6 +367,8 @@ class MoreScreen extends StatelessWidget {
           onTap: () => _open(context, DuesScreen(store: store))),
         _MoreTile(icon: Icons.credit_card_rounded, title: 'Credit cards, loans & leases', detail: 'Outstanding balances and monthly commitments',
           onTap: () => _open(context, FinancialAccountsScreen(store: store))),
+        _MoreTile(icon: Icons.account_balance_wallet_outlined, title: 'Accounts & money movements', detail: 'Bank accounts, wallets, card payments, transfers, loans and shared expenses',
+          onTap: () => _open(context, AccountingScreen(store: store))),
         _MoreTile(icon: Icons.trending_down_rounded, title: 'Debt payoff plan', detail: 'What to pay each month, using your saved cards and loans',
           onTap: () => openDebtPlan(context, store)),
         const SectionTitle('Tax and records'),
