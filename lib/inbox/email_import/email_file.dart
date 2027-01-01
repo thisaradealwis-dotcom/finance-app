@@ -2,8 +2,7 @@ import 'dart:convert';
 
 import 'email.dart';
 
-/// Reads the file made by tool/email_export/Code.gs in the user's own Google
-/// account. Nothing here goes online.
+/// Reads the file made by a user-selected local file. Nothing here goes online.
 
 class Offer {
   Offer(this.from, this.subject, this.date);
@@ -19,7 +18,7 @@ class FileReceipt {
   /// Read from a bank's email: it may be a card payment or own money moved.
   final bool fromBank;
 
-  /// False if Gmail could not confirm who sent it.
+  /// False when the imported file does not mark the sender as verified.
   final bool verified;
 }
 
@@ -35,7 +34,7 @@ class EmailMessage {
       required this.verified});
   final String id;
 
-  /// 'receipt', 'bank' or 'new' (a sender the script was not told about).
+  /// 'receipt', 'bank' or 'new' (a sender not present in the imported rules).
   final String kind;
   final String from;
   final String subject;
@@ -55,7 +54,7 @@ class EmailFile {
 
   final List<EmailMessage> messages;
 
-  /// Reading rules the script's AI proposes, by sender. Not used until accepted.
+  /// Reading rules included in the imported file, by sender. Not used until accepted.
   final Map<String, Map<String, Object?>> suggested;
 
   /// When the script made the file, so an old one is noticed.
