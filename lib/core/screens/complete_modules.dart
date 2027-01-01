@@ -16,6 +16,7 @@ import '../../advisor/screens/offers_screen.dart';
 import '../../records/screens/entry_form.dart';
 import 'feature_screens.dart';
 import '../lock.dart';
+import 'legal_screens.dart';
 import '../../inbox/screens/statement_screen.dart';
 
 const _muted = Color(0xFF6B7C93);
@@ -376,7 +377,7 @@ class MoreScreen extends StatelessWidget {
         const SectionTitle('Bring in payments'),
         _MoreTile(icon: Icons.compare_arrows_rounded, title: 'Bank statements', detail: 'Import a PDF and match it with your records',
           onTap: () => _open(context, StatementScreen(store: store))),
-        _MoreTile(icon: Icons.mail_outline_rounded, title: 'Email receipts', detail: 'Import from Gmail, set up the script, choose senders',
+        _MoreTile(icon: Icons.mail_outline_rounded, title: 'Email receipts', detail: 'Import a finance email file or paste a receipt manually',
           onTap: () => _open(context, EmailScreen(store: store))),
         _MoreTile(icon: Icons.local_offer_outlined, title: 'Offers & promotions', detail: 'Review saved promotional messages separately from transactions',
           onTap: () => _open(context, OffersScreen(store: store))),
@@ -392,6 +393,11 @@ class MoreScreen extends StatelessWidget {
           onTap: () => _open(context, BackupScreen(store: store))),
         _MoreTile(icon: Icons.settings_rounded, title: 'Settings & security', detail: 'Data handling, backup status and feature readiness',
           onTap: () => _open(context, SettingsScreen(store: store))),
+        const SectionTitle('Legal information'),
+        _MoreTile(icon: Icons.privacy_tip_outlined, title: 'Privacy policy', detail: 'What information the app handles and how it is stored',
+          onTap: () => _open(context, const PrivacyPolicyScreen())),
+        _MoreTile(icon: Icons.description_outlined, title: 'Terms and conditions', detail: 'Permitted use, limitations and user responsibilities',
+          onTap: () => _open(context, const TermsScreen())),
       ],
     ),
   );
@@ -434,21 +440,21 @@ class SettingsScreen extends StatelessWidget {
           _SettingsItem(icon: Icons.lock_outline_rounded, title: 'Encryption status',
             detail: 'The records database is encrypted with a key kept by this phone. Bill photos, settings files, messages waiting for review and backup files are not encrypted. Android cloud backup of this app is off.'),
           _SettingsItem(icon: Icons.backup_outlined, title: 'Backup and restore',
-            detail: 'On Home, open the menu and save a backup file, for example to Google Drive. The zip file holds records, bill photos and sender choices. It is not encrypted. Statement passwords are not included.'),
+            detail: 'On Home, open the menu and save a backup file, for example to Google Drive. The exported backup contains financial records and related files. It is not encrypted. Store it only in a destination you trust. Statement passwords are not included.'),
         ]),
         SizedBox(height: 18),
         _SettingsSection(title: 'Automation & integrations', items: [
           _SettingsItem(icon: Icons.sms_outlined, title: 'SMS permissions',
             detail: 'Off unless you turn it on in SMS import. Once a week, messages that mention an amount are copied for your review, with long numbers hidden. OTP messages are skipped. Nothing is added by itself. Android may delay the run.'),
           _SettingsItem(icon: Icons.cloud_outlined, title: 'Cloud and email',
-            detail: 'The app cannot use the internet. Email comes through a script in your own Google account: import its file from Email receipts. There is no automatic Drive sync.'),
+            detail: 'The app cannot use the internet. Email is not connected to Gmail or another mailbox. You can manually import a finance email file or paste selected receipt text. The app does not connect to cloud accounts.'),
           _SettingsItem(icon: Icons.auto_awesome_outlined, title: 'AI assistant',
             detail: 'Current observations are calculated locally from saved records. No external AI service is connected.'),
         ]),
         SizedBox(height: 18),
         Text('Testing build', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
         SizedBox(height: 6),
-        Text('This is a development build. Keep a backup, and check important totals against your bank.',
+        Text('Development build. Some stored files and exported backups are not encrypted. Keep sensitive backups private and verify important totals against original statements.',
           style: TextStyle(color: _muted, height: 1.45)),
       ],
     ),
