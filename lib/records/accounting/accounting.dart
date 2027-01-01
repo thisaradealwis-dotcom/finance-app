@@ -53,6 +53,7 @@ class LedgerTransaction {
     this.category = '',
     this.counterparty = '',
     this.note = '',
+    this.paymentChannel = '',
     this.relatedTransactionId,
   });
 
@@ -65,6 +66,7 @@ class LedgerTransaction {
   final String category;
   final String counterparty;
   final String note;
+  final String paymentChannel;
   /// Original expense/payment being refunded or shared.
   final String? relatedTransactionId;
 }
