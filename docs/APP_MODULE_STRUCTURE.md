@@ -18,11 +18,12 @@ lib/
 
 test/
   core/ records/ inbox/ bills/ debt/ tax/ advisor/ family/
+  integration/   Cross-module data-integrity and workflow tests
 ```
 
 ## Source and test relocation status
 
-On PR #64, the existing implemented source files and screens were moved into their owning `lib/<module>/` directories. This follow-up groups the existing test files under matching `test/<module>/` directories. Old source import paths remain as temporary compatibility exports; they are not duplicate implementations.
+On PR #64, the existing implemented source files and screens were moved into their owning `lib/<module>/` directories. Existing module tests are grouped under matching `test/<module>/` directories. The cross-module data-integrity test is under `test/integration/`. The root `test/widget_test.dart` is a small composition-root smoke test and prevents Flutter's project-generation step from inserting its unrelated default template. Old source import paths remain as temporary compatibility exports; they are not duplicate implementations.
 
 This is a source/test relocation, not a claim that all planned product capabilities are delivered. Family currently contains workspace prototypes, not a finished Bluetooth pairing or device-to-device transfer implementation. The Bills folder contains the existing bill/due/reminder implementation; this relocation does not certify that every planned OCR/capture capability is complete.
 
@@ -61,6 +62,6 @@ This is a source/test relocation, not a claim that all planned product capabilit
 | Tax | Existing tax code moved | Done | Tax correctness/legal review remains separate |
 | Advisor | Existing goals/insights/home-card/offers code moved | Done | No external AI; planned capabilities may remain incomplete |
 | Family | Existing workspace prototypes moved | Done | Bluetooth pairing/transfer is not delivered |
-| Navigation/composition | Main remains composition root; screens grouped under Core | Core tests grouped | Final dependency audit remains |
+| Navigation/composition | Main remains composition root; screens grouped under Core | Core + root smoke test | Final dependency audit remains |
 
 A module is considered relocated only when its existing implementation, screens, tests and imports are represented in the target layout. Relocation does not equal product-feature completion.
