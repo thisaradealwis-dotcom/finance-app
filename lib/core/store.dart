@@ -4,13 +4,13 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
-import 'backup.dart';
-import 'bill_item.dart';
+import '../backup.dart';
+import '../bill_item.dart';
 import 'database_encryption.dart';
-import 'due.dart';
+import '../due.dart';
 import 'entry.dart';
-import 'matching.dart';
-import 'sms_queue.dart';
+import '../matching.dart';
+import '../sms_queue.dart';
 
 /// One line of the SMS processing history.
 class SmsDecision {

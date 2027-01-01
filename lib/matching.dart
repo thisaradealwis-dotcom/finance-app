@@ -1,4 +1,4 @@
-import 'entry.dart';
+import 'core/entry.dart';
 import 'sms.dart';
 import 'statements.dart';
 

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import '../entry.dart';
-import '../store.dart';
+import '../core/entry.dart';
+import '../core/store.dart';
 
 class FinancialAccountsScreen extends StatefulWidget {
   const FinancialAccountsScreen({super.key, required this.store});

@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../app_files.dart';
-import '../design.dart';
-import '../entry.dart';
+import '../core/app_files.dart';
+import '../core/design.dart';
+import '../core/entry.dart';
 import '../goals.dart';
-import '../store.dart';
+import '../core/store.dart';
 import 'financial_accounts_screen.dart';
 
 /// Emergency fund, independence target and net worth, from the user's own

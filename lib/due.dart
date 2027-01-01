@@ -1,4 +1,4 @@
-import 'entry.dart';
+import 'core/entry.dart';
 
 /// Money still to be paid.
 class Due {

@@ -1,4 +1,4 @@
-import 'package:finance_app/lock.dart';
+import 'package:finance_app/core/lock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

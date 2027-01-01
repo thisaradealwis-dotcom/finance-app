@@ -1,4 +1,4 @@
-import 'entry.dart';
+import 'core/entry.dart';
 
 /// Reads receipt emails. Everything here runs on the phone.
 

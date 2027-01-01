@@ -1,5 +1,5 @@
 import 'package:finance_app/bills.dart';
-import 'package:finance_app/entry.dart';
+import 'package:finance_app/core/entry.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Entry expense(String id, String date, int cents,

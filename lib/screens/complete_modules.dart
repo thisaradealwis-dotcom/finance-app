@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../design.dart';
-import '../entry.dart';
+import '../core/design.dart';
+import '../core/entry.dart';
 import '../features/debt_payoff/debt_payoff.dart';
 import '../features/debt_payoff/debt_payoff_screen.dart';
 import '../features/tax_reporting/tax_reporting_screen.dart';
-import '../store.dart';
+import '../core/store.dart';
 import 'backup_screen.dart';
 import 'bills_screen.dart';
 import 'dues_screen.dart';
@@ -15,7 +15,7 @@ import 'goals_screen.dart';
 import 'offers_screen.dart';
 import 'entry_form.dart';
 import 'feature_screens.dart';
-import '../lock.dart';
+import '../core/lock.dart';
 import 'statement_screen.dart';
 
 const _muted = Color(0xFF6B7C93);

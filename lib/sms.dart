@@ -1,5 +1,5 @@
 import 'due.dart';
-import 'entry.dart';
+import 'core/entry.dart';
 
 /// Reads money messages. Everything here runs on the phone.
 class Sms {

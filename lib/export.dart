@@ -1,4 +1,4 @@
-import 'entry.dart';
+import 'core/entry.dart';
 
 /// All records as CSV text, oldest first. Bill photos are not included.
 String toCsv(List<Entry> entries) {

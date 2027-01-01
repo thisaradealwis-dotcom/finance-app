@@ -1,17 +1,17 @@
 import 'package:flutter/material.dart';
 
-import '../app_files.dart';
+import '../core/app_files.dart';
 import '../backup.dart';
 import '../bills.dart';
-import '../design.dart';
+import '../core/design.dart';
 import '../due.dart';
-import '../entry.dart';
+import '../core/entry.dart';
 import '../features/tax_reporting/tax_reporting_screen.dart';
-import '../files.dart';
+import '../core/files.dart';
 import '../home_cards.dart';
 import '../insights.dart';
 import '../reminders.dart';
-import '../store.dart';
+import '../core/store.dart';
 import 'backup_actions.dart';
 import 'backup_screen.dart';
 import 'bills_screen.dart';

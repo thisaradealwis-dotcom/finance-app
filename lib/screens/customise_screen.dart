@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../design.dart';
+import '../core/design.dart';
 import '../home_cards.dart';
 
 /// Tick what Home shows and drag the cards into order.

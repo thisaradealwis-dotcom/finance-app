@@ -1,7 +1,7 @@
 import 'package:flutter/services.dart';
 
 import 'due.dart';
-import 'store.dart';
+import 'core/store.dart';
 
 const _channel = MethodChannel('finance/reminders');
 

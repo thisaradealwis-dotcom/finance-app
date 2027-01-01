@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'bill_item.dart';
 import 'due.dart';
-import 'entry.dart';
+import 'core/entry.dart';
 import 'matching.dart';
 
 /// True when no backup file was saved in the last seven days.

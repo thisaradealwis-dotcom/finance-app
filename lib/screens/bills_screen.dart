@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../app_files.dart';
+import '../core/app_files.dart';
 import '../bills.dart';
-import '../design.dart';
-import '../entry.dart';
-import '../store.dart';
+import '../core/design.dart';
+import '../core/entry.dart';
+import '../core/store.dart';
 import 'entry_form.dart';
 
 /// Expenses still waiting for a bill photo or a reason.

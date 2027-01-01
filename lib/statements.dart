@@ -1,5 +1,5 @@
 import 'due.dart';
-import 'entry.dart';
+import 'core/entry.dart';
 
 /// One line of a bank or card statement.
 class StatementLine {

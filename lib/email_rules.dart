@@ -6,7 +6,7 @@ import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import 'email.dart';
 import 'email_file.dart';
-import 'entry.dart';
+import 'core/entry.dart';
 
 /// Which senders the user trusts, and how to read their emails. A rule is only
 /// the words that stand before a value, never program code.

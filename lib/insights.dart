@@ -1,4 +1,4 @@
-import 'entry.dart';
+import 'core/entry.dart';
 
 /// One thing worth checking, worked out on the phone from saved records.
 class Insight {

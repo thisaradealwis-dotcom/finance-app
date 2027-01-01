@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../entry.dart';
+import '../../core/entry.dart';
 import 'debt_payoff.dart';
 
 /// Receives debt records from its caller; it never queries or writes the database.

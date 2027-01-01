@@ -1,4 +1,4 @@
-import 'entry.dart';
+import 'core/entry.dart';
 
 /// Simple freedom goals. Rules of thumb, not advice.
 

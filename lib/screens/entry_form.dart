@@ -4,10 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../bills.dart';
-import '../entry.dart';
+import '../core/entry.dart';
 import '../matching.dart';
 import '../sms.dart';
-import '../store.dart';
+import '../core/store.dart';
 
 /// Adds a new record, or edits an existing one.
 class EntryForm extends StatefulWidget {

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../design.dart';
-import '../files.dart';
-import '../store.dart';
+import '../core/design.dart';
+import '../core/files.dart';
+import '../core/store.dart';
 import 'backup_actions.dart';
 
 class BackupScreen extends StatefulWidget {

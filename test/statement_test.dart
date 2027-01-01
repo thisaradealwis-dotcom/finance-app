@@ -1,4 +1,4 @@
-import 'package:finance_app/entry.dart';
+import 'package:finance_app/core/entry.dart';
 import 'package:finance_app/matching.dart';
 import 'package:finance_app/statements.dart';
 import 'package:flutter_test/flutter_test.dart';

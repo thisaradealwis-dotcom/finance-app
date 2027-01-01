@@ -1,4 +1,4 @@
-import '../../entry.dart';
+import '../../core/entry.dart';
 
 /// Income of one category in one year of assessment.
 class TaxRecordTotal {

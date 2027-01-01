@@ -1,4 +1,4 @@
-import 'app_files.dart';
+import 'core/app_files.dart';
 
 /// The cards Home can show. The user picks which, and in what order.
 enum HomeCard {

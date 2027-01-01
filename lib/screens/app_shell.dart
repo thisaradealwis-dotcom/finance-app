@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../store.dart';
+import '../core/store.dart';
 import 'complete_modules.dart';
 import 'feature_screens.dart';
 import 'home.dart';

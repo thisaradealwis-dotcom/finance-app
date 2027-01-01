@@ -1,5 +1,5 @@
 import 'package:finance_app/due.dart';
-import 'package:finance_app/entry.dart';
+import 'package:finance_app/core/entry.dart';
 import 'package:finance_app/export.dart';
 import 'package:finance_app/sms.dart';
 import 'package:flutter_test/flutter_test.dart';

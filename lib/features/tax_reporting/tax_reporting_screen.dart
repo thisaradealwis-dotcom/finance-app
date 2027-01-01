@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../app_files.dart';
-import '../../entry.dart';
-import '../../store.dart';
+import '../../core/app_files.dart';
+import '../../core/entry.dart';
+import '../../core/store.dart';
 import 'tax_from_records.dart';
 import 'tax_reporting.dart';
 

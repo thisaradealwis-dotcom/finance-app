@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../due.dart';
-import '../entry.dart';
+import '../core/entry.dart';
 import '../matching.dart';
 import '../sms.dart';
-import '../store.dart';
+import '../core/store.dart';
 
 /// Turns bank messages into records after the user confirms them.
 class SmsScreen extends StatefulWidget {

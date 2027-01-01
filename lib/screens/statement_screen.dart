@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../entry.dart';
+import '../core/entry.dart';
 import '../matching.dart';
 import '../sms.dart';
 import '../statements.dart';
-import '../store.dart';
+import '../core/store.dart';
 
 /// Reads bank statement files, and shows what was done with every line.
 class StatementScreen extends StatefulWidget {

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../email_file.dart';
 import '../email_rules.dart';
-import '../entry.dart';
+import '../core/entry.dart';
 
 /// New, approved and rejected senders, and the rule for reading each one.
 class SendersScreen extends StatefulWidget {

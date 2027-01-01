@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../design.dart';
-import '../store.dart';
+import '../core/design.dart';
+import '../core/store.dart';
 
 /// Saved promotions from SMS and the email file. They are never records.
 class OffersScreen extends StatefulWidget {

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../entry.dart';
+import '../core/entry.dart';
 import '../insights.dart';
-import '../store.dart';
+import '../core/store.dart';
 import 'email_screen.dart';
 import 'sms_screen.dart';
 

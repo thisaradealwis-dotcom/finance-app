@@ -1,4 +1,4 @@
-import 'entry.dart';
+import 'core/entry.dart';
 
 /// Recorded expenses a new bill photo may belong to: same amount, no photo yet,
 /// within three days. Nearest date first.

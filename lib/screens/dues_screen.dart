@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../due.dart';
-import '../design.dart';
-import '../entry.dart';
+import '../core/design.dart';
+import '../core/entry.dart';
 import '../reminders.dart';
-import '../store.dart';
+import '../core/store.dart';
 
 /// Bills and card payments that are still to be paid.
 class DuesScreen extends StatefulWidget {
