@@ -319,6 +319,14 @@ class Store {
     await _db.transaction((txn) async {
       final old = await txn.query('accounting_accounts',
         where: 'id = ?', whereArgs: [id], limit: 1);
+      final cardCollision = await txn.query('financial_accounts',
+        columns: ['id'], where: 'id = ?', whereArgs: [id], limit: 1);
+      if (cardCollision.isNotEmpty) {
+        throw ArgumentError('Account ID is already used by a credit card.');
+      }
+      if (old.isNotEmpty && old.first['kind'] != kind.name) {
+        throw StateError('An account type cannot be changed after creation.');
+      }
       final row = <String, Object?>{
         'id': id,
         'kind': kind.name,
@@ -378,6 +386,10 @@ class Store {
       }
       final original = originalRows.single;
       final originalKind = original['kind'] as String;
+      if (event.kind == TransactionKind.cardRefund &&
+          original['source_account_id'] != event.destinationAccountId) {
+        throw ArgumentError('A card refund must be credited to the original card.');
+      }
       if (event.kind == TransactionKind.sharedExpenseContribution &&
           !{TransactionKind.expense.name, TransactionKind.cardPurchase.name}.contains(originalKind)) {
         throw ArgumentError('A shared contribution must link to an original expense.');
