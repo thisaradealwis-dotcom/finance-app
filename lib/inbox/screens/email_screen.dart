@@ -319,7 +319,7 @@ class _EmailScreenState extends State<EmailScreen> {
       if (_status.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_status)),
       const SizedBox(height: 8),
       if (file != null)
-        const Text('Statement PDFs are in Drive: Finance Email, statements. Import them with the button above.'),
+        const Text('Choose a statement PDF saved on this device. The app does not connect to Google Drive.'),
       TextButton(
           onPressed: _busy ? null : _senders,
           child: Text(_waiting > 0 ? 'New senders: $_waiting. Review' : 'Email senders')),
