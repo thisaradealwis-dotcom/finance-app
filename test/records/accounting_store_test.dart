@@ -299,6 +299,6 @@ void main() {
     final tables = await database.rawQuery(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'accounting_%'");
     expect(tables.map((r) => r['name']).toSet(),
-      {'accounting_accounts', 'accounting_transactions'});
+      {'accounting_accounts', 'accounting_transactions', 'accounting_statement_lines', 'accounting_card_payment_pairs'});
   });
 }
