@@ -105,6 +105,26 @@ class _SmsScreenState extends State<SmsScreen> {
     }
   }
 
+  Future<void> _revokeSmsConsent() async {
+    try {
+      await _channel.invokeMethod<void>('setWeekly', false);
+      await widget.store.clearPendingSms();
+      await writeAppJson(smsConsentFile, {
+        'version': 1,
+        'accepted': false,
+        'revoked_at': DateTime.now().toUtc().toIso8601String(),
+      });
+      if (mounted) {
+        setState(() {
+          _weekly = false;
+          _status = 'SMS processing consent withdrawn. Weekly scanning is off and staged messages were cleared.';
+        });
+      }
+    } catch (error) {
+      if (mounted) setState(() => _status = 'Could not withdraw SMS consent: $error');
+    }
+  }
+
   Future<void> _chooseCustomRange() async {
     final now = DateTime.now();
     final range = await showDateRangePicker(
@@ -707,6 +727,10 @@ class _SmsScreenState extends State<SmsScreen> {
               icon: const Icon(Icons.schedule_send_rounded),
               label: const Text('Test background scan now'),
             ),
+          OutlinedButton(
+            onPressed: _busy ? null : _revokeSmsConsent,
+            child: const Text('Withdraw SMS processing consent'),
+          ),
           if (_payments.isNotEmpty) _heading('Payments found'),
           if (fresh.isNotEmpty)
             OutlinedButton(
