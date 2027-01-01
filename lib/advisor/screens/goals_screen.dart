@@ -80,7 +80,7 @@ class _GoalsScreenState extends State<GoalsScreen> {
                 LinearProgressIndicator(value: progress(have, target), minHeight: 9),
                 const SizedBox(height: 8),
                 Text('${(progress(have, target) * 100).floor()}% saved. $note',
-                    style: const TextStyle(color: mutedTone, height: 1.4)),
+                    style: TextStyle(color: mutedToneFor(context), height: 1.4)),
               ],
             ),
           ),
