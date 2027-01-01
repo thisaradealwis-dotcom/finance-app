@@ -52,6 +52,7 @@ Sri Lanka's Intellectual Property Act, No. 36 of 2003 protects original works in
 
 Official sources:
 - WIPO Lex — Intellectual Property Act: https://www.wipo.int/wipolex/en/legislation/details/6705
+- Google Play SMS permission policy: https://support.google.com/googleplay/android-developer/answer/10208820
 - National Intellectual Property Office: https://nipo.gov.lk/web/index.php?Itemid=149&catid=10&id=31%3Acopyrights&lang=en&option=com_content&view=article
 
 ### Electronic transactions
@@ -69,7 +70,7 @@ Official sources:
 | Publisher identity | Legal name, address and contact are unknown | Supply and verify the responsible person/entity and support/privacy contact; replace placeholders. |
 | Privacy roles and lawful basis | Not formally assessed | Sri Lankan counsel to assess controller/processor roles, purpose, lawful basis, notices, rights handling, retention, breach response and any DPO/DPIA requirements. |
 | Unencrypted files | Bill photos, settings, pending SMS staging and exports are not encrypted | Encrypt these at rest and in backups, or explicitly assess and accept the risk before release. Prefer encryption. |
-| SMS permission policy | SMS access is a sensitive Android permission | Check Google Play's current restricted-permission policy and ensure the app qualifies for the declared core use case before publishing. |
+| SMS permission policy | SMS access is a restricted permission. Google Play lists SMS-based money management (including budget tracking) as a possible eligible use, subject to review and approval; eligibility is not automatic. | Submit the accurate Permissions Declaration Form, explain that SMS import is core to personal finance tracking, retain the prominent disclosure/consent flow, minimise stored SMS data, and wait for Play approval before publishing with READ_SMS. |
 | Email import provenance | Local import format includes sender-verification flags and legacy sender rules | Document the format and provenance; never imply Google verified a sender unless that verification actually occurred. |
 | Financial/tax calculations | Calculations may be mistaken or become outdated | Validate against current Sri Lankan tax law, label estimates, record tax-year/rule versions and test boundary cases. |
 | Consumer-facing sales | No pricing, subscription or checkout currently identified | If monetised or sold online, review cancellation, refunds, pricing, renewal, complaint and consumer disclosures. |
