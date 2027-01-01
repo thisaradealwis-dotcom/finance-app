@@ -813,7 +813,12 @@ class Store {
 
       final postings = [
         for (final delta in result.accountDeltas)
-          {'account_id': delta.accountId, 'balance_delta_cents': delta.balanceDeltaCents}
+          {
+            'account_id': delta.accountId,
+            'balance_delta_cents': delta.balanceDeltaCents,
+            'applied_to_balance':
+                event.date.compareTo(accounts[delta.accountId]!.openingDate) >= 0,
+          }
       ];
       await txn.insert('accounting_transactions', {
         'id': event.id,
