@@ -119,6 +119,7 @@ class _AccountingScreenState extends State<AccountingScreen> {
     final related = TextEditingController();
     var kind = TransactionKind.expense;
     var date = formatDate(DateTime.now());
+    var paymentChannel = 'other';
     String? source;
     String? destination;
     var localError = '';
@@ -192,6 +193,27 @@ class _AccountingScreenState extends State<AccountingScreen> {
               TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 decoration: const InputDecoration(labelText: 'Amount (LKR)')),
               const SizedBox(height: 10),
+              if ({TransactionKind.expense, TransactionKind.cardPurchase,
+                TransactionKind.cardPayment, TransactionKind.internalTransfer,
+                TransactionKind.bankFee, TransactionKind.cardInterestOrFee,
+                TransactionKind.loanGiven, TransactionKind.loanReceived,
+                TransactionKind.loanRepaymentReceived, TransactionKind.loanRepaymentMade,
+                TransactionKind.giftGiven, TransactionKind.giftReceived,
+                TransactionKind.sharedExpenseContribution,
+                TransactionKind.unclassifiedPayment, TransactionKind.unclassifiedReceipt}.contains(kind))
+                DropdownButtonFormField<String>(
+                  initialValue: paymentChannel,
+                  decoration: const InputDecoration(labelText: 'Payment channel'),
+                  items: const [
+                    DropdownMenuItem(value: 'online', child: Text('Online')),
+                    DropdownMenuItem(value: 'inStore', child: Text('In-store')),
+                    DropdownMenuItem(value: 'atm', child: Text('ATM')),
+                    DropdownMenuItem(value: 'qr', child: Text('QR payment')),
+                    DropdownMenuItem(value: 'bankTransfer', child: Text('Bank transfer')),
+                    DropdownMenuItem(value: 'other', child: Text('Other / not specified')),
+                  ],
+                  onChanged: (value) => redraw(() => paymentChannel = value ?? 'other'),
+                ),
               if (needsSource(kind)) DropdownButtonFormField<String>(
                 key: ValueKey('source-${kind.name}'),
                 initialValue: source,
@@ -263,7 +285,8 @@ class _AccountingScreenState extends State<AccountingScreen> {
           id: newId(), kind: kind, amountCents: parseCents(amount.text)!,
           date: date, sourceAccountId: needsSource(kind) ? source : null,
           destinationAccountId: needsDestination(kind) ? destination : null,
-          category: category.text.trim(), counterparty: counterparty.text.trim(),
+          category: category.text.trim(), paymentChannel: paymentChannel,
+          counterparty: counterparty.text.trim(),
           note: note.text.trim(),
           relatedTransactionId: related.text.trim().isEmpty ? null : related.text.trim(),
         );
