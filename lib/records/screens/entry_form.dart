@@ -3,10 +3,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
-import '../../bills.dart';
+import '../../bills/services/bills.dart';
 import '../models/entry.dart';
 import '../matching/matching.dart';
-import '../../sms.dart';
+import '../../inbox/sms/sms.dart';
 import '../../core/store.dart';
 
 /// Adds a new record, or edits an existing one.
