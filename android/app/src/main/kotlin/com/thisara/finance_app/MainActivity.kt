@@ -177,15 +177,31 @@ class MainActivity : FlutterActivity() {
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/sms")
             .setMethodCallHandler { call, result ->
-                if (call.method == "weekly") {
+                if (call.method == "consentAccepted") {
+                    result.success(smsConsentAccepted())
+                } else if (call.method == "setConsent") {
+                    val accepted = call.arguments == true
+                    settings().edit().putBoolean("smsConsentAccepted", accepted).apply()
+                    if (!accepted) settings().edit().putBoolean("weeklyScan", false).apply()
+                    applyWeeklyScan()
+                    result.success(null)
+                } else if (call.method == "weekly") {
                     result.success(weeklyOn())
                 } else if (call.method == "weeklyLastRun") {
                     result.success(settings().getLong("weeklyLastRun", 0L))
                 } else if (call.method == "setWeekly") {
-                    settings().edit().putBoolean("weeklyScan", call.arguments == true).apply()
-                    applyWeeklyScan()
-                    result.success(null)
+                    if (call.arguments == true && !smsConsentAccepted()) {
+                        result.error("consent_required", "SMS processing consent is required", null)
+                    } else {
+                        settings().edit().putBoolean("weeklyScan", call.arguments == true).apply()
+                        applyWeeklyScan()
+                        result.success(null)
+                    }
                 } else if (call.method == "runBackgroundNow") {
+                    if (!smsConsentAccepted() || !weeklyOn()) {
+                        result.error("consent_required", "Enable SMS processing consent and weekly scanning first", null)
+                        return@setMethodCallHandler
+                    }
                     val immediateWork = OneTimeWorkRequestBuilder<WeeklySmsWorker>().build()
                     WorkManager.getInstance(applicationContext).enqueueUniqueWork(
                         "finance-weekly-sms-manual-test",
@@ -195,6 +211,8 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 } else if (call.method != "read") {
                     result.notImplemented()
+                } else if (!smsConsentAccepted()) {
+                    result.error("consent_required", "SMS processing consent is required", null)
                 } else if (waiting != null) {
                     result.error("busy", "Already reading", null)
                 } else {
@@ -216,9 +234,11 @@ class MainActivity : FlutterActivity() {
 
     private fun weeklyOn() = settings().getBoolean("weeklyScan", false)
 
+    private fun smsConsentAccepted() = settings().getBoolean("smsConsentAccepted", false)
+
     private fun applyWeeklyScan() {
         val manager = WorkManager.getInstance(applicationContext)
-        if (!weeklyOn()) {
+        if (!weeklyOn() || !smsConsentAccepted()) {
             manager.cancelUniqueWork("finance-weekly-sms-scan")
             return
         }
