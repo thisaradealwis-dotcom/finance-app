@@ -90,6 +90,7 @@ void main() {
     String? source,
     String? destination,
     String? related,
+    String channel = '',
   }) => LedgerTransaction(
     id: id,
     kind: kind,
@@ -98,6 +99,7 @@ void main() {
     sourceAccountId: source,
     destinationAccountId: destination,
     relatedTransactionId: related,
+    paymentChannel: channel,
   );
 
   Future<int> balance(String id) async {
@@ -152,6 +154,15 @@ void main() {
     expect(await balance('loan-payable-test'), 40000);
     expect((await store.accountingTotals()).incomeCents, 0);
     expect((await store.accountingTotals()).spendingCents, 0);
+  });
+
+  test('payment channel is stored separately from the selected funding account', () async {
+    await store.postAccountingTransaction(tx(
+      'qr-expense', TransactionKind.expense, 1250,
+      source: 'bank-test', channel: 'qr'));
+    final rows = await store.accountingTransactions();
+    expect(rows.single['payment_channel'], 'qr');
+    expect(rows.single['source_account_id'], 'bank-test');
   });
 
   test('replaying a transaction ID never applies its balance changes twice', () async {
