@@ -124,6 +124,49 @@ void main() {
     expect(plan.records.first.category, 'Rent');
   });
 
+  test('card repayment statement links reconcile in either import order by exact reference', () {
+    final card = Statement(
+      'Synthetic card', true,
+      [StatementLine('2030-01-02', 'Payment received', 10000, true, 'SYN-REF-55')],
+      50000, 40000,
+    );
+    final bank = Statement(
+      'Synthetic bank', false,
+      [StatementLine('2030-01-03', 'Credit card payment', 10000, false, 'SYN-REF-55')],
+      200000, 190000,
+    );
+
+    final cardFirst = planImport(card, [], []);
+    expect(states(cardFirst), ['transfer']);
+    final bankSecond = planImport(bank, [], cardFirst.links);
+    expect(states(bankSecond), ['transfer']);
+
+    final bankFirst = planImport(bank, [], []);
+    expect(states(bankFirst), ['ask']);
+    final cardSecond = planImport(card, [], bankFirst.links);
+    expect(states(cardSecond), ['transfer']);
+    expect(cardSecond.updates.single.status, 'transfer');
+  });
+
+  test('statement repayment matching does not pair on amount and date alone', () {
+    final card = Statement(
+      'Synthetic card', true,
+      [StatementLine('2030-01-02', 'Payment received', 10000, true)],
+      50000, 40000,
+    );
+    final bank = Statement(
+      'Synthetic bank', false,
+      [StatementLine('2030-01-03', 'Credit card payment', 10000, false)],
+      200000, 190000,
+    );
+    final cardFirst = planImport(card, [], []);
+    final bankSecond = planImport(bank, [], cardFirst.links);
+    expect(states(bankSecond), ['ask']);
+    final bankFirst = planImport(bank, [], []);
+    final cardSecond = planImport(card, [], bankFirst.links);
+    expect(cardSecond.updates, isEmpty);
+  });
+
   test('nothing is recorded when the totals do not add up', () {
     final broken = read(sampath.replaceFirst('500.00', '501.00'));
     expect(broken.balanced, false);
