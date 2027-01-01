@@ -148,7 +148,7 @@ class SortedEmail {
   /// New senders waiting for a decision, with how many emails each sent.
   final waiting = <String, int>{};
 
-  /// Banks and shops the script already knows, whose emails nothing reads yet.
+  /// Banks and shops listed in the imported sender rules, whose messages have no parsing rule yet.
   /// The user can give them a rule too.
   final noRule = <String, int>{};
 }
