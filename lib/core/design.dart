@@ -8,6 +8,18 @@ import 'entry.dart';
 /// kept for delete and errors; spending is amber.
 const brand = Color(0xFF087F8C);
 const mutedTone = Color(0xFF6B7C93);
+
+Color mutedToneFor(BuildContext context) => Theme.of(context).brightness == Brightness.dark
+    ? const Color(0xFFB5C3CE)
+    : const Color(0xFF58697D);
+
+Color incomeToneFor(BuildContext context) => Theme.of(context).brightness == Brightness.dark
+    ? const Color(0xFFA8E0C3)
+    : const Color(0xFF1D704C);
+
+Color spendToneFor(BuildContext context) => Theme.of(context).brightness == Brightness.dark
+    ? const Color(0xFFF1C27A)
+    : const Color(0xFF80500B);
 const incomeTone = Color(0xFF2E9E6B);
 const spendTone = Color(0xFFB57A24);
 
@@ -134,7 +146,7 @@ class RowAmount extends StatelessWidget {
         maxLines: 1,
         softWrap: false,
         style: TextStyle(
-          color: entry.isIncome ? incomeTone : spendTone,
+          color: entry.isIncome ? incomeToneFor(context) : spendToneFor(context),
           fontWeight: FontWeight.w700,
           fontSize: 14,
           fontFeatures: const [FontFeature.tabularFigures()],
@@ -186,7 +198,7 @@ class EmptyState extends StatelessWidget {
             const SizedBox(height: 16),
             Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
-            Text(message, style: const TextStyle(color: mutedTone, height: 1.45)),
+            Text(message, style: TextStyle(color: mutedToneFor(context), height: 1.45)),
             if (action != null) ...[
               const SizedBox(height: 20),
               SizedBox(
