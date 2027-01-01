@@ -11,12 +11,14 @@ class LedgerAccount {
     required this.name,
     required this.kind,
     this.openingBalanceCents = 0,
+    this.balanceCents = 0,
   });
 
   final String id;
   final String name;
   final AccountKind kind;
   final int openingBalanceCents;
+  final int balanceCents;
 }
 
 enum TransactionKind {
