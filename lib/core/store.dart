@@ -76,7 +76,7 @@ class Store {
         await _addSmsPending(db);
         await _addFinancialAccounts(db);
         await addMinimumPayment(db);
-        await _addAccountingTables(db);
+        await addAccountingTables(db);
         await _addAccountingTables(db);
         await addBillItems(db);
       },
@@ -212,7 +212,7 @@ class Store {
 
   /// Local ledger accounts and immutable accounting events. Existing card
   /// balances continue to live in financial_accounts; card IDs are shared.
-  static Future<void> _addAccountingTables(DatabaseExecutor db) async {
+  static Future<void> addAccountingTables(DatabaseExecutor db) async {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS accounting_accounts (
         id TEXT PRIMARY KEY,
@@ -1029,7 +1029,7 @@ class Store {
         for (final row in rows.whereType<Map>()) {
           final values = <String, Object?>{
             for (final column in table.value)
-              if (row[column] is String || row[column] is int) column: row[column]
+              if (row.containsKey(column) && (row[column] == null || row[column] is String || row[column] is int)) column: row[column]
           };
           if (values.length != table.value.length) continue;
           await txn.insert(table.key, values, conflictAlgorithm: ConflictAlgorithm.ignore);
