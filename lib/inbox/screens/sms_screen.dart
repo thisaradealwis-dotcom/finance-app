@@ -492,7 +492,7 @@ class _SmsScreenState extends State<SmsScreen> {
                         context: context,
                         builder: (dialogContext) => AlertDialog(
                           title: const Text('Add SMS sender'),
-                          content: TextField(controller: controller, autofocus: true, decoration: const InputDecoration(labelText: 'Sender ID or name')),
+                          content: TextField(controller: controller, autofocus: true, textInputAction: TextInputAction.done, decoration: const InputDecoration(labelText: 'Sender ID or name')),
                           actions: [
                             TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
                             FilledButton(onPressed: () => Navigator.pop(dialogContext, controller.text.trim()), child: const Text('Add')),
