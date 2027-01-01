@@ -437,7 +437,7 @@ class SettingsScreen extends StatelessWidget {
           _SettingsItem(icon: Icons.lock_outline_rounded, title: 'Encryption status',
             detail: 'The records database is encrypted with a key kept by this phone. Bill photos, settings files, messages waiting for review and backup files are not encrypted. Android cloud backup of this app is off.'),
           _SettingsItem(icon: Icons.backup_outlined, title: 'Backup and restore',
-            detail: 'On Home, open the menu and save a backup file, for example to Google Drive. The zip file holds records, bill photos and sender choices. It is not encrypted. Statement passwords are not included.'),
+            detail: 'On Home, save a backup only to a location you control. Backup files are not encrypted yet: do not upload them to cloud storage or share them. The zip holds records, bill photos and sender choices. Statement passwords are not included.'),
         ]),
         SizedBox(height: 18),
         _SettingsSection(title: 'Automation & integrations', items: [
