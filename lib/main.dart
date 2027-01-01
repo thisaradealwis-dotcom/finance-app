@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'core/design.dart';
 import 'core/lock.dart';
-import 'screens/app_shell.dart';
+import 'core/screens/app_shell.dart';
 import 'core/store.dart';
 
 Future<void> main() async {
