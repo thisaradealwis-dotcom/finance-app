@@ -205,10 +205,11 @@ class AccountingRules {
   static bool _validDate(String value) {
     final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(value);
     if (m == null) return false;
-    final d = DateTime(int.parse(m[1]!), int.parse(m[2]!), int.parse(m[3]!));
-    return d.year == int.parse(m[1]) &&
-        d.month == int.parse(m[2]) &&
-        d.day == int.parse(m[3]);
+    final year = int.parse(m[1]!);
+    final month = int.parse(m[2]!);
+    final day = int.parse(m[3]!);
+    final d = DateTime(year, month, day);
+    return d.year == year && d.month == month && d.day == day;
   }
 }
 
@@ -245,11 +246,13 @@ class StatementImportResult {
     required this.added,
     required this.duplicates,
     required this.cardPaymentPairs,
+    required this.cardPaymentTransactions,
   });
 
   final int added;
   final int duplicates;
   final List<({String bankLineId, String cardLineId, int amountCents})> cardPaymentPairs;
+  final List<LedgerTransaction> cardPaymentTransactions;
 }
 
 /// Idempotent in-memory reconciliation core. Production persistence must store
@@ -278,6 +281,7 @@ class StatementReconciler {
     }
 
     final pairs = <({String bankLineId, String cardLineId, int amountCents})>[];
+    final transactions = <LedgerTransaction>[];
     final banks = _observations.values.where((l) =>
         l.accountKind == StatementAccountKind.bankOrWallet &&
         l.direction == StatementDirection.debit &&
@@ -302,15 +306,32 @@ class StatementReconciler {
       _pairedBankLines.add(bank.id);
       _pairedCardLines.add(card.id);
       pairs.add((bankLineId: bank.id, cardLineId: card.id, amountCents: bank.amountCents));
+      transactions.add(LedgerTransaction(
+        id: 'card-payment-${bank.id}-${card.id}',
+        kind: TransactionKind.cardPayment,
+        amountCents: bank.amountCents,
+        date: bank.date,
+        sourceAccountId: bank.accountId,
+        destinationAccountId: card.accountId,
+        note: 'Card payment reconciled from both statements',
+      ));
     }
-    return StatementImportResult(added: added, duplicates: duplicates, cardPaymentPairs: pairs);
+    return StatementImportResult(
+      added: added,
+      duplicates: duplicates,
+      cardPaymentPairs: pairs,
+      cardPaymentTransactions: transactions,
+    );
   }
 
   static bool _validDate(String value) {
     final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(value);
     if (m == null) return false;
-    final d = DateTime(int.parse(m[1]!), int.parse(m[2]!), int.parse(m[3]!));
-    return d.year == int.parse(m[1]) && d.month == int.parse(m[2]) && d.day == int.parse(m[3]);
+    final year = int.parse(m[1]!);
+    final month = int.parse(m[2]!);
+    final day = int.parse(m[3]!);
+    final d = DateTime(year, month, day);
+    return d.year == year && d.month == month && d.day == day;
   }
 
   static bool _withinThreeDays(String a, String b) =>
