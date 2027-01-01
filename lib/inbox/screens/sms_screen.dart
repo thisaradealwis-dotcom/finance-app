@@ -59,7 +59,8 @@ class _SmsScreenState extends State<SmsScreen> {
 
   Future<bool> _confirmSmsUse() async {
     final saved = await readAppJson(smsConsentFile);
-    if (saved['version'] == 1 && saved['accepted'] == true) return true;
+    final nativeConsent = await _channel.invokeMethod<bool>('consentAccepted') == true;
+    if (saved['version'] == 1 && saved['accepted'] == true && nativeConsent) return true;
     var accepted = false;
     final result = await showDialog<bool>(
       context: context,
@@ -89,6 +90,7 @@ class _SmsScreenState extends State<SmsScreen> {
     );
     if (result == true) {
       await writeAppJson(smsConsentFile, {'version': 1, 'accepted': true, 'accepted_at': DateTime.now().toUtc().toIso8601String()});
+      await _channel.invokeMethod<void>('setConsent', true);
       return true;
     }
     return false;
@@ -107,6 +109,7 @@ class _SmsScreenState extends State<SmsScreen> {
 
   Future<void> _revokeSmsConsent() async {
     try {
+      await _channel.invokeMethod<void>('setConsent', false);
       await _channel.invokeMethod<void>('setWeekly', false);
       await widget.store.clearPendingSms();
       await writeAppJson(smsConsentFile, {
