@@ -21,18 +21,18 @@ lib/
 
 | Current source / screen | Target owner |
 |---|---|
-| `lib/core/*` (from PR #63) | Core |
-| `lib/entry.dart`, `lib/matching.dart`, `lib/export.dart`, `lib/screens/entry_form.dart` | Records |
-| `lib/sms.dart`, `lib/sms_queue.dart`, `lib/email.dart`, `lib/email_file.dart`, `lib/email_rules.dart`, `lib/statements.dart`, `lib/screens/{sms,email,senders,statement}_screen.dart` | Inbox |
-| `lib/bill_item.dart`, `lib/bills.dart`, `lib/due.dart`, `lib/reminders.dart`, `lib/screens/{bills,dues}_screen.dart` | Bills |
-| `lib/features/debt_payoff/*`, `lib/screens/financial_accounts_screen.dart` | Debt |
-| `lib/features/tax_reporting/*` | Tax |
-| `lib/goals.dart`, `lib/insights.dart`, `lib/home_cards.dart`, `lib/screens/{goals,offers}_screen.dart` | Advisor |
-| `lib/workspaces/*` | Family |
+| `lib/core/*` (shared infrastructure, backup and composition screens) | Core |
+| `lib/records/{models,matching,export,screens}/*` | Records |
+| `lib/inbox/{sms,email_import,statements,screens}/*` | Inbox |
+| `lib/bills/{models,services,reminders,screens}/*` | Bills |
+| `lib/debt/{debt_payoff,screens}/*` | Debt |
+| `lib/tax/{calculations,reports,screens}/*` | Tax |
+| `lib/advisor/{goals,insights,home_cards,screens}/*` | Advisor |
+| `lib/family/workspaces/*` (existing prototypes only) | Family |
 | `lib/screens/{app_shell,home,customise,feature_screens,complete_modules}_screen.dart` and app composition | Core/navigation; confirm exact ownership during move |
 | `lib/backup.dart`, `lib/files.dart`, backup screens | Core/security and backup boundary; retain encrypted-only policy |
 
-## Dependency rules
+## Migration status (1 January 2027)\n\nExisting implementation files have been physically copied into their owning module directories on PR #63. Old source paths are retained as temporary export shims where compatibility is needed. Tests remain under `test/` and their imports are being pointed at the new module paths. This is a source relocation, not completion of missing product capabilities: Family currently contains workspace prototypes, not a finished device-pairing/transfer implementation.\n\n`core/store.dart` and backup persistence still touch feature-owned models and matching logic. This is known transitional coupling; extracting feature repositories from the shared encrypted database is a separate, behavior-sensitive refactor and must be validated before claiming the Core dependency rule is fully satisfied.\n\n## Dependency rules
 
 1. Feature modules may depend on Core abstractions.
 2. Core must never import Records, Inbox, Bills, Debt, Tax, Advisor or Family.
