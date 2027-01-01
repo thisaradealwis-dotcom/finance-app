@@ -14,6 +14,9 @@ import java.util.concurrent.TimeUnit
 /** Weekly, idempotent SMS capture. It never creates ledger transactions. */
 class WeeklySmsWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
+        val preferences = applicationContext.getSharedPreferences("finance", Context.MODE_PRIVATE)
+        if (!preferences.getBoolean("smsConsentAccepted", false) ||
+            !preferences.getBoolean("weeklyScan", false)) return Result.success()
         if (ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.READ_SMS)
             != PackageManager.PERMISSION_GRANTED) return Result.success()
         val now = System.currentTimeMillis()
@@ -59,8 +62,7 @@ class WeeklySmsWorker(context: Context, params: WorkerParameters) : Worker(conte
         } finally {
             db.close()
         }
-        applicationContext.getSharedPreferences("finance", Context.MODE_PRIVATE)
-            .edit().putLong("weeklyLastRun", now).apply()
+        preferences.edit().putLong("weeklyLastRun", now).apply()
         return Result.success()
     }
 
