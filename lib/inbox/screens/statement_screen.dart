@@ -182,7 +182,7 @@ class _StatementScreenState extends State<StatementScreen> {
           final observations = <StatementObservation>[
             for (var i = 0; i < statement.lines.length; i++)
               StatementObservation(
-                id: ids[i],
+                id: 'acct-${statementAccount.id}-${ids[i]}',
                 accountId: statementAccount.id,
                 accountKind: statement.isCard
                     ? StatementAccountKind.creditCard
