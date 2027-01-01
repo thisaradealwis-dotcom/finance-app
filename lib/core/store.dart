@@ -310,6 +310,7 @@ class Store {
         provider TEXT NOT NULL DEFAULT '',
         opening_balance_cents INTEGER NOT NULL,
         balance_cents INTEGER NOT NULL,
+        opening_date TEXT NOT NULL,
         active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
         updated_at INTEGER NOT NULL
       )
@@ -655,6 +656,7 @@ class Store {
           kind: AccountKind.values.byName(row['kind'] as String),
           openingBalanceCents: row['opening_balance_cents'] as int,
           balanceCents: row['balance_cents'] as int,
+          openingDate: row['opening_date'] as String,
         ),
       for (final row in cards)
         LedgerAccount(
@@ -663,6 +665,7 @@ class Store {
           kind: AccountKind.creditCard,
           openingBalanceCents: row['outstanding_cents'] as int,
           balanceCents: row['outstanding_cents'] as int,
+          openingDate: row['start_date'] as String,
         ),
     ];
   }
@@ -674,9 +677,11 @@ class Store {
     required String name,
     String provider = '',
     required int openingBalanceCents,
+    String? openingDate,
   }) async {
     if (id.trim().isEmpty || name.trim().isEmpty ||
-        kind == AccountKind.creditCard || openingBalanceCents < 0) {
+        kind == AccountKind.creditCard || openingBalanceCents < 0 ||
+        (openingDate != null && !isValidEntryDate(openingDate))) {
       throw ArgumentError('Invalid bank, wallet, cash or loan account');
     }
     final now = DateTime.now().millisecondsSinceEpoch;
@@ -698,6 +703,7 @@ class Store {
         'provider': provider.trim(),
         'opening_balance_cents': old.isEmpty ? openingBalanceCents : old.first['opening_balance_cents'],
         'balance_cents': old.isEmpty ? openingBalanceCents : old.first['balance_cents'],
+        'opening_date': old.isEmpty ? (openingDate ?? DateTime.now().toIso8601String().substring(0, 10)) : old.first['opening_date'],
         'active': 1,
         'updated_at': now,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
@@ -726,6 +732,7 @@ class Store {
             kind: AccountKind.values.byName(row['kind'] as String),
             openingBalanceCents: row['opening_balance_cents'] as int,
             balanceCents: row['balance_cents'] as int,
+            openingDate: row['opening_date'] as String,
           ),
         for (final row in cardRows)
           row['id'] as String: LedgerAccount(
@@ -734,6 +741,7 @@ class Store {
             kind: AccountKind.creditCard,
             openingBalanceCents: row['outstanding_cents'] as int,
             balanceCents: row['outstanding_cents'] as int,
+            openingDate: row['start_date'] as String,
           ),
       };
 
@@ -777,6 +785,7 @@ class Store {
       final result = AccountingRules.evaluate(event, accounts);
       for (final change in result.accountDeltas) {
         final account = accounts[change.accountId]!;
+        if (event.date.compareTo(account.openingDate) < 0) continue;
         final next = account.balanceCents + change.balanceDeltaCents;
         if (next < 0) {
           throw StateError('This transaction would make the selected balance negative.');
@@ -1146,7 +1155,7 @@ class Store {
       'sender_key', 'fingerprint', 'message_kind', 'approved', 'sample_masked', 'updated_at',
     ],
     'sms_offers': ['id', 'sender_key', 'fingerprint', 'received_at', 'masked_body', 'dismissed'],
-    'accounting_accounts': ['id', 'kind', 'name', 'provider', 'opening_balance_cents', 'balance_cents', 'active', 'updated_at'],
+    'accounting_accounts': ['id', 'kind', 'name', 'provider', 'opening_balance_cents', 'balance_cents', 'opening_date', 'active', 'updated_at'],
     'accounting_transactions': ['id', 'kind', 'amount_cents', 'date', 'source_account_id', 'destination_account_id', 'category', 'payment_channel', 'counterparty', 'note', 'related_transaction_id', 'spending_delta_cents', 'income_delta_cents', 'postings_json', 'updated_at'],
     'accounting_statement_lines': ['id', 'account_id', 'account_kind', 'direction', 'amount_cents', 'date', 'description', 'reference', 'related_account_id', 'paired', 'updated_at'],
     'accounting_card_payment_pairs': ['id', 'bank_line_id', 'card_line_id', 'amount_cents', 'status', 'updated_at'],
