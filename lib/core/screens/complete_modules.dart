@@ -19,7 +19,6 @@ import '../lock.dart';
 import 'legal_screens.dart';
 import '../../inbox/screens/statement_screen.dart';
 
-const _muted = Color(0xFF6B7C93);
 const _teal = Color(0xFF087F8C);
 
 String _money(int cents) => 'LKR ${formatCents(cents)}';
@@ -324,10 +323,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
               )),
             const SizedBox(height: 16),
             Text('Data coverage: ${monthRows.length} records this month, ${entries.length} active records overall.',
-              style: const TextStyle(color: _muted, fontSize: 12)),
+              style: const TextStyle(color: mutedToneFor(context), fontSize: 12)),
             const SizedBox(height: 6),
             const Text('These reports use transactions saved in this app. They are not bank-verified balances and do not include unrecorded cash, assets or liabilities.',
-              style: TextStyle(color: _muted, fontSize: 12, height: 1.45)),
+              style: TextStyle(color: mutedToneFor(context), fontSize: 12, height: 1.45)),
           ],
         ));
       },
@@ -455,7 +454,7 @@ class SettingsScreen extends StatelessWidget {
         Text('Testing build', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
         SizedBox(height: 6),
         Text('Development build. Some stored files and exported backups are not encrypted. Keep sensitive backups private and verify important totals against original statements.',
-          style: TextStyle(color: _muted, height: 1.45)),
+          style: TextStyle(color: mutedToneFor(context), height: 1.45)),
       ],
     ),
   );
