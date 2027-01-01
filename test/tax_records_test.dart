@@ -1,5 +1,5 @@
-import 'package:finance_app/core/entry.dart';
-import 'package:finance_app/features/tax_reporting/tax_from_records.dart';
+import 'package:finance_app/records/models/entry.dart';
+import 'package:finance_app/tax/calculations/tax_from_records.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Entry income(String id, String date, String category, int cents,
