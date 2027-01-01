@@ -12,6 +12,7 @@ class LedgerAccount {
     required this.kind,
     this.openingBalanceCents = 0,
     this.balanceCents = 0,
+    this.openingDate = '1970-01-01',
   });
 
   final String id;
@@ -19,6 +20,7 @@ class LedgerAccount {
   final AccountKind kind;
   final int openingBalanceCents;
   final int balanceCents;
+  final String openingDate;
 }
 
 enum TransactionKind {
