@@ -1,6 +1,6 @@
-import 'package:finance_app/backup.dart';
-import 'package:finance_app/due.dart';
-import 'package:finance_app/core/entry.dart';
+import 'package:finance_app/core/backup.dart';
+import 'package:finance_app/bills/models/due.dart';
+import 'package:finance_app/records/models/entry.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
