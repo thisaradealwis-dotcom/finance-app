@@ -131,10 +131,13 @@ class AccountingRules {
           spendingDeltaCents: amount,
         );
       case TransactionKind.income:
-      case TransactionKind.giftReceived:
         return AccountingResult(
           accountDeltas: [delta(require(transaction.destinationAccountId, assetKinds, 'receiving'), amount)],
           incomeDeltaCents: amount,
+        );
+      case TransactionKind.giftReceived:
+        return AccountingResult(
+          accountDeltas: [delta(require(transaction.destinationAccountId, assetKinds, 'receiving'), amount)],
         );
       case TransactionKind.cardPurchase:
         return AccountingResult(
