@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../design.dart';
+
 import '../../records/models/entry.dart';
 import '../../advisor/insights/insights.dart';
 import '../store.dart';
