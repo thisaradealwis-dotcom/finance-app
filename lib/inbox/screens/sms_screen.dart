@@ -6,6 +6,7 @@ import '../../records/models/entry.dart';
 import '../../records/matching/matching.dart';
 import '../sms/sms.dart';
 import '../../core/store.dart';
+import '../../core/app_files.dart';
 
 /// Turns bank messages into records after the user confirms them.
 class SmsScreen extends StatefulWidget {
@@ -56,7 +57,45 @@ class _SmsScreenState extends State<SmsScreen> {
     }
   }
 
+  Future<bool> _confirmSmsUse() async {
+    final saved = await readAppJson(smsConsentFile);
+    if (saved['version'] == 1 && saved['accepted'] == true) return true;
+    var accepted = false;
+    final result = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => StatefulBuilder(
+        builder: (context, redraw) => AlertDialog(
+          title: const Text('Permission to process SMS'),
+          content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text('If you continue, Finance App will read SMS sender, message text and date on this device for the period you select. It will look for payment and bill information, and may temporarily stage selected messages for your review. The weekly scan can continue in the background while enabled.'),
+            const SizedBox(height: 12),
+            const Text('Messages are processed locally in this build. No transaction is saved automatically from a manual review. Classification can be wrong; security or one-time-password messages may not always be recognised correctly.'),
+            const SizedBox(height: 12),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: accepted,
+              onChanged: (value) => redraw(() => accepted = value == true),
+              title: const Text('I understand and authorise this app to process SMS on this device.'),
+              controlAffinity: ListTileControlAffinity.leading,
+            ),
+          ])),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Do not allow')),
+            FilledButton(onPressed: accepted ? () => Navigator.pop(context, true) : null, child: const Text('Continue')),
+          ],
+        ),
+      ),
+    );
+    if (result == true) {
+      await writeAppJson(smsConsentFile, {'version': 1, 'accepted': true, 'accepted_at': DateTime.now().toUtc().toIso8601String()});
+      return true;
+    }
+    return false;
+  }
+
   Future<void> _setWeekly(bool on) async {
+    if (on && !await _confirmSmsUse()) return;
     try {
       await _channel.invokeMethod<void>('setWeekly', on);
       if (!on) await widget.store.clearPendingSms();
@@ -131,7 +170,7 @@ class _SmsScreenState extends State<SmsScreen> {
   }
 
   Future<void> _read() async {
-    if (_busy) return;
+    if (_busy || !await _confirmSmsUse()) return;
     setState(() {
       _busy = true;
       _status = 'Reading messages…';
