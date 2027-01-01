@@ -140,13 +140,16 @@ jobs:
 
       # The app promises that nothing leaves the phone. A library must not
       # add network access without anyone noticing.
-      - name: Check the APK cannot use the internet
+      - name: Audit APK permissions
         run: |
           AAPT="$(ls "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)"
+          # These permissions are not part of the approved offline feature set.
+          FORBIDDEN='android.permission.INTERNET|android.permission.ACCESS_FINE_LOCATION|android.permission.ACCESS_COARSE_LOCATION|android.permission.ACCESS_BACKGROUND_LOCATION|android.permission.NEARBY_WIFI_DEVICES|android.permission.BLUETOOTH|android.permission.BLUETOOTH_ADMIN|android.permission.BLUETOOTH_CONNECT|android.permission.BLUETOOTH_SCAN|android.permission.READ_CONTACTS|android.permission.WRITE_CONTACTS|android.permission.GET_ACCOUNTS|android.permission.READ_CALL_LOG|android.permission.WRITE_CALL_LOG|android.permission.READ_PHONE_STATE|android.permission.CALL_PHONE|android.permission.SEND_SMS|android.permission.RECEIVE_SMS|android.permission.RECEIVE_MMS|android.permission.RECEIVE_WAP_PUSH|android.permission.READ_EXTERNAL_STORAGE|android.permission.WRITE_EXTERNAL_STORAGE|android.permission.MANAGE_EXTERNAL_STORAGE|android.permission.READ_MEDIA_IMAGES|android.permission.READ_MEDIA_VIDEO|android.permission.READ_MEDIA_AUDIO|android.permission.RECORD_AUDIO|android.permission.SYSTEM_ALERT_WINDOW|android.permission.REQUEST_INSTALL_PACKAGES|android.permission.QUERY_ALL_PACKAGES'
           for apk in $(find build/app/outputs/flutter-apk -name '*.apk'); do
-            "$AAPT" dump permissions "$apk"
-            if "$AAPT" dump permissions "$apk" | grep -q 'android.permission.INTERNET'; then
-              echo "$apk asks for internet access"
+            permissions="$("$AAPT" dump permissions "$apk")"
+            printf '%s\n' "$permissions"
+            if printf '%s\n' "$permissions" | grep -E "$FORBIDDEN"; then
+              echo "$apk requests a forbidden permission"
               exit 1
             fi
           done
