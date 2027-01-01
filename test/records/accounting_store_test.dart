@@ -163,6 +163,92 @@ void main() {
     expect((await store.accountingTotals()).spendingCents, 2500);
   });
 
+  test('statement evidence reconciles card payment when card statement arrives first', () async {
+    await database.update('financial_accounts', {'outstanding_cents': 10000},
+      where: 'id = ?', whereArgs: ['card-test']);
+    final card = StatementObservation(
+      id: 'synthetic-card-line-first',
+      accountId: 'card-test',
+      accountKind: StatementAccountKind.creditCard,
+      direction: StatementDirection.credit,
+      amountCents: 10000,
+      date: '2030-01-02',
+      description: 'Payment received',
+      reference: 'SYN-REF-01',
+    );
+    final bank = StatementObservation(
+      id: 'synthetic-bank-line-second',
+      accountId: 'bank-test',
+      accountKind: StatementAccountKind.bankOrWallet,
+      direction: StatementDirection.debit,
+      amountCents: 10000,
+      date: '2030-01-03',
+      description: 'Credit card payment',
+      reference: 'SYN-REF-01',
+    );
+    expect(await store.importStatementObservations([card]), 0);
+    expect(await store.importStatementObservations([bank]), 1);
+    expect(await balance('bank-test'), 190000);
+    expect(await balance('card-test'), 0);
+    expect((await store.accountingTotals()).spendingCents, 0);
+    expect(await store.importStatementObservations([card, bank]), 0);
+    expect((await store.accountingTransactions()).length, 1);
+  });
+
+  test('statement evidence reconciles card payment when bank statement arrives first', () async {
+    await database.update('financial_accounts', {'outstanding_cents': 10000},
+      where: 'id = ?', whereArgs: ['card-test']);
+    final bank = StatementObservation(
+      id: 'synthetic-bank-line-first',
+      accountId: 'bank-test',
+      accountKind: StatementAccountKind.bankOrWallet,
+      direction: StatementDirection.debit,
+      amountCents: 10000,
+      date: '2030-01-03',
+      description: 'Credit card payment',
+      reference: 'SYN-REF-02',
+    );
+    final card = StatementObservation(
+      id: 'synthetic-card-line-second',
+      accountId: 'card-test',
+      accountKind: StatementAccountKind.creditCard,
+      direction: StatementDirection.credit,
+      amountCents: 10000,
+      date: '2030-01-02',
+      description: 'Payment received',
+      reference: 'SYN-REF-02',
+    );
+    expect(await store.importStatementObservations([bank]), 0);
+    expect(await store.importStatementObservations([card]), 1);
+    expect(await balance('bank-test'), 190000);
+    expect(await balance('card-test'), 0);
+    expect((await store.accountingTotals()).spendingCents, 0);
+  });
+
+  test('statement lines with only amount and date are left unmatched', () async {
+    final bank = StatementObservation(
+      id: 'synthetic-bank-no-ref',
+      accountId: 'bank-test',
+      accountKind: StatementAccountKind.bankOrWallet,
+      direction: StatementDirection.debit,
+      amountCents: 10000,
+      date: '2030-01-03',
+      description: 'Payment',
+    );
+    final card = StatementObservation(
+      id: 'synthetic-card-no-ref',
+      accountId: 'card-test',
+      accountKind: StatementAccountKind.creditCard,
+      direction: StatementDirection.credit,
+      amountCents: 10000,
+      date: '2030-01-03',
+      description: 'Payment received',
+    );
+    await store.importStatementObservations([bank, card]);
+    expect(await store.unmatchedAccountingStatementLines(), hasLength(2));
+    expect(await store.accountingTransactions(), isEmpty);
+  });
+
   test('accounting schema migration can safely run more than once', () async {
     await Store.addAccountingTables(database);
     await Store.addAccountingTables(database);
