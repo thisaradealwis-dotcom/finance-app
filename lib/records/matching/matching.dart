@@ -122,6 +122,8 @@ class ImportPlan {
 
   /// Earlier lines that this statement turned out to explain.
   final updates = <Link>[];
+  /// Previously imported expenses that are now confirmed card repayments.
+  final removedRecords = <Entry>[];
   var alreadyKnown = 0;
 
   int count(String status) => links.where((l) => l.status == status).length;
@@ -141,6 +143,32 @@ Set<String> _words(String s) => s
 /// Card statements call a payment to the card "Payment received" or "Payment nnn".
 bool _isCardPayment(bool moneyIn, String description) =>
     moneyIn && RegExp(r'^payment\b', caseSensitive: false).hasMatch(description);
+
+/// True only when a bank description identifies the issuer and a card payment.
+bool _bankDescriptionNamesCard(String description, String cardAccount) {
+  final issuer = cardAccount
+      .toUpperCase()
+      .replaceAll(RegExp(r'\b(CREDIT|CARD|ACCOUNT|VISA|MASTERCARD)\b'), ' ')
+      .replaceAll(RegExp(r'[^A-Z0-9]+'), ' ')
+      .trim();
+  if (issuer.isEmpty) return false;
+  final text = description.toUpperCase();
+  return text.contains(issuer) &&
+      RegExp(r'\b(CARD|CREDIT|VISA|MASTERCARD)\b').hasMatch(text) &&
+      RegExp(r'\b(PAYMENT|REPAYMENT|BILL)\b').hasMatch(text);
+}
+
+/// True only when an automatically imported expense is still unchanged.
+bool _unchangedImportedExpense(Entry entry, Link link) =>
+    !entry.deleted &&
+    !entry.isIncome &&
+    entry.amountCents == link.cents &&
+    entry.date == link.date &&
+    entry.note == link.description &&
+    entry.category == link.defaultCategory() &&
+    entry.taxCents == 0 &&
+    entry.billFile.isEmpty &&
+    entry.updatedAt <= link.updatedAt + 1;
 
 /// Money leaving a bank account that is certainly spending.
 final _clearSpend = RegExp(
@@ -257,15 +285,28 @@ ImportPlan planImport(Statement s, List<Entry> records, List<Link> links) {
       continue;
     }
     if (s.isCard && _isCardPayment(line.moneyIn, line.description)) {
-      plan.links.add(link(i, 'transfer'));
-      // The bank side of this payment may be waiting for an answer.
-      final bank = links
-          .where((l) =>
-              l.status == 'ask' && !l.moneyIn && !l.isCard && samePayment(l, line))
+      // Amount and date alone are not enough: the bank description must name
+      // this card issuer, and there must be exactly one eligible bank line.
+      final bank = links.where((l) =>
+          !l.isCard &&
+          !l.moneyIn &&
+          samePayment(l, line) &&
+          _bankDescriptionNamesCard(l.description, s.account) &&
+          (l.status == 'ask' ||
+              (l.status == 'added' &&
+                  l.entryId == l.id &&
+                  records.any((e) => e.id == l.entryId && _unchangedImportedExpense(e, l)))))
           .toList();
       if (bank.length == 1) {
-        paired.add(bank.first.id);
-        plan.updates.add(bank.first.change('transfer'));
+        final old = bank.single;
+        paired.add(old.id);
+        if (old.status == 'added') {
+          plan.removedRecords.add(records.singleWhere((e) => e.id == old.entryId));
+        }
+        plan.updates.add(old.change('transfer', old.entryId));
+        plan.links.add(link(i, 'transfer'));
+      } else {
+        plan.links.add(link(i, 'ask'));
       }
       continue;
     }
@@ -290,10 +331,19 @@ ImportPlan planImport(Statement s, List<Entry> records, List<Link> links) {
 
     if (!s.isCard && !line.moneyIn) {
       final pay = links.where((l) =>
-          l.isCard && _isCardPayment(l.moneyIn, l.description) && samePayment(l, line));
-      if (pay.isNotEmpty) {
-        paired.add(pay.first.id);
+          l.isCard &&
+          _isCardPayment(l.moneyIn, l.description) &&
+          samePayment(l, line) &&
+          _bankDescriptionNamesCard(line.description, l.account) &&
+          (l.status == 'ask' || l.status == 'transfer')).toList();
+      if (pay.length == 1) {
+        paired.add(pay.single.id);
+        plan.updates.add(pay.single.change('transfer'));
         plan.links.add(link(i, 'transfer'));
+        continue;
+      }
+      if (pay.length > 1) {
+        plan.links.add(link(i, 'ask'));
         continue;
       }
     }
