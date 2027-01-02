@@ -64,6 +64,8 @@ void main() {
     expect(classifySms(outgoing), SmsKind.outgoingTransfer);
     expect(classifySms(refund), SmsKind.refundOrReversal);
     expect(classifySms(repayment), SmsKind.cardRepayment);
+    expect(readPayment(repayment), isNull,
+        reason: 'Card repayments are not auto-booked as SMS expenses.');
     for (final item in [incoming, outgoing, refund, repayment]) {
       expect(readPayment(item), isNull);
     }
