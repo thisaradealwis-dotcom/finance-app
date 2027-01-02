@@ -288,14 +288,12 @@ class _SmsScreenState extends State<SmsScreen> {
       }
       await widget.store.recordSmsDecisions(decisions);
       await widget.store.discoverSmsSources(discoveredSenders);
-      // Persist parsed bill notices before acknowledging their encrypted source.
-      // If saving a due fails, the staged SMS remains available for retry.
+      await widget.store.completePendingSms(completedPendingIds);
+      await completeEncryptedSmsQueue(completedPendingIds);
+      final savedOffers = await widget.store.smsOffers();
       for (final due in dues.values) {
         await widget.store.addDueIfNew(due);
       }
-      final savedOffers = await widget.store.smsOffers();
-      await widget.store.completePendingSms(completedPendingIds);
-      await completeEncryptedSmsQueue(completedPendingIds);
       if (!mounted) return;
       setState(() {
         _payments = payments;

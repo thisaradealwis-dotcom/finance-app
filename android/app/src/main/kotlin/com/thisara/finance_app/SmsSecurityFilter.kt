@@ -19,7 +19,7 @@ internal object SmsSecurityFilter {
     )
     private val numericCode = Regex("(?<!\\d)\\d{4,8}(?!\\d)")
     private val codeContext = Regex(
-        "\\b(?:code|digits|number|verify|verification|authenticate|authorise|authorize|" +
+        "\\b(?:code|digits|verify|verification|authenticate|authorise|authorize|" +
             "login|sign[ -]?in|secure|security|confirm|valid|expires?|share|banking)\\b",
         RegexOption.IGNORE_CASE,
     )
