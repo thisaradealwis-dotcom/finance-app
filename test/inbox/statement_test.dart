@@ -203,4 +203,105 @@ void main() {
     expect(cardSecond.updates, isEmpty);
   });
 
+  test('card-first review cases cover Sampath, ComBank and HNB descriptions', () {
+    final cases = [
+      ('Sampath card', 'BILL PAYMENT', 'ask'),
+      ('ComBank card', 'BILL PAYMENT COMMERCIAL BANK CREDIT CARD', 'transfer'),
+      ('HNB card', 'BILLPAY HNB CARD', 'transfer'),
+    ];
+    for (final item in cases) {
+      final cardFirst = planImport(Statement(item.$1, true, [
+        StatementLine('2030-01-10', 'Payment Received', 10000, true),
+      ], 50000, 40000), [], []);
+      expect(cardFirst.links.single.status, 'transfer', reason: item.$1);
+
+      final bankSecond = planImport(Statement('Bank account', false, [
+        StatementLine('2030-01-10', item.$2, 10000, false),
+      ], 100000, 90000), [], cardFirst.links);
+      expect(bankSecond.links.single.status, item.$3, reason: item.$1);
+      expect(bankSecond.records, isEmpty, reason: item.$1);
+      if (item.$3 == 'transfer') {
+        expect(bankSecond.updates.single.status, 'transfer', reason: item.$1);
+      }
+    }
+  });
+
+  test('bank-first review cases cover Sampath, ComBank and HNB descriptions', () {
+    final cases = [
+      ('Sampath card', 'BILL PAYMENT', 'ask'),
+      ('ComBank card', 'BILL PAYMENT COMMERCIAL BANK CREDIT CARD', 'ask'),
+      ('HNB card', 'BILLPAY HNB CARD', 'ask'),
+    ];
+    for (final item in cases) {
+      final bankFirst = planImport(Statement('Bank account', false, [
+        StatementLine('2030-01-10', item.$2, 10000, false),
+      ], 100000, 90000), [], []);
+      // Even a clearly worded bill-payment line is not booked before it can
+      // be distinguished from a card repayment.
+      expect(bankFirst.links.single.status, 'ask', reason: item.$1);
+      expect(bankFirst.records, isEmpty, reason: item.$1);
+
+      final cardSecond = planImport(Statement(item.$1, true, [
+        StatementLine('2030-01-10', 'Payment Received', 10000, true),
+      ], 50000, 40000), bankFirst.records, bankFirst.links);
+      expect(cardSecond.records, isEmpty, reason: item.$1);
+      expect(cardSecond.links.single.status, 'transfer', reason: item.$1);
+      expect(cardSecond.updates.single.status, 'transfer', reason: item.$1);
+    }
+  });
+
+  test('ambiguous bank payment remains a user question when card statement arrives later', () {
+    final bankFirst = planImport(Statement('Bank account', false, [
+      StatementLine('2030-01-10', 'BILL PAYMENT', 10000, false),
+    ], 100000, 90000), [], []);
+    expect(bankFirst.links.single.status, 'ask');
+    expect(bankFirst.records, isEmpty);
+
+    final cardSecond = planImport(Statement('Sampath card', true, [
+      StatementLine('2030-01-12', 'Payment Received', 10000, true),
+    ], 50000, 40000), bankFirst.records, bankFirst.links);
+    expect(cardSecond.links.single.status, 'transfer');
+    expect(cardSecond.updates, isEmpty);
+    expect(bankFirst.links.single.status, 'ask',
+        reason: 'The ambiguous bank-side line remains in the review queue.');
+    expect(cardSecond.removedRecords, isEmpty);
+  });
+
+  test('legacy imported ambiguous expense is preserved and changed to ask, not deleted', () {
+    final legacy = Link(
+      id: 'legacy-bank-bill',
+      account: 'Bank account',
+      date: '2030-01-10',
+      description: 'BILL PAYMENT',
+      cents: 10000,
+      moneyIn: false,
+      status: 'added',
+      entryId: 'legacy-bank-bill',
+      updatedAt: 100,
+    );
+    final expense = legacy.toEntry();
+    final cardSecond = planImport(Statement('Sampath card', true, [
+      StatementLine('2030-01-12', 'Payment Received', 10000, true),
+    ], 50000, 40000), [expense], [legacy]);
+    expect(cardSecond.removedRecords, isEmpty);
+    expect(cardSecond.updates.single.status, 'ask');
+    expect(cardSecond.updates.single.entryId, expense.id);
+    expect(cardSecond.links.single.status, 'transfer');
+  });
+
+  test('BILLPAY is recognised as a payment marker but requires issuer identity', () {
+    final cardFirst = planImport(Statement('HNB card', true, [
+      StatementLine('2030-01-10', 'Payment Received', 10000, true),
+    ], 50000, 40000), [], []);
+    final clear = planImport(Statement('Bank account', false, [
+      StatementLine('2030-01-10', 'BILLPAY HNB CARD', 10000, false),
+    ], 100000, 90000), [], cardFirst.links);
+    expect(clear.links.single.status, 'transfer');
+
+    final ambiguous = planImport(Statement('Bank account', false, [
+      StatementLine('2030-01-10', 'BILLPAY', 10000, false),
+    ], 100000, 90000), [], cardFirst.links);
+    expect(ambiguous.links.single.status, 'ask');
+  });
+
 }
