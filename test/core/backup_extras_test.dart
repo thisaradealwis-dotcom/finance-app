@@ -1,4 +1,4 @@
-import 'package:finance_app/backup.dart';
+import 'package:finance_app/core/backup.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

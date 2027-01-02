@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:finance_app/features/debt_payoff/debt_payoff.dart';
-import 'package:finance_app/features/debt_payoff/debt_payoff_screen.dart';
+import 'package:finance_app/debt/debt_payoff/debt_payoff.dart';
+import 'package:finance_app/debt/screens/debt_payoff_screen.dart';
 
 Future<void> _tapCalculate(WidgetTester tester) async {
   tester.testTextInput.hide();

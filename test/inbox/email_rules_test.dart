@@ -1,5 +1,5 @@
-import 'package:finance_app/email_file.dart';
-import 'package:finance_app/email_rules.dart';
+import 'package:finance_app/inbox/email_import/email_file.dart';
+import 'package:finance_app/inbox/email_import/email_rules.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // Every value here is made up.
