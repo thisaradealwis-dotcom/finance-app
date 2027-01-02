@@ -207,7 +207,7 @@ void main() {
 
   test('card-first review cases cover Sampath, ComBank and HNB descriptions', () {
     final cases = [
-      ('Sampath card', 'BILL PAYMENT', 'transfer'),
+      ('Sampath card', 'BILL PAYMENT', 'ask'),
       ('ComBank card', 'BILL PAYMENT COMMERCIAL BANK CREDIT CARD', 'transfer'),
       ('HNB card', 'BILLPAY HNB CARD', 'transfer'),
     ];
@@ -441,6 +441,48 @@ void main() {
     expect(cardSecond.removedRecords, isEmpty);
     expect(cardSecond.updates, isEmpty);
     expect(cardSecond.links.single.status, 'transfer');
+  });
+
+
+  test('a card repayment cannot be paired with a second bank line in a later import', () {
+    final cardFirst = planImport(Statement('Sampath card', true, [
+      StatementLine('2030-01-10', 'Payment Received', 10000, true),
+    ], 50000, 40000), [], []);
+
+    final firstBank = planImport(Statement('Bank account', false, [
+      StatementLine('2030-01-10', 'SAMPATH CREDIT CARD BILL PAYMENT', 10000, false),
+    ], 100000, 90000), [], cardFirst.links);
+    expect(firstBank.links.single.status, 'transfer');
+    expect(firstBank.updates.single.entryId, firstBank.links.single.id);
+
+    final secondBank = planImport(Statement('Bank account', false, [
+      StatementLine('2030-01-11', 'SAMPATH CREDIT CARD BILL PAYMENT', 10000, false),
+    ], 90000, 80000), [], [...cardFirst.links.map((l) =>
+      firstBank.updates.single.id == l.id ? firstBank.updates.single : l)]);
+    expect(secondBank.links.single.status, 'ask');
+    expect(secondBank.records, isEmpty);
+    expect(secondBank.updates, isEmpty);
+  });
+
+  test('a bank-first card repayment cannot be paired with a second bank line', () {
+    final bankFirst = planImport(Statement('Bank account', false, [
+      StatementLine('2030-01-10', 'SAMPATH CREDIT CARD BILL PAYMENT', 10000, false),
+    ], 100000, 90000), [], []);
+    final cardSecond = planImport(Statement('Sampath card', true, [
+      StatementLine('2030-01-10', 'Payment Received', 10000, true),
+    ], 50000, 40000), bankFirst.records, bankFirst.links);
+    expect(cardSecond.updates.single.status, 'transfer');
+    expect(cardSecond.links.single.entryId, bankFirst.links.single.id);
+
+    final secondBank = planImport(Statement('Bank account', false, [
+      StatementLine('2030-01-11', 'SAMPATH CREDIT CARD BILL PAYMENT', 10000, false),
+    ], 90000, 80000), bankFirst.records, [
+      cardSecond.updates.single,
+      cardSecond.links.single,
+    ]);
+    expect(secondBank.links.single.status, 'ask');
+    expect(secondBank.records, isEmpty);
+    expect(secondBank.updates, isEmpty);
   });
 
 }
