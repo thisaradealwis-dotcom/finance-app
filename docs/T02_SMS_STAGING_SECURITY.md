@@ -6,7 +6,7 @@
 
 ## Security boundary
 
-- The periodic worker remains user-enabled and weekly; no SMS receiver or immediate message-arrival scan is introduced.
+- The periodic worker remains user-enabled and weekly; no SMS receiver or immediate message-arrival scan is introduced. The worker re-checks the saved opt-in at execution time, so an already-enqueued one-time request cannot bypass a later opt-out. Provider query failures are retried rather than recorded as successful scans.
 - The worker reads candidate messages from Android's SMS provider, rejects security/authentication content before staging, and retains only a masked sample plus minimum metadata.
 - Each staged candidate is encrypted independently with AES-256-GCM. The AES key is wrapped with RSA-OAEP-SHA-256; the RSA private key is non-exportable and held in Android Keystore.
 - The worker receives only the public key. It never opens the primary SQLCipher database and never receives the SQLCipher DEK.

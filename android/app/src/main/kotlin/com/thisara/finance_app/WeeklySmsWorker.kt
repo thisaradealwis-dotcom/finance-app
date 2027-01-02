@@ -16,6 +16,10 @@ import java.util.concurrent.TimeUnit
 /** Weekly, idempotent SMS capture. It never creates ledger transactions. */
 class WeeklySmsWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
+        // WorkManager can retain an already-enqueued one-time request after the
+        // user disables capture. Re-check the preference at execution time.
+        if (!applicationContext.getSharedPreferences("finance", Context.MODE_PRIVATE)
+                .getBoolean("weeklyScan", false)) return Result.success()
         if (ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.READ_SMS)
             != PackageManager.PERMISSION_GRANTED) return Result.success()
         val now = System.currentTimeMillis()
@@ -26,13 +30,14 @@ class WeeklySmsWorker(context: Context, params: WorkerParameters) : Worker(conte
             // Incomplete temporary writes are never treated as staged messages.
             directory.listFiles()?.filter { it.name.endsWith(".tmp") }?.forEach { it.delete() }
             val publicKey = SmsStagingCrypto.publicKey(applicationContext)
-            applicationContext.contentResolver.query(
+            val cursor = applicationContext.contentResolver.query(
                 Telephony.Sms.Inbox.CONTENT_URI,
                 arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE),
                 "${Telephony.Sms.DATE} >= ? AND ${Telephony.Sms.DATE} <= ?",
                 arrayOf(since.toString(), now.toString()),
                 "${Telephony.Sms.DATE} DESC",
-            )?.use { cursor ->
+            ) ?: return Result.retry()
+            cursor.use {
                 val senderIndex = cursor.getColumnIndex(Telephony.Sms.ADDRESS)
                 val bodyIndex = cursor.getColumnIndex(Telephony.Sms.BODY)
                 val dateIndex = cursor.getColumnIndex(Telephony.Sms.DATE)
@@ -79,19 +84,6 @@ class WeeklySmsWorker(context: Context, params: WorkerParameters) : Worker(conte
 
     private fun mentionsMoney(body: String): Boolean =
         Regex("\\b(?:LKR|Rs\\.?)\\s*\\d", RegexOption.IGNORE_CASE).containsMatchIn(body)
-
-    /** Reject authentication, account-access and payment-authorisation messages before staging. */
-    private fun isSecurityMessage(body: String): Boolean {
-        val sensitive = Regex(
-            "\\b(otp|one[- ]time( password| code)?|verification code|authentication code|" +
-                "passcode|security code|pin( code)?|cvv|cvc|expiry date|card number|" +
-                "transaction password|login code|password|passphrase|security token|" +
-                "do not share|never share|do not disclose|to approve|approve this transaction|" +
-                "use the code|enter the code|internet banking|mobile banking login)\\b",
-            RegexOption.IGNORE_CASE,
-        )
-        return sensitive.containsMatchIn(body)
-    }
 
     /** Keep only the amount and a short masked sample; hide links and long identifiers. */
     private fun maskSensitiveText(input: String): String {
