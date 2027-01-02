@@ -187,7 +187,7 @@ bool _unchangedImportedExpense(Entry entry, Link link) =>
 
 /// Money leaving a bank account that is certainly spending.
 final _clearSpend = RegExp(
-    r'charge|fee|tax|schedule fund transfer|flexiplan',
+    r'charge|fee|tax|schedule fund transfer|bill[- ]?pay|flexiplan',
     caseSensitive: false);
 final _clearIncome = RegExp(r'int\.pd|interest', caseSensitive: false);
 
@@ -380,8 +380,19 @@ ImportPlan planImport(Statement s, List<Entry> records, List<Link> links) {
     }
 
     // On a bank account a bare transfer may be spending, income or neither.
+    final billPayment = RegExp(
+      r'\\bbill\\s*[- ]?\\s*pay\\b|\\bbillpay\\b',
+      caseSensitive: false,
+    ).hasMatch(line.description);
+    final explicitlyCardRelated = RegExp(
+      r'\\b(card|credit|visa|mastercard)\\b',
+      caseSensitive: false,
+    ).hasMatch(line.description);
     final clear = s.isCard ||
-        (line.moneyIn ? _clearIncome : _clearSpend).hasMatch(line.description);
+        (line.moneyIn
+            ? _clearIncome.hasMatch(line.description)
+            : _clearSpend.hasMatch(line.description) &&
+                (!billPayment || explicitlyCardRelated));
     if (!clear) {
       final asked = link(i, 'ask');
       final answers = links
