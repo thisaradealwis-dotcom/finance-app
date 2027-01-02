@@ -7,8 +7,17 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: PrivacyPolicyScreen()));
     expect(find.text('Privacy policy'), findsOneWidget);
     expect(find.textContaining('DRAFT — Not ready for public release.'), findsOneWidget);
-    expect(find.text('Where information is stored and sent'), findsOneWidget);
-    expect(find.text('Permissions'), findsOneWidget);
+
+    // ListView builds distant sections lazily; scroll them into view before
+    // asserting that the policy exposes the required content.
+    final scrollable = find.byType(Scrollable).first;
+    final storageHeading = find.text('Where information is stored and sent');
+    await tester.scrollUntilVisible(storageHeading, 300, scrollable: scrollable);
+    expect(storageHeading, findsOneWidget);
+
+    final permissionsHeading = find.text('Permissions');
+    await tester.scrollUntilVisible(permissionsHeading, 300, scrollable: scrollable);
+    expect(permissionsHeading, findsOneWidget);
   });
 
   testWidgets('terms explain the app is not a financial adviser', (tester) async {
