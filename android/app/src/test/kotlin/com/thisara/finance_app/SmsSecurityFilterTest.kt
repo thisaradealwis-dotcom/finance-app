@@ -13,6 +13,8 @@ class SmsSecurityFilterTest {
             "Never share your password or security code. Rs 100.00",
             "Your CVV is required to authenticate this payment LKR 50.00",
             "Use code 987654 to login to mobile banking for Rs. 300.00",
+            "Use 123456 to complete your transaction for LKR 750.00",
+            "Enter 123456 to access your account. Payment amount LKR 900.00",
         ).forEach { assertTrue("Should reject: $it", SmsSecurityFilter.isSensitive(it)) }
     }
 
@@ -28,6 +30,7 @@ class SmsSecurityFilterTest {
     @Test fun rejectsZeroWidthAndUnicodeCompatibilityObfuscation() {
         assertTrue(SmsSecurityFilter.isSensitive("Your O\u200bTP is 123456 for LKR 250.00"))
         assertTrue(SmsSecurityFilter.isSensitive("Your verification code １２３４５６ for Rs. 100.00"))
+        assertTrue(SmsSecurityFilter.isSensitive("Use 12\u200d3456 to access your account"))
     }
 
     @Test fun allowsOrdinaryPaymentNotifications() {
@@ -36,6 +39,8 @@ class SmsSecurityFilterTest {
             "Rs. 2500.00 credited to your account",
             "LKR 125.00 paid to utility account",
             "Card ending 1234 spent LKR 900.00",
+            "Payment of LKR 123456.00 completed successfully",
+            "Transaction reference 123456 for LKR 200.00",
         ).forEach { assertFalse("Should allow ordinary payment: $it", SmsSecurityFilter.isSensitive(it)) }
     }
 

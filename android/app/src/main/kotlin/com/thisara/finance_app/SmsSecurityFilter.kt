@@ -17,18 +17,27 @@ internal object SmsSecurityFilter {
             "ஒருமுறை[\\s-]*கடவுச்சொல்|சரிபார்ப்பு[\\s-]*குறியீடு|கடவுச்சொல்|பாதுகாப்பு[\\s-]*குறியீடு)",
         RegexOption.IGNORE_CASE,
     )
-    private val numericCode = Regex("(?<!\\d)\\d{4,8}(?!\\d)")
+    // Amounts are removed before looking for a code so a normal LKR/Rs amount
+    // cannot itself be mistaken for an OTP in a message mentioning payment.
+    private val currencyAmount = Regex(
+        "\\b(?:LKR|Rs\\.?)\\s*[\\d,]+(?:\\.\\d{1,2})?",
+        RegexOption.IGNORE_CASE,
+    )
+    private val numericCode = Regex("(?<!\\d)\\d{4,12}(?!\\d)")
     private val codeContext = Regex(
         "\\b(?:code|digits|verify|verification|authenticate|authorise|authorize|" +
-            "login|sign[ -]?in|secure|security|confirm|valid|expires?|share|banking)\\b",
+            "login|sign[ -]?in|secure|security|confirm|valid|expires?|share|banking|" +
+            "use|complete|access|proceed)\\b",
         RegexOption.IGNORE_CASE,
     )
 
     fun isSensitive(body: String): Boolean {
         val normalized = Normalizer.normalize(body, Normalizer.Form.NFKC)
             .lowercase(Locale.ROOT)
-            .replace(Regex("[\\u200B-\\u200F\\uFEFF]"), "")
+            .replace(Regex("[\\p{Cf}]"), "")
         if (credentialTerms.containsMatchIn(normalized)) return true
-        return numericCode.containsMatchIn(normalized) && codeContext.containsMatchIn(normalized)
+        val withoutAmounts = currencyAmount.replace(normalized, " ")
+        return numericCode.containsMatchIn(withoutAmounts) &&
+            codeContext.containsMatchIn(withoutAmounts)
     }
 }
