@@ -30,7 +30,7 @@ This register tracks tasks and evidence. It does not authorise merges, releases,
 | Task ID | Objective | Branch / PR | Development | Developer tests / build | Claude review | PO acceptance | Merge authorisation |
 |---|---|---|---|---|---|---|---|
 | GOV-001 | Establish sole-developer, independent-review and one-task governance | governance/sole-developer-parallel-review / PR #71 | Complete | Documentation-only; verify CI status | Changes requested; corrections in progress | Pending | Not authorised |
-| T01 | Prevent credit-card payments being counted as spending; see Issue #72 | To be created from latest main after GOV-001 correction is committed to its PR branch | Not started | Not started | Not requested | Pending | Not authorised |
+| T01 | Prevent credit-card payments being counted as spending; see Issue #72 | `task/T01-credit-card-payment-transfer` / PR #73 | Developer complete | CI run #1859 passed: analyze, Flutter tests, release APK, no INTERNET permission and emulator smoke test | Awaiting independent review | Pending | Not authorised |\n| T02 | Secure SMS staging and encrypted data handling | `task/T02-secure-sms-staging` / PR pending | In progress | In progress; native crypto tests added to CI | Not yet requested | Pending | Not authorised |
 
 ## Scope and architecture reminders
 - App core remains local-only: no backend, hosted APIs, cloud database/storage API, sync, internet communication or external AI; no Android INTERNET permission.

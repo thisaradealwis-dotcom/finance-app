@@ -1,0 +1,30 @@
+# T02 — Secure SMS Staging and Encrypted Data Handling
+
+**Status:** Implementation in progress until CI and task-level verification pass.  
+**Base:** approved `main` at `8f619ead95c7b7e57c96d6993e9bd80e3b08259c`.  
+**Branch:** `task/T02-secure-sms-staging`.
+
+## Security boundary
+
+- The periodic worker remains user-enabled and weekly; no SMS receiver or immediate message-arrival scan is introduced.
+- The worker reads candidate messages from Android's SMS provider, rejects security/authentication content before staging, and retains only a masked sample plus minimum metadata.
+- Each staged candidate is encrypted independently with AES-256-GCM. The AES key is wrapped with RSA-OAEP-SHA-256; the RSA private key is non-exportable and held in Android Keystore.
+- The worker receives only the public key. It never opens the primary SQLCipher database and never receives the SQLCipher DEK.
+- Envelopes are written atomically under Android `noBackupFilesDir`, not into a SQLite staging database. Interrupted temporary files are ignored and cleaned on the next worker run.
+- Decryption is available only through a foreground Android method channel. Authentication-tag failures, wrong keys and malformed versions fail closed; unreadable files are retained for recovery.
+- Candidate SMS data is not auto-booked. Existing user review/confirmation behaviour remains in place.
+
+## Legacy staging migration
+
+The former `sms_queue.db` may exist on devices upgraded from earlier builds. The existing foreground migration drains its masked rows into the SQLCipher primary database and then removes the old database and its journal/WAL/SHM files. New worker versions never create or write this file. The app's generated manifest disables Android backup, and new envelopes are stored in `noBackupFilesDir`.
+
+## Tests and evidence
+
+- JVM crypto tests cover round-trip encryption, absence of plaintext in the envelope, AES-GCM tamper rejection, wrong RSA private key rejection, malformed envelope rejection and version rejection.
+- Flutter queue migration test verifies successful drain and deletion of the legacy plaintext queue file.
+- CI must run the Android unit tests, Flutter analyzer/tests, release APK build, no-INTERNET permission check and emulator smoke test.
+- No real SMS, statement, credentials or private financial data is used in tests.
+
+## Scope exclusions
+
+No primary database schema/key change, no new cryptographic library, no internet permission, no server, no cloud staging, no automatic ledger booking, and no change to the approved local-only architecture.

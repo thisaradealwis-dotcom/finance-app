@@ -5,6 +5,7 @@ import '../../bills/models/due.dart';
 import '../../records/models/entry.dart';
 import '../../records/matching/matching.dart';
 import '../sms/sms.dart';
+import '../sms/sms_queue.dart';
 import '../../core/store.dart';
 
 /// Turns bank messages into records after the user confirms them.
@@ -59,7 +60,10 @@ class _SmsScreenState extends State<SmsScreen> {
   Future<void> _setWeekly(bool on) async {
     try {
       await _channel.invokeMethod<void>('setWeekly', on);
-      if (!on) await widget.store.clearPendingSms();
+      if (!on) {
+        await widget.store.clearPendingSms();
+        await clearEncryptedSmsQueue();
+      }
       if (mounted) setState(() => _weekly = on);
     } catch (error) {
       if (mounted) setState(() => _status = 'Could not change the weekly scan: $error');
@@ -152,9 +156,10 @@ class _SmsScreenState extends State<SmsScreen> {
       final existing = await widget.store.all();
       final links = await widget.store.links();
       final pendingRows = await widget.store.pendingSmsMessages();
+      final stagedRows = await readEncryptedSmsQueue();
       final messages = <Map>[];
       final pendingIndexes = <String, int>{};
-      for (final row in pendingRows) {
+      for (final row in [...pendingRows, ...stagedRows]) {
         final timestamp = row['received_at'] as int;
         if (timestamp < _sinceMillis ||
             (_untilExclusiveMillis != null && timestamp >= _untilExclusiveMillis!)) {
@@ -284,6 +289,7 @@ class _SmsScreenState extends State<SmsScreen> {
       await widget.store.recordSmsDecisions(decisions);
       await widget.store.discoverSmsSources(discoveredSenders);
       await widget.store.completePendingSms(completedPendingIds);
+      await completeEncryptedSmsQueue(completedPendingIds);
       final savedOffers = await widget.store.smsOffers();
       for (final due in dues.values) {
         await widget.store.addDueIfNew(due);
@@ -551,9 +557,9 @@ class _SmsScreenState extends State<SmsScreen> {
         adding.map((payment) => payment.toEntry()).toList(),
       );
       final latest = await widget.store.all();
-      await widget.store.completePendingSms(
-        adding.map((payment) => payment.sms.sourceId).whereType<String>(),
-      );
+      final completedIds = adding.map((payment) => payment.sms.sourceId).whereType<String>().toList();
+      await widget.store.completePendingSms(completedIds);
+      await completeEncryptedSmsQueue(completedIds);
       if (!mounted) return;
       setState(() {
         _existing = latest;
@@ -729,6 +735,7 @@ class _SmsScreenState extends State<SmsScreen> {
                         icon: const Icon(Icons.close),
                         onPressed: () async {
                           await widget.store.completePendingSms([m.sourceId!]);
+                          await completeEncryptedSmsQueue([m.sourceId!]);
                           if (mounted) setState(() => _unread.remove(m));
                         },
                       ),

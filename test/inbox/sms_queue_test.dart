@@ -30,9 +30,7 @@ void main() {
 
     final rows = await main.query('sms_pending', orderBy: 'id');
     expect([for (final r in rows) '${r['id']}${r['processed']}'], ['new0', 'old1']);
-    final left = await databaseFactoryFfi.openDatabase(path, options: options);
-    expect(await left.query('sms_pending'), isEmpty);
-    await left.close();
+    expect(await File(path).exists(), isFalse);
     await main.close();
     await folder.delete(recursive: true);
   });

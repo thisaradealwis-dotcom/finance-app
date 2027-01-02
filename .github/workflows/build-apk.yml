@@ -65,7 +65,7 @@ jobs:
         run: |
           G=android/app/build.gradle.kts
           test -f "$G"
-          printf '\n%s\n' 'dependencies {' '    implementation("com.tom-roush:pdfbox-android:2.0.27.0")' '    implementation("androidx.work:work-runtime-ktx:2.10.0")' '}' >> "$G"
+          printf '\n%s\n' 'dependencies {' '    implementation("com.tom-roush:pdfbox-android:2.0.27.0")' '    implementation("androidx.work:work-runtime-ktx:2.10.0")' '    testImplementation("junit:junit:4.13.2")' '}' >> "$G"
           # The PDF reader brings an old Bouncy Castle with known faults.
           printf '%s\n' 'configurations.all {' '    resolutionStrategy {' '        force("org.bouncycastle:bcprov-jdk15to18:1.87")' '        force("org.bouncycastle:bcpkix-jdk15to18:1.87")' '        force("org.bouncycastle:bcutil-jdk15to18:1.87")' '    }' '}' >> "$G"
 
@@ -79,6 +79,9 @@ jobs:
           bash tool/test_sinhala_ocr.sh
 
       - run: flutter pub get
+
+      - name: Test SMS staging cryptography
+        run: cd android && ./gradlew testDebugUnitTest
 
       - name: List outdated packages
         run: dart pub outdated

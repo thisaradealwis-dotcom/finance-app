@@ -23,6 +23,7 @@ import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
 import com.tom_roush.pdfbox.text.PDFTextStripper
+import org.json.JSONObject
 import io.flutter.embedding.android.FlutterActivity
 import java.util.concurrent.TimeUnit
 import io.flutter.embedding.engine.FlutterEngine
@@ -155,6 +156,7 @@ class MainActivity : FlutterActivity() {
             }
         // Off unless the user turns it on.
         applyWeeklyScan()
+        registerSmsStagingChannel(flutterEngine)
         // Opens the calendar's own "new event" screen, so no permission is needed.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/calendar")
             .setMethodCallHandler { call, result ->
@@ -213,6 +215,71 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun settings() = getSharedPreferences("finance", MODE_PRIVATE)
+
+    /** Decrypts staged SMS only in the foreground app process. */
+    private fun readStagedSms(): List<Map<String, Any>> {
+        val directory = File(noBackupFilesDir, WeeklySmsWorker.STAGING_DIRECTORY)
+        val files = directory.listFiles()
+            ?.filter { it.isFile && it.name.endsWith(".smsx") }
+            ?.sortedBy { it.name }
+            ?: emptyList()
+        return files.map { file ->
+            val plaintext = SmsStagingCrypto.decrypt(file.readBytes(), SmsStagingCrypto.privateKey())
+            val item = JSONObject(String(plaintext, Charsets.UTF_8))
+            val id = item.getString("id")
+            require(id.matches(Regex("[a-f0-9]{32}")) && file.name == "$id.smsx") {
+                "Invalid staged SMS identifier."
+            }
+            require(item.getInt("version") == 1) { "Unsupported staged SMS version." }
+            val sender = item.getString("sender")
+            val body = item.getString("body")
+            val receivedAt = item.getLong("receivedAt")
+            require(sender.isNotBlank() && body.isNotBlank() && receivedAt > 0) {
+                "Invalid staged SMS fields."
+            }
+            mapOf("id" to id, "sender" to sender, "body" to body, "date" to receivedAt)
+        }
+    }
+
+    private fun completeStagedSms(ids: List<String>) {
+        val directory = File(noBackupFilesDir, WeeklySmsWorker.STAGING_DIRECTORY)
+        ids.filter { it.matches(Regex("[a-f0-9]{32}")) }.forEach { id ->
+            File(directory, "$id.smsx").delete()
+        }
+    }
+
+    private fun clearStagedSms() {
+        val directory = File(noBackupFilesDir, WeeklySmsWorker.STAGING_DIRECTORY)
+        directory.listFiles()?.filter {
+            it.isFile && (it.name.endsWith(".smsx") || it.name.endsWith(".tmp"))
+        }?.forEach { it.delete() }
+    }
+
+    private fun registerSmsStagingChannel(flutterEngine: FlutterEngine) {
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/smsStaging")
+            .setMethodCallHandler { call, result ->
+                try {
+                    when (call.method) {
+                        "read" -> result.success(readStagedSms())
+                        "complete" -> {
+                            @Suppress("UNCHECKED_CAST")
+                            val ids = (call.arguments as? List<String>) ?: emptyList()
+                            completeStagedSms(ids)
+                            result.success(null)
+                        }
+                        "clear" -> {
+                            clearStagedSms()
+                            result.success(null)
+                        }
+                        else -> result.notImplemented()
+                    }
+                } catch (_: Exception) {
+                    // Do not expose message contents, key material or crypto errors to logs/UI.
+                    result.error("staging_unavailable",
+                        "Encrypted SMS staging could not be opened. The staged data was retained.", null)
+                }
+            }
+    }
 
     private fun weeklyOn() = settings().getBoolean("weeklyScan", false)
 
