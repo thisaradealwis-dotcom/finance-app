@@ -381,11 +381,11 @@ ImportPlan planImport(Statement s, List<Entry> records, List<Link> links) {
 
     // On a bank account a bare transfer may be spending, income or neither.
     final billPayment = RegExp(
-      r'\\bbill\\s*[- ]?\\s*pay\\b|\\bbillpay\\b',
+      r'\bbill\s*[- ]?\s*pay\b|\bbillpay\b',
       caseSensitive: false,
     ).hasMatch(line.description);
     final explicitlyCardRelated = RegExp(
-      r'\\b(card|credit|visa|mastercard)\\b',
+      r'\b(card|credit|visa|mastercard)\b',
       caseSensitive: false,
     ).hasMatch(line.description);
     final clear = s.isCard ||
