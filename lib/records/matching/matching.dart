@@ -384,7 +384,13 @@ ImportPlan planImport(Statement s, List<Entry> records, List<Link> links) {
       final clearlyNamed = possiblePayments
           .where((l) => _bankDescriptionNamesCard(line.description, l.account))
           .toList();
+      final sameAmountBankLines = s.lines.where((candidate) =>
+          !candidate.moneyIn &&
+          candidate.cents == line.cents &&
+          _days(candidate.date, line.date) <= 3 &&
+          !_isUtilityBillDescription(candidate.description)).length;
       final uniqueContextualBillPayment = possiblePayments.length == 1 &&
+          sameAmountBankLines == 1 &&
           _isHnbTruncatedBillPayment(line.description, possiblePayments.single.account);
       if (possiblePayments.length == 1 &&
           (clearlyNamed.length == 1 || uniqueContextualBillPayment)) {
