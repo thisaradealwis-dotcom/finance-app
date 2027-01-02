@@ -11,18 +11,18 @@
 | Item | Current state | Required action |
 |---|---|---|
 | Product Owner authority | Established | Preserve |
-| ChatGPT sole developer | Product Owner-approved; old repository documents conflict | Correct through GOV-001 |
-| Claude independent PM/reviewer | Product Owner-approved; old documents assign implementation | Correct through GOV-001 |
-| One unfinished development task globally | Required by current governance; old docs say one per partner | Enforce |
-| Parallel independent PR review | Required; old AGENTS.md omits it | Enforce |
-| Task IDs and acceptance criteria | Inconsistent | Mandatory for new tasks |
-| One task per PR | Existing/historical PRs may be mixed | Reconcile individually |
-| Separate delivery statuses | Old register is obsolete | Maintain below |
-| Main branch protection | Previously found disabled; refresh before changes | Product Owner approval required to configure |
+| ChatGPT sole developer | Corrected in GOV-001 branch; awaiting independent review and PO acceptance | Review PR #71 |
+| Claude independent PM/reviewer | Corrected in GOV-001 branch; awaiting independent review and PO acceptance | Review PR #71 |
+| One unfinished development task globally | Explicitly documented in GOV-001 branch | Review PR #71 |
+| Parallel independent PR review | Explicitly documented in GOV-001 branch | Review PR #71 |
+| Task IDs and acceptance criteria | Required fields and template added in GOV-001 branch | Review PR #71 |
+| One task per PR | Explicit rule and PR template added; historical PRs still require reconciliation | Review PR #71 and reconcile legacy PRs |
+| Separate delivery statuses | Separate fields defined in GOV-001 branch | Review PR #71 |
+| Main branch protection | Previously found disabled; not changed | Obtain explicit PO approval before configuration |
 
 ## 2. Active and historical PR reconciliation
 
-The following is a repository snapshot, not an acceptance decision. Refresh CI, reviews, head commits and diffs before taking action.
+The following is a repository snapshot checked 2 January 2027. Refresh CI, reviews, head commits and diffs before taking action. PR #71 is the current governance correction PR.
 
 | PR | Subject | State at snapshot | Assessment / next action |
 |---|---|---|---|
@@ -30,6 +30,7 @@ The following is a repository snapshot, not an acceptance decision. Refresh CI, 
 | #68 | Remove unused code, prototypes and out-of-date documents | Open | Broad cleanup deletes governance and technical docs and overlaps workflow changes. Do not merge unchanged. Review each deletion and restore/replace required authoritative documents. |
 | #69 | Dependabot: actions/checkout | Open | Dependency PR overlaps workflow removal in #68. Recheck whether target workflow remains in main and rerun CI. |
 | #70 | Dependabot: actions/download-artifact | Open | Dependency PR overlaps build workflow changes in #68. Recheck workflow compatibility and CI. |
+| #71 | GOV-001: align repository governance with sole-developer model | Open | ChatGPT governance-only PR. Contains four documentation/template files. Await CI and Claude's independent review; no merge authorised. |
 
 Historical closed/merged PRs are not automatically approved for reuse. Inspect their diffs, tests, dependencies and compatibility before selectively salvaging code. Do not merge, close, delete or transfer existing PRs without Product Owner authorisation.
 
@@ -37,7 +38,7 @@ Historical closed/merged PRs are not automatically approved for reuse. Inspect t
 
 | Task ID | Task | Owner | Branch / PR | Development status | Developer tests | Claude review | PO acceptance | Merge | Next action |
 |---|---|---|---|---|---|---|---|---|---|
-| GOV-001 | Correct repository governance and delivery controls | ChatGPT | governance/sole-developer-parallel-review / pending | In Development | Not started | Not started | Pending | Not authorised | Update AGENTS, responsibilities, task register and PR template; verify docs and open focused PR |
+| GOV-001 | Correct repository governance and delivery controls | ChatGPT | governance/sole-developer-parallel-review / [PR #71](https://github.com/thisaradealwis-dotcom/finance-app/pull/71) | Development Complete (documentation changes committed) | Documentation review pending; no app runtime tests applicable | Pending | Pending | Not authorised | Verify CI and review findings; then request PO acceptance |
 
 ## 4. Mandatory task status model
 
