@@ -182,7 +182,7 @@ bool _isUtilityBillDescription(String description) => RegExp(
 
 /// Recognises the payment wording used by bank statements.
 bool _isBillPaymentDescription(String description) => RegExp(
-      r'\\b(BILL\\s*PAY(?:MENT)?|BILLPAY(?:MENT)?|PAYMENT|REPAYMENT)\\b',
+      r'\b(BILL\s*PAY(?:MENT)?|BILLPAY(?:MENT)?|PAYMENT|REPAYMENT)\b',
       caseSensitive: false,
     ).hasMatch(description);
 
