@@ -330,6 +330,106 @@ void main() {
     expect(bankSecond.updates, isEmpty);
   });
 
+  test('HNB truncated MB BillPmt narration pairs uniquely in both import orders', () {
+    final card = Statement('HNB card', true, [
+      StatementLine('2030-03-06', 'Payment 001', 10000, true),
+    ], 50000, 40000);
+    final bankLine = StatementLine(
+        '2030-03-06', 'MB BillPmt/Credit Card P', 10000, false);
+
+    // Card statement first: the unique truncated bill-payment narration is
+    // enough contextual evidence to pair, without asking the user.
+    final cardFirst = planImport(card, [], []);
+    expect(cardFirst.links.single.status, 'transfer');
+    final bankSecond = planImport(
+        Statement('HNB account', false, [bankLine], 100000, 90000),
+        [], cardFirst.links);
+    expect(bankSecond.links.single.status, 'transfer');
+    expect(bankSecond.records, isEmpty);
+    expect(bankSecond.updates.single.status, 'transfer');
+
+    // Bank statement first: keep it as a question until the HNB card line
+    // supplies the unique matching context; then resolve the question.
+    final bankFirst = planImport(
+        Statement('HNB account', false, [bankLine], 100000, 90000),
+        [], []);
+    expect(bankFirst.links.single.status, 'ask');
+    expect(bankFirst.records, isEmpty);
+    final cardSecond = planImport(card, bankFirst.records, bankFirst.links);
+    expect(cardSecond.links.single.status, 'transfer');
+    expect(cardSecond.updates.single.status, 'transfer');
+    expect(cardSecond.updates.single.entryId, isEmpty);
+    expect(cardSecond.removedRecords, isEmpty);
+    expect(cardSecond.records, isEmpty);
+  });
+
+  test('HNB truncated bill payment asks when more than one bank candidate exists', () {
+    final cardFirst = planImport(Statement('HNB card', true, [
+      StatementLine('2030-03-06', 'Payment 001', 10000, true),
+    ], 50000, 40000), [], []);
+    final bankSecond = planImport(Statement('HNB account', false, [
+      StatementLine('2030-03-06', 'MB BillPmt/Credit Card P', 10000, false),
+      StatementLine('2030-03-06', 'MB BillPmt/Credit Card P', 10000, false),
+    ], 100000, 80000), [], cardFirst.links);
+    expect(bankSecond.links.map((l) => l.status), everyElement('ask'));
+    expect(bankSecond.records, isEmpty);
+    expect(bankSecond.updates, hasLength(1));
+    expect(bankSecond.updates.single.status, 'ask');
+  });
+
+  test('Sampath CEFT and HNB iPay narration remain ambiguous in both import orders', () {
+    final card = Statement('Sampath card', true, [
+      StatementLine(
+          '2030-04-05', 'PAYMENT RECEIVED - CEFT (LOLC)', 12000, true),
+    ], 50000, 38000);
+    final bankLine = StatementLine(
+        '2030-04-05', 'JustPay/123456/IPAY_JP-2', 12000, false);
+
+    final cardFirst = planImport(card, [], []);
+    expect(cardFirst.links.single.status, 'transfer');
+    final bankSecond = planImport(
+        Statement('HNB account', false, [bankLine], 100000, 88000),
+        [], cardFirst.links);
+    expect(bankSecond.links.single.status, 'ask');
+    expect(bankSecond.records, isEmpty);
+
+    final bankFirst = planImport(
+        Statement('HNB account', false, [bankLine], 100000, 88000),
+        [], []);
+    expect(bankFirst.links.single.status, 'ask');
+    expect(bankFirst.records, isEmpty);
+    final cardSecond = planImport(card, bankFirst.records, bankFirst.links);
+    expect(cardSecond.links.single.status, 'transfer');
+    expect(cardSecond.updates, isEmpty);
+    expect(bankFirst.links.single.status, 'ask');
+    expect(cardSecond.removedRecords, isEmpty);
+  });
+
+  test('ComBank Payment Received Thank You remains review-only without bank wording', () {
+    final card = Statement('ComBank card', true, [
+      StatementLine(
+          '2030-05-10', 'PAYMENT RECEIVED - THANK YOU', 15000, true),
+    ], 50000, 35000);
+    final bankLine = StatementLine(
+        '2030-05-10', 'UNRECOGNISED BANK NARRATION', 15000, false);
+
+    final cardFirst = planImport(card, [], []);
+    final bankSecond = planImport(
+        Statement('Bank account', false, [bankLine], 100000, 85000),
+        [], cardFirst.links);
+    expect(bankSecond.links.single.status, 'ask');
+    expect(bankSecond.records, isEmpty);
+
+    final bankFirst = planImport(
+        Statement('Bank account', false, [bankLine], 100000, 85000),
+        [], []);
+    expect(bankFirst.links.single.status, 'ask');
+    final cardSecond = planImport(card, bankFirst.records, bankFirst.links);
+    expect(cardSecond.updates, isEmpty);
+    expect(bankFirst.links.single.status, 'ask');
+    expect(cardSecond.removedRecords, isEmpty);
+  });
+
   test('same-amount utility bill imported first is preserved when card statement arrives', () {
     final bankFirst = planImport(Statement('Bank account', false, [
       StatementLine('2030-01-10', 'SAMPATH WATER BILL PAYMENT', 10000, false),
