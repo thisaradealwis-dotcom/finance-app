@@ -207,7 +207,7 @@ void main() {
 
   test('card-first review cases cover Sampath, ComBank and HNB descriptions', () {
     final cases = [
-      ('Sampath card', 'BILL PAYMENT', 'ask'),
+      ('Sampath card', 'BILL PAYMENT', 'transfer'),
       ('ComBank card', 'BILL PAYMENT COMMERCIAL BANK CREDIT CARD', 'transfer'),
       ('HNB card', 'BILLPAY HNB CARD', 'transfer'),
     ];
@@ -248,12 +248,17 @@ void main() {
         StatementLine('2030-01-10', 'Payment Received', 10000, true),
       ], 50000, 40000), bankFirst.records, bankFirst.links);
       expect(cardSecond.links.single.status, 'transfer', reason: item.$1);
-      expect(cardSecond.updates.single.status, 'transfer', reason: item.$1);
       if (item.$3 == 'added') {
+        expect(cardSecond.updates.single.status, 'transfer', reason: item.$1);
         expect(cardSecond.removedRecords.single.id, bankFirst.records.single.id,
             reason: item.$1);
       } else {
+        // BILL PAYMENT alone is ambiguous when imported before the card
+        // statement. Keep it in the review queue; do not auto-correct it.
+        expect(cardSecond.updates, isEmpty, reason: item.$1);
+        expect(bankFirst.links.single.status, 'ask', reason: item.$1);
         expect(cardSecond.removedRecords, isEmpty, reason: item.$1);
+        expect(bankFirst.records, isEmpty, reason: item.$1);
       }
     }
   });
