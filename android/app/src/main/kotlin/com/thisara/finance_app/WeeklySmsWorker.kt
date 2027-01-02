@@ -16,6 +16,9 @@ import java.util.concurrent.TimeUnit
 /** Weekly, idempotent SMS capture. It never creates ledger transactions. */
 class WeeklySmsWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
+        // A queued one-time scan must not run after the user disables weekly capture.
+        if (!applicationContext.getSharedPreferences("finance", Context.MODE_PRIVATE)
+                .getBoolean("weeklyScan", false)) return Result.success()
         if (ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.READ_SMS)
             != PackageManager.PERMISSION_GRANTED) return Result.success()
         val now = System.currentTimeMillis()
