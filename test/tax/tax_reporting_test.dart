@@ -1,4 +1,4 @@
-import 'package:finance_app/features/tax_reporting/tax_reporting.dart';
+import 'package:finance_app/tax/reports/tax_reporting.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

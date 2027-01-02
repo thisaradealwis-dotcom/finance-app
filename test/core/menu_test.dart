@@ -1,5 +1,5 @@
-import 'package:finance_app/features/debt_payoff/debt_payoff.dart';
-import 'package:finance_app/screens/complete_modules.dart';
+import 'package:finance_app/debt/debt_payoff/debt_payoff.dart';
+import 'package:finance_app/core/screens/complete_modules.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

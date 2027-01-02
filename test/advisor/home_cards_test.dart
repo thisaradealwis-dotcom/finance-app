@@ -1,4 +1,4 @@
-import 'package:finance_app/home_cards.dart';
+import 'package:finance_app/advisor/home_cards/home_cards.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

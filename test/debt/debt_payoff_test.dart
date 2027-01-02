@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:finance_app/features/debt_payoff/debt_payoff.dart';
+import 'package:finance_app/debt/debt_payoff/debt_payoff.dart';
 void main(){
  const calc=DebtPayoffCalculator();
  PayoffDebt card({String id='c',String name='Card',int balance=100000,int? rate=2400,int? min=10000,int? due=10})=>PayoffDebt(id:id,name:name,kind:DebtKind.creditCard,balanceCents:balance,annualRateBps:rate,minimumPaymentCents:min,dueDay:due);

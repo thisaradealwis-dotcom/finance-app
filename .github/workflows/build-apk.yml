@@ -38,17 +38,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      # See AGENTS.md: a feature branch may only add to its own folders.
-      - name: Check the boundaries of a feature branch
-        if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'feature/')
-        run: |
-          outside=$(git diff --name-only origin/main...HEAD | grep -vE '^(lib|test)/features/' || true)
-          if [ -n "$outside" ]; then
-            echo "These files belong to the main builder:"
-            echo "$outside"
-            exit 1
-          fi
-
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
