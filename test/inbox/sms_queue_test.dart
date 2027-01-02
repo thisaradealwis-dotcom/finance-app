@@ -7,7 +7,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 void main() {
   setUpAll(sqfliteFfiInit);
 
-  const table = 'CREATE TABLE sms_pending (id TEXT PRIMARY KEY, sender TEXT, body TEXT, '
+  const table =
+      'CREATE TABLE sms_pending (id TEXT PRIMARY KEY, sender TEXT, body TEXT, '
       'received_at INTEGER, processed INTEGER NOT NULL DEFAULT 0)';
   Map<String, Object?> row(String id, int processed) => {
         'id': id,
