@@ -17,5 +17,13 @@ class SmsSensitiveTextMaskerTest {
         assertFalse(masked.contains("ABC123456"))
         assertFalse(masked.contains("987654"))
         assertFalse(masked.contains("https://bank.test"))
+        val contacts = SmsSensitiveTextMasker.mask(
+            "Contact +94 77 123 4567 or support@example.test about Rs. 250.00",
+        )
+        assertTrue(contacts.contains("[phone]"))
+        assertTrue(contacts.contains("[email]"))
+        assertTrue(contacts.contains("Rs. 250.00"))
+        assertFalse(contacts.contains("+94 77 123 4567"))
+        assertFalse(contacts.contains("support@example.test"))
     }
 }

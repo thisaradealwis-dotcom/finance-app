@@ -14,6 +14,12 @@ internal object SmsSensitiveTextMasker {
             amounts.add(it.value)
             "§AMOUNT${amounts.lastIndex}§"
         }
+        // Contact details and references are not needed for financial parsing.
+        text = Regex("[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", RegexOption.IGNORE_CASE)
+            .replace(text, "[email]")
+        text = Regex(
+            "(?<!\\d)(?:\\+?94[ .-]?)?0?\\d{2}[ .-]?\\d{3}[ .-]?\\d{4}(?!\\d)",
+        ).replace(text, "[phone]")
         // Mask references containing letters and digits, then standalone long numbers.
         text = Regex("(?<![A-Za-z0-9])[A-Za-z0-9-]{3,}\\d{4,}[A-Za-z0-9-]*(?![A-Za-z0-9])")
             .replace(text, "[reference]")
