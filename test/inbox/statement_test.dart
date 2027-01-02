@@ -131,4 +131,74 @@ void main() {
     expect(plan.records.length, 0);
     expect(states(plan).toSet().single, 'ask');
   });
+  test('card statement first: a clearly named bank repayment is paired as a transfer', () {
+    final card = Statement('Sampath card', true, [
+      StatementLine('2030-01-10', 'Payment Received', 10000, true),
+    ], 50000, 40000);
+    final cardFirst = planImport(card, [], []);
+    expect(cardFirst.links.single.status, 'ask');
+
+    final bank = Statement('Bank account', false, [
+      StatementLine('2030-01-10', 'SAMPATH CREDIT CARD PAYMENT', 10000, false),
+    ], 100000, 90000);
+    final bankSecond = planImport(bank, [], cardFirst.links);
+    expect(bankSecond.links.single.status, 'transfer');
+    expect(bankSecond.updates.single.status, 'transfer');
+  });
+
+  test('bank statement first: imported expense is removed when uniquely identified card payment arrives', () {
+    final bank = Statement('Bank account', false, [
+      StatementLine('2030-01-10', 'SAMPATH CREDIT CARD PAYMENT', 10000, false),
+    ], 100000, 90000);
+    final bankFirst = planImport(bank, [], []);
+    expect(bankFirst.records.single.amountCents, 10000);
+    expect(bankFirst.links.single.status, 'added');
+
+    final card = Statement('Sampath card', true, [
+      StatementLine('2030-01-10', 'Payment Received', 10000, true),
+    ], 50000, 40000);
+    final cardSecond = planImport(card, bankFirst.records, bankFirst.links);
+    expect(cardSecond.records, isEmpty);
+    expect(cardSecond.removedRecords.single.id, bankFirst.records.single.id);
+    expect(cardSecond.updates.single.status, 'transfer');
+    expect(cardSecond.updates.single.entryId, bankFirst.records.single.id);
+    expect(cardSecond.links.single.status, 'transfer');
+  });
+
+  test('generic bill payment of same amount is not automatically removed', () {
+    final bank = Statement('Bank account', false, [
+      StatementLine('2030-01-10', 'BILL PAYMENT', 10000, false),
+    ], 100000, 90000);
+    final bankFirst = planImport(bank, [], []);
+    final card = Statement('Sampath card', true, [
+      StatementLine('2030-01-11', 'Payment Received', 10000, true),
+    ], 50000, 40000);
+    final cardSecond = planImport(card, bankFirst.records, bankFirst.links);
+    expect(cardSecond.removedRecords, isEmpty);
+    expect(cardSecond.links.single.status, 'ask');
+  });
+
+  test('a user-edited bank expense is never changed automatically', () {
+    final bank = Statement('Bank account', false, [
+      StatementLine('2030-01-10', 'SAMPATH CREDIT CARD PAYMENT', 10000, false),
+    ], 100000, 90000);
+    final bankFirst = planImport(bank, [], []);
+    final original = bankFirst.records.single;
+    final edited = Entry(
+      id: original.id,
+      isIncome: original.isIncome,
+      amountCents: original.amountCents,
+      category: 'Rent',
+      date: original.date,
+      note: original.note,
+      updatedAt: original.updatedAt + 10,
+    );
+    final card = Statement('Sampath card', true, [
+      StatementLine('2030-01-10', 'Payment Received', 10000, true),
+    ], 50000, 40000);
+    final cardSecond = planImport(card, [edited], bankFirst.links);
+    expect(cardSecond.removedRecords, isEmpty);
+    expect(cardSecond.links.single.status, 'ask');
+  });
+
 }
