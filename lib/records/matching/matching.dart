@@ -180,6 +180,12 @@ bool _isUtilityBillDescription(String description) => RegExp(
       caseSensitive: false,
     ).hasMatch(description);
 
+/// Recognises the payment wording used by bank statements.
+bool _isBillPaymentDescription(String description) => RegExp(
+      r'\\b(BILL\\s*PAY(?:MENT)?|BILLPAY(?:MENT)?|PAYMENT|REPAYMENT)\\b',
+      caseSensitive: false,
+    ).hasMatch(description);
+
 /// True only when an automatically imported expense is still unchanged.
 bool _unchangedImportedExpense(Entry entry, Link link) =>
     !entry.deleted &&
@@ -318,8 +324,14 @@ ImportPlan planImport(Statement s, List<Entry> records, List<Link> links) {
       final clearlyNamed = bank
           .where((l) => _bankDescriptionNamesCard(l.description, s.account))
           .toList();
-      if (clearlyNamed.length == 1 && bank.length == 1) {
-        final old = clearlyNamed.single;
+      final uniqueContextualBillPayment = bank.length == 1 &&
+          _isBillPaymentDescription(bank.single.description);
+      if (bank.length == 1 &&
+          (clearlyNamed.length == 1 || uniqueContextualBillPayment)) {
+        // The card statement supplies issuer context. A single matching
+        // BILL PAYMENT line can therefore be paired even when the bank
+        // description omits the issuer (for example, Sampath: BILL PAYMENT).
+        final old = bank.single;
         if (old.status == 'ask') {
           paired.add(old.id);
           plan.updates.add(old.change('transfer', old.entryId));
@@ -358,9 +370,12 @@ ImportPlan planImport(Statement s, List<Entry> records, List<Link> links) {
       final clearlyNamed = possiblePayments
           .where((l) => _bankDescriptionNamesCard(line.description, l.account))
           .toList();
-      if (clearlyNamed.length == 1 && possiblePayments.length == 1) {
-        paired.add(clearlyNamed.single.id);
-        plan.updates.add(clearlyNamed.single.change('transfer'));
+      final uniqueContextualBillPayment = possiblePayments.length == 1 &&
+          _isBillPaymentDescription(line.description);
+      if (possiblePayments.length == 1 &&
+          (clearlyNamed.length == 1 || uniqueContextualBillPayment)) {
+        paired.add(possiblePayments.single.id);
+        plan.updates.add(possiblePayments.single.change('transfer'));
         plan.links.add(link(i, 'transfer'));
         continue;
       }
