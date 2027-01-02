@@ -180,6 +180,17 @@ bool _isUtilityBillDescription(String description) => RegExp(
       caseSensitive: false,
     ).hasMatch(description);
 
+/// HNB's bank statement truncates this issuer-specific payment narration.
+/// Do not generalise this exception to generic BILL PAYMENT descriptions.
+bool _isHnbTruncatedBillPayment(String description, String cardAccount) {
+  final isHnb = _cardIssuerAliases(cardAccount).contains('HNB');
+  final isKnownNarration = RegExp(
+    r'\\bMB\\s*BILL\\s*PMT\\s*/\\s*CREDIT\\s*CARD\\s*P\\b',
+    caseSensitive: false,
+  ).hasMatch(description);
+  return isHnb && isKnownNarration;
+}
+
 /// Recognises the payment wording used by bank statements.
 bool _isBillPaymentDescription(String description) => RegExp(
       r'\b(BILL\s*PAY(?:MENT)?|BILLPAY(?:MENT)?|BILLPMT|PAYMENT|REPAYMENT)\b',
@@ -331,7 +342,7 @@ ImportPlan planImport(Statement s, List<Entry> records, List<Link> links) {
       // identifies the repayment. Non-specific iPay/CEFT narrations do not
       // satisfy this rule.
       final uniqueContextualBillPayment = bank.length == 1 &&
-          _isBillPaymentDescription(bank.single.description);
+          _isHnbTruncatedBillPayment(bank.single.description, s.account);
       if ((clearlyNamed.length == 1 && bank.length == 1) ||
           uniqueContextualBillPayment) {
         final old = bank.single;
@@ -373,17 +384,10 @@ ImportPlan planImport(Statement s, List<Entry> records, List<Link> links) {
       final clearlyNamed = possiblePayments
           .where((l) => _bankDescriptionNamesCard(line.description, l.account))
           .toList();
-      final sameAmountBankLines = s.lines.where((candidate) =>
-          !candidate.moneyIn &&
-          candidate.cents == line.cents &&
-          _days(candidate.date, line.date) <= 3 &&
-          !_isUtilityBillDescription(candidate.description)).length;
       final uniqueContextualBillPayment = possiblePayments.length == 1 &&
-          sameAmountBankLines == 1 &&
-          _isBillPaymentDescription(line.description);
+          _isHnbTruncatedBillPayment(line.description, possiblePayments.single.account);
       if (possiblePayments.length == 1 &&
-          (clearlyNamed.length == 1 || uniqueContextualBillPayment) &&
-          (clearlyNamed.length == 1 || sameAmountBankLines == 1)) {
+          (clearlyNamed.length == 1 || uniqueContextualBillPayment)) {
         paired.add(possiblePayments.single.id);
         plan.updates.add(possiblePayments.single.change('transfer'));
         plan.links.add(link(i, 'transfer'));
