@@ -224,10 +224,7 @@ class MainActivity : FlutterActivity() {
     /** Decrypts staged SMS only in the foreground app process. */
     private fun readStagedSms(): List<Map<String, Any>> {
         val directory = File(noBackupFilesDir, WeeklySmsWorker.STAGING_DIRECTORY)
-        val files = directory.listFiles()
-            ?.filter { it.isFile && it.name.endsWith(".smsx") }
-            ?.sortedBy { it.name }
-            ?: emptyList()
+        val files = SmsStagingFileStore.envelopes(directory)
         return files.map { file ->
             val plaintext = SmsStagingCrypto.decrypt(file.readBytes(), SmsStagingCrypto.privateKey())
             val item = JSONObject(String(plaintext, Charsets.UTF_8))
@@ -248,16 +245,11 @@ class MainActivity : FlutterActivity() {
 
     private fun completeStagedSms(ids: List<String>) {
         val directory = File(noBackupFilesDir, WeeklySmsWorker.STAGING_DIRECTORY)
-        ids.filter { it.matches(Regex("[a-f0-9]{32}")) }.forEach { id ->
-            File(directory, "$id.smsx").delete()
-        }
+        SmsStagingFileStore.deleteIds(directory, ids)
     }
 
-    private fun clearStagedSms() = synchronized(SmsStagingStorageLock.lock) {
-        val directory = File(noBackupFilesDir, WeeklySmsWorker.STAGING_DIRECTORY)
-        directory.listFiles()?.filter {
-            it.isFile && (it.name.endsWith(".smsx") || it.name.endsWith(".tmp"))
-        }?.forEach { it.delete() }
+    private fun clearStagedSms() {
+        SmsStagingFileStore.clear(File(noBackupFilesDir, WeeklySmsWorker.STAGING_DIRECTORY))
     }
 
     private fun registerSmsStagingChannel(flutterEngine: FlutterEngine) {
