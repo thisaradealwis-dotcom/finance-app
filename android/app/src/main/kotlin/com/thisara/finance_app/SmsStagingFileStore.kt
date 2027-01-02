@@ -79,11 +79,15 @@ internal object SmsStagingFileStore {
         }
     }
 
-    fun envelopes(directory: File): List<File> =
+    fun envelopes(directory: File): List<File> = synchronized(SmsStagingStorageLock.lock) {
         directory.listFiles()
-            ?.filter { it.isFile && it.name.endsWith(ENVELOPE_SUFFIX) }
+            ?.filter { file ->
+                file.isFile && file.name.endsWith(ENVELOPE_SUFFIX) &&
+                    !File(directory, file.name.removeSuffix(ENVELOPE_SUFFIX) + COMPLETE_SUFFIX).exists()
+            }
             ?.sortedBy { it.name }
             ?: emptyList()
+    }
 
     /**
      * Persist a hash-only completion marker before deleting its envelope.
@@ -102,17 +106,23 @@ internal object SmsStagingFileStore {
                         stream.fd.sync()
                     }
                 }
-                File(directory, "$id$ENVELOPE_SUFFIX").delete()
+                val envelope = File(directory, "$id$ENVELOPE_SUFFIX")
+                if (!envelope.delete() && envelope.exists()) {
+                    throw IOException("Could not remove completed SMS envelope.")
+                }
             }
         }
     }
 
     fun clear(directory: File) {
         synchronized(SmsStagingStorageLock.lock) {
-            directory.listFiles()?.filter {
+            val remaining = directory.listFiles()?.filter {
                 it.isFile && (it.name.endsWith(ENVELOPE_SUFFIX) ||
                     it.name.endsWith(TEMP_SUFFIX) || it.name.endsWith(COMPLETE_SUFFIX))
-            }?.forEach { it.delete() }
+            }?.filter { file -> !file.delete() && file.exists() }.orEmpty()
+            if (remaining.isNotEmpty()) {
+                throw IOException("Could not clear all encrypted SMS staging files.")
+            }
         }
     }
 }
