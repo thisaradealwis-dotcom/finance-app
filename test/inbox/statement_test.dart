@@ -200,7 +200,9 @@ void main() {
     final cardSecond = planImport(card, [edited], bankFirst.links);
     expect(cardSecond.removedRecords, isEmpty);
     expect(cardSecond.links.single.status, 'transfer');
-    expect(cardSecond.updates, isEmpty);
+    expect(cardSecond.updates.single.status, 'ask',
+        reason: 'An edited record is preserved and flagged for user review.');
+    expect(cardSecond.updates.single.entryId, original.id);
   });
 
   test('card-first review cases cover Sampath, ComBank and HNB descriptions', () {
@@ -308,6 +310,32 @@ void main() {
       StatementLine('2030-01-10', 'BILLPAY', 10000, false),
     ], 100000, 90000), [], cardFirst.links);
     expect(ambiguous.links.single.status, 'ask');
+  });
+
+
+  test('same-amount utility bill is not paired with a card repayment', () {
+    final cardFirst = planImport(Statement('Sampath card', true, [
+      StatementLine('2030-01-10', 'Payment Received', 10000, true),
+    ], 50000, 40000), [], []);
+    final bankSecond = planImport(Statement('Bank account', false, [
+      StatementLine('2030-01-10', 'SAMPATH WATER BILL PAYMENT', 10000, false),
+    ], 100000, 90000), [], cardFirst.links);
+    expect(bankSecond.links.single.status, 'added');
+    expect(bankSecond.records.single.note, 'SAMPATH WATER BILL PAYMENT');
+    expect(bankSecond.updates, isEmpty);
+  });
+
+  test('same-amount utility bill imported first is preserved when card statement arrives', () {
+    final bankFirst = planImport(Statement('Bank account', false, [
+      StatementLine('2030-01-10', 'SAMPATH WATER BILL PAYMENT', 10000, false),
+    ], 100000, 90000), [], []);
+    expect(bankFirst.links.single.status, 'added');
+    final cardSecond = planImport(Statement('Sampath card', true, [
+      StatementLine('2030-01-10', 'Payment Received', 10000, true),
+    ], 50000, 40000), bankFirst.records, bankFirst.links);
+    expect(cardSecond.removedRecords, isEmpty);
+    expect(cardSecond.updates, isEmpty);
+    expect(cardSecond.links.single.status, 'transfer');
   });
 
 }
