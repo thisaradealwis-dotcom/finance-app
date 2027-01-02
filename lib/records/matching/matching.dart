@@ -306,7 +306,9 @@ ImportPlan planImport(Statement s, List<Entry> records, List<Link> links) {
         plan.updates.add(old.change('transfer', old.entryId));
         plan.links.add(link(i, 'transfer'));
       } else {
-        plan.links.add(link(i, 'ask'));
+        // A card-side repayment is never spending, even when its bank-side
+        // counterpart cannot yet be identified. The bank line remains reviewable.
+        plan.links.add(link(i, 'transfer'));
       }
       continue;
     }
