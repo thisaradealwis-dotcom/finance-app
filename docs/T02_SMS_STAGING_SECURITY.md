@@ -16,7 +16,7 @@
 
 ## Legacy staging migration
 
-The former `sms_queue.db` may exist on devices upgraded from earlier builds. The existing foreground migration drains its masked rows into the SQLCipher primary database and then removes the old database and its journal/WAL/SHM files. New worker versions never create or write this file. The app's generated manifest disables Android backup, and new envelopes are stored in `noBackupFilesDir`.
+The former `sms_queue.db` may exist on devices upgraded from earlier builds. Migration is attempted immediately after the encrypted primary database opens, and retried when pending SMS is next accessed if the first attempt fails. The migration drains its masked rows into the SQLCipher primary database and then removes the old database and its journal/WAL/SHM files. New worker versions never create or write this file. The app's generated manifest disables Android backup, and new envelopes are stored in `noBackupFilesDir`.
 
 ## Tests and evidence
 

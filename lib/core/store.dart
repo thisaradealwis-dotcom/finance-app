@@ -94,7 +94,11 @@ class Store {
       final billDir = Directory(p.join(docs.path, 'bills'));
       await billDir.create(recursive: true);
       await removePlainCopy(path);
-    return Store._(db, billDir);
+      final store = Store._(db, billDir);
+      // Migrate any legacy plaintext SMS queue immediately after the encrypted
+      // primary store is ready. A failed migration is retained for later retry.
+      await store._takeQueuedSms();
+      return store;
     } catch (_) {
       await db.close();
       rethrow;
