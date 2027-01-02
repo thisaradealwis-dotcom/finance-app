@@ -176,7 +176,7 @@ bool _bankDescriptionNamesCard(String description, String cardAccount) {
 /// Recognises descriptions that clearly identify a utility/service bill,
 /// which must not be mistaken for a card repayment solely by amount and date.
 bool _isUtilityBillDescription(String description) => RegExp(
-      r'\\b(WATER|ELECTRICITY|ELECTRIC|CEB|LECO|TELECOM|MOBILE|INTERNET|BROADBAND)\\b',
+      r'\b(WATER|ELECTRICITY|ELECTRIC|CEB|LECO|TELECOM|MOBILE|INTERNET|BROADBAND)\b',
       caseSensitive: false,
     ).hasMatch(description);
 
