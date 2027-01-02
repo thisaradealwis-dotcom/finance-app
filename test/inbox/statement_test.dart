@@ -175,6 +175,7 @@ void main() {
     ], 50000, 40000);
     final cardSecond = planImport(card, bankFirst.records, bankFirst.links);
     expect(cardSecond.removedRecords, isEmpty);
+    expect(cardSecond.updates, isEmpty);
     expect(cardSecond.links.single.status, 'transfer');
   });
 
@@ -198,7 +199,8 @@ void main() {
     ], 50000, 40000);
     final cardSecond = planImport(card, [edited], bankFirst.links);
     expect(cardSecond.removedRecords, isEmpty);
-    expect(cardSecond.links.single.status, 'ask');
+    expect(cardSecond.links.single.status, 'transfer');
+    expect(cardSecond.updates, isEmpty);
   });
 
 }
