@@ -139,7 +139,7 @@ void main() {
     expect(cardFirst.links.single.status, 'ask');
 
     final bank = Statement('Bank account', false, [
-      StatementLine('2030-01-10', 'SAMPATH CREDIT CARD BILL PAYMENT', 10000, false),
+      StatementLine('2030-01-10', 'SAMPATH CREDIT CARD SAMPATH WATER BILL PAYMENT', 10000, false),
     ], 100000, 90000);
     final bankSecond = planImport(bank, [], cardFirst.links);
     expect(bankSecond.links.single.status, 'transfer');
