@@ -182,6 +182,18 @@ class Store {
         await txn.insert('links', link.toMap(),
             conflictAlgorithm: ConflictAlgorithm.ignore);
       }
+      for (final entry in plan.removedRecords) {
+        final now = DateTime.now().millisecondsSinceEpoch;
+        final changed = await txn.update(
+          'entries',
+          {'deleted': 1, 'updated_at': now > entry.updatedAt ? now : entry.updatedAt + 1},
+          where: 'id = ? AND updated_at = ? AND deleted = 0',
+          whereArgs: [entry.id, entry.updatedAt],
+        );
+        if (changed != 1) {
+          throw StateError('An imported record changed before card-payment matching; nothing was applied.');
+        }
+      }
       for (final link in plan.updates) {
         await txn.insert('links', link.toMap(),
             conflictAlgorithm: ConflictAlgorithm.replace);
@@ -202,8 +214,42 @@ class Store {
   /// Takes back what was decided for a line. A record the import made is
   /// removed; a record the user made is kept.
   Future<void> undoLink(Link link) async {
-    if (link.entryId == link.id) await delete(link.id);
-    await saveLink(link.change('ask'));
+    await _db.transaction((txn) async {
+      if (link.status == 'transfer' && link.entryId == link.id) {
+        // Undo an automatic card-repayment correction by restoring the
+        // original imported expense rather than deleting it.
+        final rows = await txn.query(
+          'entries',
+          columns: ['updated_at', 'deleted'],
+          where: 'id = ?',
+          whereArgs: [link.entryId],
+          limit: 1,
+        );
+        if (rows.isNotEmpty && rows.single['deleted'] == 1) {
+          final previous = rows.single['updated_at'] as int;
+          final now = DateTime.now().millisecondsSinceEpoch;
+          await txn.update(
+            'entries',
+            {'deleted': 0, 'updated_at': now > previous ? now : previous + 1},
+            where: 'id = ? AND deleted = 1',
+            whereArgs: [link.entryId],
+          );
+        }
+        await txn.insert('links', link.change('added', link.entryId).toMap(),
+            conflictAlgorithm: ConflictAlgorithm.replace);
+        return;
+      }
+      if (link.entryId == link.id) {
+        await txn.update(
+          'entries',
+          {'deleted': 1, 'updated_at': DateTime.now().millisecondsSinceEpoch},
+          where: 'id = ? AND deleted = 0',
+          whereArgs: [link.id],
+        );
+      }
+      await txn.insert('links', link.change('ask').toMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace);
+    });
   }
 
   static Future<void> _addSmsSources(DatabaseExecutor db) async {

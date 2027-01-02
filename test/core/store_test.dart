@@ -653,4 +653,35 @@ void main() {
     expect(restored.billItems.last.isAdjustment, isTrue);
     expect(restored.billItems.last.amountCents, -1000);
   });
+  test('undoing an automatic card-payment correction restores the imported expense', () async {
+    final expense = Entry(
+      id: 'stm-bank-payment',
+      isIncome: false,
+      amountCents: 10000,
+      category: 'Other',
+      date: '2030-01-10',
+      note: 'SAMPATH CREDIT CARD PAYMENT',
+      updatedAt: 100,
+    );
+    await store.save(expense);
+    await store.delete(expense.id);
+    final transfer = Link(
+      id: 'stm-bank-payment',
+      account: 'Bank account',
+      date: expense.date,
+      description: expense.note,
+      cents: expense.amountCents,
+      moneyIn: false,
+      status: 'transfer',
+      entryId: expense.id,
+      updatedAt: 102,
+    );
+    await store.saveLink(transfer);
+    await store.undoLink(transfer);
+
+    expect((await store.all()).single.id, expense.id);
+    expect((await store.links()).single.status, 'added');
+    expect((await store.links()).single.entryId, expense.id);
+  });
+
 }

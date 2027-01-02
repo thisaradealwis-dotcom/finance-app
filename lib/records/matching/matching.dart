@@ -122,6 +122,8 @@ class ImportPlan {
 
   /// Earlier lines that this statement turned out to explain.
   final updates = <Link>[];
+  /// Previously imported expenses that are now confirmed card repayments.
+  final removedRecords = <Entry>[];
   var alreadyKnown = 0;
 
   int count(String status) => links.where((l) => l.status == status).length;
@@ -141,6 +143,71 @@ Set<String> _words(String s) => s
 /// Card statements call a payment to the card "Payment received" or "Payment nnn".
 bool _isCardPayment(bool moneyIn, String description) =>
     moneyIn && RegExp(r'^payment\b', caseSensitive: false).hasMatch(description);
+
+/// Normalised issuer aliases for common Sri Lankan card account names.
+Set<String> _cardIssuerAliases(String cardAccount) {
+  final account = cardAccount.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+  if (account.contains('SAMPATH')) return {'SAMPATH'};
+  if (account.contains('COMBANK') || account.contains('COMMERCIALBANK')) {
+    return {'COMBANK', 'COMMERCIALBANK'};
+  }
+  if (account.contains('HNB') || account.contains('HATTONNATIONALBANK')) {
+    return {'HNB', 'HATTONNATIONALBANK'};
+  }
+  final issuer = cardAccount
+      .toUpperCase()
+      .replaceAll(RegExp(r'\b(CREDIT|CARD|ACCOUNT|VISA|MASTERCARD)\b'), ' ')
+      .replaceAll(RegExp(r'[^A-Z0-9]+'), ' ')
+      .trim();
+  return issuer.isEmpty ? <String>{} : {issuer.replaceAll(' ', '')};
+}
+
+/// True only when a bank description explicitly identifies this card issuer
+/// and contains both a card marker and a payment marker.
+bool _bankDescriptionNamesCard(String description, String cardAccount) {
+  final text = description.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+  final aliases = _cardIssuerAliases(cardAccount);
+  final issuerMatches = aliases.any(text.contains);
+  final cardMarker = RegExp(r'(CARD|CREDIT|VISA|MASTERCARD)').hasMatch(text);
+  final paymentMarker = RegExp(r'(PAYMENT|REPAYMENT|BILLPAY)').hasMatch(text);
+  return issuerMatches && cardMarker && paymentMarker;
+}
+
+/// Recognises descriptions that clearly identify a utility/service bill,
+/// which must not be mistaken for a card repayment solely by amount and date.
+bool _isUtilityBillDescription(String description) => RegExp(
+      r'\b(WATER|ELECTRICITY|ELECTRIC|CEB|LECO|TELECOM|MOBILE|INTERNET|BROADBAND)\b',
+      caseSensitive: false,
+    ).hasMatch(description);
+
+/// HNB's bank statement truncates this issuer-specific payment narration.
+/// Do not generalise this exception to generic BILL PAYMENT descriptions.
+bool _isHnbTruncatedBillPayment(String description, String cardAccount) {
+  final isHnb = _cardIssuerAliases(cardAccount).contains('HNB');
+  final isKnownNarration = RegExp(
+    r'\bMB\s*BILL\s*PMT\s*/\s*CREDIT\s*CARD\s*P\b',
+    caseSensitive: false,
+  ).hasMatch(description);
+  return isHnb && isKnownNarration;
+}
+
+/// Recognises the payment wording used by bank statements.
+bool _isBillPaymentDescription(String description) => RegExp(
+      r'\b(BILL\s*PAY(?:MENT)?|BILLPAY(?:MENT)?|BILLPMT|PAYMENT|REPAYMENT)\b',
+      caseSensitive: false,
+    ).hasMatch(description);
+
+/// True only when an automatically imported expense is still unchanged.
+bool _unchangedImportedExpense(Entry entry, Link link) =>
+    !entry.deleted &&
+    !entry.isIncome &&
+    entry.amountCents == link.cents &&
+    entry.date == link.date &&
+    entry.note == link.description &&
+    entry.category == link.defaultCategory() &&
+    entry.taxCents == 0 &&
+    entry.billFile.isEmpty &&
+    entry.updatedAt <= link.updatedAt + 1;
 
 /// Money leaving a bank account that is certainly spending.
 final _clearSpend = RegExp(
@@ -236,10 +303,11 @@ ImportPlan planImport(Statement s, List<Entry> records, List<Link> links) {
   }
 
   final paired = <String>{};
-  bool samePayment(Link other, StatementLine line) =>
-      !paired.contains(other.id) &&
+  bool sameAmountDate(Link other, StatementLine line) =>
       other.cents == line.cents &&
       _days(other.date, line.date) <= 3;
+  bool samePayment(Link other, StatementLine line) =>
+      !paired.contains(other.id) && sameAmountDate(other, line);
 
   for (var i = 0; i < s.lines.length; i++) {
     final line = s.lines[i];
@@ -257,17 +325,99 @@ ImportPlan planImport(Statement s, List<Entry> records, List<Link> links) {
       continue;
     }
     if (s.isCard && _isCardPayment(line.moneyIn, line.description)) {
-      plan.links.add(link(i, 'transfer'));
-      // The bank side of this payment may be waiting for an answer.
-      final bank = links
-          .where((l) =>
-              l.status == 'ask' && !l.moneyIn && !l.isCard && samePayment(l, line))
+      // Never treat a card-side repayment as income or spending. Consider all
+      // same-amount/date bank lines so ambiguous descriptions are sent to review.
+      final bank = links.where((l) =>
+          !l.isCard &&
+          !l.moneyIn &&
+          samePayment(l, line) &&
+          !_isUtilityBillDescription(l.description) &&
+          (l.status == 'ask' || l.status == 'added')).toList();
+      final clearlyNamed = bank
+          .where((l) => _bankDescriptionNamesCard(l.description, s.account))
           .toList();
-      if (bank.length == 1) {
-        paired.add(bank.first.id);
-        plan.updates.add(bank.first.change('transfer'));
+      // Some issuers truncate bank narrations (for example, HNB
+      // "MB BillPmt/Credit Card P"). A single bill-payment candidate in
+      // the amount/date window is sufficient contextual evidence, but only
+      // when there is exactly one candidate and the card statement itself
+      // identifies the repayment. Non-specific iPay/CEFT narrations do not
+      // satisfy this rule.
+      final uniqueContextualBillPayment = bank.length == 1 &&
+          _isHnbTruncatedBillPayment(bank.single.description, s.account);
+      var pairedBankId = '';
+      if ((clearlyNamed.length == 1 && bank.length == 1) ||
+          uniqueContextualBillPayment) {
+        final old = bank.single;
+        if (old.status == 'ask') {
+          paired.add(old.id);
+          pairedBankId = old.id;
+          plan.updates.add(old.change('transfer', old.entryId));
+        } else if (old.entryId == old.id) {
+          final imported = records.where((e) => e.id == old.entryId);
+          if (imported.length == 1 && _unchangedImportedExpense(imported.single, old)) {
+            paired.add(old.id);
+            pairedBankId = old.id;
+            plan.removedRecords.add(imported.single);
+            plan.updates.add(old.change('transfer', old.entryId));
+          } else {
+            // Keep a changed/missing record intact and ask the user to resolve it.
+            plan.updates.add(old.change('ask', old.entryId));
+          }
+        } else {
+          plan.updates.add(old.change('ask', old.entryId));
+        }
+      } else {
+        // An ambiguous or non-unique possible bank counterpart must be reviewed.
+        for (final old in bank) {
+          if (old.status != 'ask') {
+            plan.updates.add(old.change('ask', old.entryId));
+          }
+        }
       }
+      plan.links.add(link(i, 'transfer', pairedBankId));
       continue;
+    }
+
+    if (!s.isCard && !line.moneyIn &&
+        !_isUtilityBillDescription(line.description)) {
+      final matchingCardPayments = links.where((l) =>
+          l.isCard &&
+          _isCardPayment(l.moneyIn, l.description) &&
+          sameAmountDate(l, line) &&
+          (l.status == 'ask' || l.status == 'transfer')).toList();
+      // entryId records the bank-line id that has already consumed this card
+      // repayment. The local paired set also prevents reuse within one import.
+      final alreadyPaired = matchingCardPayments.any(
+          (l) => l.entryId.isNotEmpty || paired.contains(l.id));
+      final possiblePayments = matchingCardPayments
+          .where((l) => l.entryId.isEmpty && !paired.contains(l.id))
+          .toList();
+      final clearlyNamed = possiblePayments
+          .where((l) => _bankDescriptionNamesCard(line.description, l.account))
+          .toList();
+      final sameAmountBankLines = s.lines.where((candidate) =>
+          !candidate.moneyIn &&
+          candidate.cents == line.cents &&
+          _days(candidate.date, line.date) <= 3 &&
+          !_isUtilityBillDescription(candidate.description)).length;
+      final uniqueContextualBillPayment = possiblePayments.length == 1 &&
+          sameAmountBankLines == 1 &&
+          _isHnbTruncatedBillPayment(line.description, possiblePayments.single.account);
+      if (!alreadyPaired &&
+          possiblePayments.length == 1 &&
+          (clearlyNamed.length == 1 || uniqueContextualBillPayment)) {
+        final cardPayment = possiblePayments.single;
+        paired.add(cardPayment.id);
+        plan.updates.add(cardPayment.change('transfer', ids[i]));
+        plan.links.add(link(i, 'transfer', cardPayment.id));
+        continue;
+      }
+      if (alreadyPaired || matchingCardPayments.isNotEmpty) {
+        // A second candidate must be reviewed, never silently treated as another
+        // transfer or expense after the card payment has already been consumed.
+        plan.links.add(link(i, 'ask'));
+        continue;
+      }
     }
 
     final close = candidates(line);
@@ -288,19 +438,18 @@ ImportPlan planImport(Statement s, List<Entry> records, List<Link> links) {
       continue;
     }
 
-    if (!s.isCard && !line.moneyIn) {
-      final pay = links.where((l) =>
-          l.isCard && _isCardPayment(l.moneyIn, l.description) && samePayment(l, line));
-      if (pay.isNotEmpty) {
-        paired.add(pay.first.id);
-        plan.links.add(link(i, 'transfer'));
-        continue;
-      }
-    }
-
     // On a bank account a bare transfer may be spending, income or neither.
+    final billPayment = _isBillPaymentDescription(line.description);
+    final explicitlyCardRelated = RegExp(
+      r'\b(card|credit|visa|mastercard)\b',
+      caseSensitive: false,
+    ).hasMatch(line.description);
     final clear = s.isCard ||
-        (line.moneyIn ? _clearIncome : _clearSpend).hasMatch(line.description);
+        (line.moneyIn
+            ? _clearIncome.hasMatch(line.description)
+            : _clearSpend.hasMatch(line.description) &&
+                (!billPayment || explicitlyCardRelated ||
+                    _isUtilityBillDescription(line.description)));
     if (!clear) {
       final asked = link(i, 'ask');
       final answers = links
