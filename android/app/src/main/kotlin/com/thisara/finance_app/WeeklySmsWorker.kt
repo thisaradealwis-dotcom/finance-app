@@ -54,7 +54,7 @@ class WeeklySmsWorker(context: Context, params: WorkerParameters) : Worker(conte
                     val receivedAt = cursor.getLong(dateIndex)
                     if (sender.isEmpty() || body.isEmpty() || receivedAt < since ||
                         receivedAt > now || SmsSecurityFilter.isSensitive(body) || !mentionsMoney(body)) continue
-                    val masked = maskSensitiveText(body)
+                    val masked = SmsSensitiveTextMasker.mask(body)
                     val id = stableId("$sender|$receivedAt|$masked")
                     val target = File(directory, "$id.smsx")
                     if (target.exists()) continue
@@ -98,21 +98,6 @@ class WeeklySmsWorker(context: Context, params: WorkerParameters) : Worker(conte
 
     private fun mentionsMoney(body: String): Boolean =
         Regex("\\b(?:LKR|Rs\\.?)\\s*\\d", RegexOption.IGNORE_CASE).containsMatchIn(body)
-
-    /** Keep only the amount and a short masked sample; hide links and long identifiers. */
-    private fun maskSensitiveText(input: String): String {
-        var text = Regex("https?://\\S+", RegexOption.IGNORE_CASE).replace(input, "[link]")
-        val amounts = Regex("\\b(?:LKR|Rs\\.?)\\s*[\\d,]+(?:\\.\\d{1,2})?",
-            RegexOption.IGNORE_CASE)
-        val saved = mutableListOf<String>()
-        text = amounts.replace(text) {
-            saved.add(it.value)
-            "§AMOUNT${saved.lastIndex}§"
-        }
-        text = Regex("(?<![A-Za-z])\\d{4,}(?![A-Za-z])").replace(text, "[number]")
-        saved.forEachIndexed { index, amount -> text = text.replace("§AMOUNT${index}§", amount) }
-        return text.take(1000)
-    }
 
     private fun stableId(value: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))

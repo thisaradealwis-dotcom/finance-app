@@ -31,8 +31,8 @@ Future<void> completeEncryptedSmsQueue(Iterable<String> ids) async {
 Future<void> clearEncryptedSmsQueue() =>
     _stagingChannel.invokeMethod<void>('clear');
 
-/// The weekly background scan cannot open the encrypted records database, so
-/// it leaves masked messages in its own small file. This moves them in.
+/// Migrates the legacy plaintext SQLite queue created by older builds into
+/// the primary SQLCipher store. Current workers use encrypted file envelopes.
 Future<void> drainSmsQueue(Database target, String path,
     {Future<Database> Function(String path)? open}) async {
   if (!await File(path).exists()) return;

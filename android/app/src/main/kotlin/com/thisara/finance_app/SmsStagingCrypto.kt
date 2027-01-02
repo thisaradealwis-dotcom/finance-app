@@ -55,7 +55,8 @@ internal object SmsStagingCrypto {
             )
             generator.generateKeyPair()
         }
-        return store.getCertificate(ALIAS)?.publicKey
+        // Reload after generation so the certificate lookup observes the new alias.
+        return keyStore().getCertificate(ALIAS)?.publicKey
             ?: error("SMS staging public key is unavailable.")
     }
 

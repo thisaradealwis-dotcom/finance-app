@@ -35,3 +35,47 @@ void main() {
     await folder.delete(recursive: true);
   });
 }
+
+  test('failed migration keeps the legacy queue for a safe retry', () async {
+    final folder = await Directory.systemTemp.createTemp('queue-retry');
+    final path = '${folder.path}/sms_queue.db';
+    final targetPath = '${folder.path}/main.db';
+    final options = OpenDatabaseOptions(singleInstance: false);
+    final source = await databaseFactoryFfi.openDatabase(path, options: options);
+    await source.execute(table);
+    await source.insert('sms_pending', row('retry-me', 0));
+    await source.close();
+
+    final writableTarget = await databaseFactoryFfi.openDatabase(targetPath, options: options);
+    await writableTarget.execute(table);
+    await writableTarget.close();
+    final readOnlyTarget = await databaseFactoryFfi.openDatabase(
+      targetPath,
+      options: OpenDatabaseOptions(singleInstance: false, readOnly: true),
+    );
+
+    await expectLater(
+      drainSmsQueue(
+        readOnlyTarget,
+        path,
+        open: (p) => databaseFactoryFfi.openDatabase(p, options: options),
+      ),
+      throwsA(anything),
+    );
+    await readOnlyTarget.close();
+    expect(await File(path).exists(), isTrue);
+    final retained = await databaseFactoryFfi.openDatabase(path, options: options);
+    expect(await retained.query('sms_pending'), hasLength(1));
+    await retained.close();
+
+    final retryTarget = await databaseFactoryFfi.openDatabase(targetPath, options: options);
+    await drainSmsQueue(
+      retryTarget,
+      path,
+      open: (p) => databaseFactoryFfi.openDatabase(p, options: options),
+    );
+    expect(await retryTarget.query('sms_pending'), hasLength(1));
+    expect(await File(path).exists(), isFalse);
+    await retryTarget.close();
+    await folder.delete(recursive: true);
+  });

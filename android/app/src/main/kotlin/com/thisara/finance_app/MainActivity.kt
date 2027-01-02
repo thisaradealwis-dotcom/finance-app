@@ -290,10 +290,13 @@ class MainActivity : FlutterActivity() {
             }
     }
 
-    private fun smsStagingAccessAllowed(): Boolean {
-        if (!settings().getBoolean("appLock", false)) return true
-        return smsStagingSessionUnlocked && keyguard().isDeviceSecure && !keyguard().isDeviceLocked
-    }
+    private fun smsStagingAccessAllowed(): Boolean =
+        SmsStagingAccessPolicy.canAccess(
+            appLockEnabled = settings().getBoolean("appLock", false),
+            sessionUnlocked = smsStagingSessionUnlocked,
+            deviceSecure = keyguard().isDeviceSecure,
+            deviceLocked = keyguard().isDeviceLocked,
+        )
 
     override fun onPause() {
         smsStagingPausedAt = android.os.SystemClock.elapsedRealtime()
@@ -304,8 +307,11 @@ class MainActivity : FlutterActivity() {
         super.onResume()
         val pausedAt = smsStagingPausedAt
         smsStagingPausedAt = 0L
-        if (pausedAt > 0L && android.os.SystemClock.elapsedRealtime() - pausedAt >= 60_000L &&
-            settings().getBoolean("appLock", false)) {
+        if (SmsStagingAccessPolicy.shouldExpireSession(
+                settings().getBoolean("appLock", false),
+                pausedAt,
+                android.os.SystemClock.elapsedRealtime(),
+            )) {
             smsStagingSessionUnlocked = false
         }
     }
