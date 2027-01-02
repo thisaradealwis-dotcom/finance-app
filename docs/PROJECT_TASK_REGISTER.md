@@ -1,53 +1,104 @@
-# Finance App — Project Task and PR Register
+# Finance App — Master Development Task and PR Register
 
-**Snapshot:** 28 December 2026, 19:30 Sri Lanka time  
-**Repository:** `thisaradealwis-dotcom/finance-app`  
-**Product Owner:** Thisara  
-**Authority:** This register tracks work; it does not authorise a merge, ownership transfer, destructive migration, production data change or release.
+**Snapshot:** 2 January 2027  
+**Product Owner:** Thisara De Alwis  
+**Sole Developer:** ChatGPT  
+**Independent PM/Reviewer:** Claude  
+**Authority:** Status tracking only. This register does not authorise merges, destructive operations or releases.
 
-Statuses below are based on the GitHub repository and workflow evidence checked at the snapshot time. In-progress CI must be refreshed before acceptance.
+## 1. Governance baseline
 
-## Active work register
+| Item | Current state | Required action |
+|---|---|---|
+| Product Owner authority | Established | Preserve |
+| ChatGPT sole developer | Product Owner-approved; old repository documents conflict | Correct through GOV-001 |
+| Claude independent PM/reviewer | Product Owner-approved; old documents assign implementation | Correct through GOV-001 |
+| One unfinished development task globally | Required by current governance; old docs say one per partner | Enforce |
+| Parallel independent PR review | Required; old AGENTS.md omits it | Enforce |
+| Task IDs and acceptance criteria | Inconsistent | Mandatory for new tasks |
+| One task per PR | Existing/historical PRs may be mixed | Reconcile individually |
+| Separate delivery statuses | Old register is obsolete | Maintain below |
+| Main branch protection | Previously found disabled; refresh before changes | Product Owner approval required to configure |
 
-| Task / deliverable | Accountable owner | Branch / PR | Dependencies | Status and evidence | Blocker / next action |
-|---|---|---|---|---|---|
-| Responsibility agreement and working rules | ChatGPT (document preparation); Claude implementation partner | `docs/approved-responsibility-agreement-2026-12-28` / [PR #14](https://github.com/thisaradealwis-dotcom/finance-app/pull/14) | Product Owner approval recorded in Issue #13 comment 8148931693 | Merged to main after successful CI. The approved two-developer allocation is now the repository baseline. | Claude retains assigned implementation work; no third developer is part of the approved model. |
-| Phase 1 repository audit and architecture decisions | ChatGPT | `docs/phase-1-completion-architecture-decisions` / [PR #15](https://github.com/thisaradealwis-dotcom/finance-app/pull/15) | PR #14 ownership agreement; Claude confirmation of shared interfaces | Documentation-only Phase 1 audit, target architecture, risk register and Phase 2 gates. Latest documentation update removes the rejected third-developer proposal and aligns the task register with the approved two-developer model. CI run #52306415694 is validating this revision. | Merge only after the current CI run passes and the documented owner split is consistent with the approved agreement. Production migration remains prohibited. |
-| Urgent startup lock and PR CI permissions | ChatGPT | `fix/startup-lock-and-pr-ci-permissions` / [PR #16](https://github.com/thisaradealwis-dotcom/finance-app/pull/16) | Existing `LockGate`, current build/publish workflow | Normal startup now checks app lock before opening the store; lock widget regression test added. Build job is read-only; a separate main-only publish job has `contents: write`. Run #634 at head `ac87cb8caf3072f973abf19b9a97917b84e366ee` passed Flutter tests and was building the release APK. Latest run #642 validates the additional `persist-credentials: false` checkout hardening and was in progress at snapshot. | Complete release APK, upgrade and emulator smoke checks; verify PR job cannot publish. Product Owner review and merge approval required. |
-| Debt payoff planner (Avalanche/Snowball) | ChatGPT — retained existing PR ownership | `feature/debt_payoff` / [PR #6](https://github.com/thisaradealwis-dotcom/finance-app/pull/6) | Existing financial-account schema; later coordinated menu/store integration | Existing shortfall-allocation findings addressed. Non-amortising plans are rejected and misleading aggregate totals withheld; first-month minimum total is reported. Card minimum is explicitly disclosed as a fixed monthly assumption. Run #631 failed because the Calculate button was outside the widget test viewport after helper text was added. Tests now dismiss the keyboard and scroll the button into view. Latest run #639 at head `7c682b77801960c7c17a6b9b4093b363192530bb` passed Flutter analysis and tests and was building the release APK at snapshot. | Refresh run #620. Claude independent review remains outstanding. Stored-debt mapping, navigation and persistence integration are not delivered. Product Owner validation and merge approval required. |
-| Sri Lankan individual tax reporting | ChatGPT — retained existing PR ownership | `feature/tax_reporting` / [PR #12](https://github.com/thisaradealwis-dotcom/finance-app/pull/12) | Official IRD rule references; later separate store/navigation integration | Integer-cent calculation, user-confirmed inputs, relief eligibility guard and CGT date split retained. Added qualifying foreign-service and foreign-source income classification with the IRD special-rate band (6% first LKR 1m, 15% balance), explicit post-relief taxable allocation and validation. Official IRD Act, notice and guide references are recorded in PR comments. Run #641 at head `17fdad152a76862a89dcc2735fe1848b63e33836` passed Flutter analysis and tests and was building the release APK at snapshot. A final source-comment-only commit is now queued as run #643. | Refresh run #621. Claude independent tax-rule review remains outstanding. Store/navigation integration is not delivered. Product Owner validation and merge approval required. |
-| Bill intelligence / item extraction and manual verification | Claude — existing PR ownership per Issue #13 addendum | `feature/bill_intelligence` / [PR #7](https://github.com/thisaradealwis-dotcom/finance-app/pull/7) | Merged PRs #8 and #9; shared integration PR #10 | PR remains open. Latest check at head `0035998b5eea384d118062547ddd21fa38675298` failed because `bill_capture_screen_test.dart` timed out after 10 minutes; 88 other tests passed. PR description still says "ChatGPT feature scope", which conflicts with the current accountable-owner record; clarification requested in PR comment 8149638021. | Claude to clarify owner vs original contributor, resolve failing test or confirm supersession by #10, and document safe replacement sequence. Do not close until replacement path and CI are verified. |
-| Bill OCR app navigation and expense integration | Shared; accountable lead to be confirmed in the PR | `shared/bill_app_integration` / [PR #10](https://github.com/thisaradealwis-dotcom/finance-app/pull/10) | PR #7, merged PRs #8 and #9 | Draft PR; currently targets `feature/bill_intelligence`, not `main`. No current check run reported for this draft. | Reconcile base/branch and dependency sequence; retarget/rebase only after agreed integration plan; run full CI. Keep draft until ready. |
-| Data accuracy: duplicate-payment warning, SMS history batching, atomic statement answer | Claude | `shared/data-accuracy` / [PR #11](https://github.com/thisaradeawis-dotcom/finance-app/pull/11) | Existing Store/statement/SMS behaviour | Merged to main after successful CI and ChatGPT review. | Continue validating SMS/statement ingestion with synthetic and user-confirmed real-world cases; no raw message content in logs. |
-| Phase 1 closeout and Phase 2 entry decision | ChatGPT coordinates; Claude confirms shared interfaces; Product Owner authorises | [Issue #13](https://github.com/thisaradealwis-dotcom/finance-app/issues/13), PRs #14 and #15 | Partner reviews; successful CI; agreed ownership and contracts | Audit/design planning is complete. PR #14 run #616 passed; PR #15 latest run #633 was in progress. ChatGPT reviews and the SMS staging design are recorded. | Formal closeout remains blocked by Claude's independent review/acknowledgement and shared-contract confirmation, final CI, then Product Owner approval. No Phase 2 production migration or implementation is authorised by this register. |
+## 2. Active and historical PR reconciliation
 
-## Merged baseline — preserve, do not recreate
+The following is a repository snapshot, not an acceptance decision. Refresh CI, reviews, head commits and diffs before taking action.
 
-- PR #5 — shared debt minimum-payment work.
-- PR #8 — bundled offline OCR runtime.
-- PR #9 — verified bill line-item persistence.
+| PR | Subject | State at snapshot | Assessment / next action |
+|---|---|---|---|
+| #63 | Move Core files into lib/core (no behaviour change) | Open | Mixed-scope changes were identified in the prior audit; latest reported emulator smoke test failed. Preserve unchanged pending review and reconciliation. Do not merge as-is. |
+| #68 | Remove unused code, prototypes and out-of-date documents | Open | Broad cleanup deletes governance and technical docs and overlaps workflow changes. Do not merge unchanged. Review each deletion and restore/replace required authoritative documents. |
+| #69 | Dependabot: actions/checkout | Open | Dependency PR overlaps workflow removal in #68. Recheck whether target workflow remains in main and rerun CI. |
+| #70 | Dependabot: actions/download-artifact | Open | Dependency PR overlaps build workflow changes in #68. Recheck workflow compatibility and CI. |
 
-These changes are part of the current main-branch baseline.
+Historical closed/merged PRs are not automatically approved for reuse. Inspect their diffs, tests, dependencies and compatibility before selectively salvaging code. Do not merge, close, delete or transfer existing PRs without Product Owner authorisation.
 
-## Ownership interpretation
+## 3. Current development task
 
-The later Product Owner-approved responsibility agreement, explicitly approved in Issue #13 comment 8148931693, governs new work. The existing-work addendum in Issue #13 comment 8147464089 preserves existing open PR ownership. Therefore:
+| Task ID | Task | Owner | Branch / PR | Development status | Developer tests | Claude review | PO acceptance | Merge | Next action |
+|---|---|---|---|---|---|---|---|---|---|
+| GOV-001 | Correct repository governance and delivery controls | ChatGPT | governance/sole-developer-parallel-review / pending | In Development | Not started | Not started | Pending | Not authorised | Update AGENTS, responsibilities, task register and PR template; verify docs and open focused PR |
 
-- PR #6 and PR #12 remain ChatGPT's existing assignments until completed or explicitly transferred.
-- PR #7 and PR #11 remain Claude's existing assignments.
-- PR #10 remains shared integration.
-- New financial-intelligence work follows the later approved allocation; this does not silently transfer existing PRs.
+## 4. Mandatory task status model
 
-### Approved two-developer model
+Track each field separately; do not infer one from another.
 
-There are exactly two development partners: Claude and ChatGPT. Do not introduce, invite, or assign work to a third developer. Claude retains the approved implementation workstreams, including backup/restore, data collection/intelligence, financial features, UX and Android operations. ChatGPT retains database/security architecture, integration, family workspaces, QA, testing coordination and release-readiness assessment. The Product Owner retains final approval and merge authority.
+- **Development:** Not Started / In Development / Development Complete
+- **Developer testing:** Not Started / In Progress / Passed / Failed
+- **Build verification:** Not Started / In Progress / Passed / Failed
+- **PR:** Not Created / Open / Draft / Closed / Merged
+- **Claude review:** Not Requested / Pending / In Progress / Changes Requested / Passed
+- **Developer corrections:** Not Required / Pending / In Progress / Complete
+- **Product Owner acceptance:** Pending / Accepted / Rejected
+- **Merge authorisation:** Not Requested / Pending / Approved / Declined
+- **Merge:** Not Merged / Merged
+- **Post-merge verification:** Pending / In Progress / Passed / Failed
 
-## Phase 1 / Phase 2 boundary
+## 5. Task registration template
 
-Phase 1 audit and design documentation are complete. Partner review and formal closeout remain pending.
+Every new task must record:
+1. Task ID and title.
+2. Source requirement and objective.
+3. Included scope and explicit exclusions.
+4. Dependencies and prerequisite PRs.
+5. Affected files, modules and interfaces.
+6. Measurable acceptance criteria.
+7. Developer test plan and required build checks.
+8. Security/privacy/data-handling assessment.
+9. Database/migration assessment.
+10. Documentation and evidence deliverables.
+11. Branch and intended PR title.
+12. Current separate statuses, blocker and next action.
 
-Phase 2 disposable SQLCipher/Android Keystore proof-of-concept work was separately authorised by the Product Owner on 28 December 2026 and is tracked in PR #18. This authorisation does not permit production database migration, key conversion, backup conversion or release. Those remain blocked until technical proof, rollback/data-integrity evidence, backup/recovery path, shared worker contract and separate Product Owner approval are in place.
+## 6. Development and review operating rules
 
-## Register maintenance rule
+- ChatGPT has one active unfinished development task globally.
+- ChatGPT completes implementation, applicable developer tests, successful build verification, documentation and evidence before creating the task PR.
+- After the PR is created, ChatGPT may start the next independent task without waiting for Claude's review or merge.
+- Claude reviews completed PRs independently and may do so in parallel with the next independent development task.
+- Dependent tasks wait for prerequisite PR merge and latest approved main.
+- One Task ID per PR. No stacked PRs, direct pushes to main or automatic merges.
+- Critical/Major review findings block acceptance of the affected task.
+- No merge, release, destructive operation or repository protection change without explicit Product Owner approval.
 
-Update this file whenever a task's owner, branch/PR, dependency, status, CI evidence, blocker or next action materially changes. Use exact commit SHAs and workflow links. Do not mark work complete based only on an open PR, a code commit, or a green sub-check. A feature is not delivered until it is integrated, tested end-to-end, accepted and included in an approved release.
+## 7. Security and scope blockers carried forward
+
+The prior repository audit identified potential release-blocking gaps requiring dedicated tasks and evidence:
+- SMS staging data written to an ordinary SQLite database rather than protected storage.
+- Backup export path producing readable JSON rather than the scope-required encrypted backup.
+- Incomplete key recovery/rotation and device migration story.
+- Core/feature module dependency boundary not fully enforced.
+- Accounting PRs #66/#67 closed unmerged; inspect before reuse and establish one canonical ledger.
+- Bill OCR full app workflow not proven complete.
+- Local AI, price comparison, family local-device sharing and complete backup/restore remain incomplete or unverified.
+- Combined approved scope includes previously deferred V2 capabilities; do not reintroduce a V1/V2 deferral.
+
+These are audit findings, not completed task definitions. Each must be inspected against current main and converted into a properly scoped Task ID with dependencies and acceptance criteria before implementation.
+
+## 8. Email integration sequencing
+
+The Product Owner previously approved both Apps Script and direct Gmail methods as user-selectable, with Apps Script exporter → user-accessible Drive PDF attachments → manual app import → local processing/reconciliation → end-to-end testing first. Direct Gmail integration follows after the Apps Script flow is accepted. No Gmail password may be stored in source or logs. Drive export data handling must be reviewed; readable financial exports are not equivalent to encrypted backup and must not be described as secure ciphertext.
+
+## 9. Release gate
+
+Release requires all approved combined-scope tasks implemented and integrated, developer tests and required CI passed, independent review complete, Critical/Major findings resolved, Product Owner acceptance, explicit merge/release authorisation, and final regression/security/privacy, backup/restore, offline and Android device verification. No feature may be labelled delivered solely because code or a PR exists.
