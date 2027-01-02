@@ -36,7 +36,10 @@ Future<void> clearEncryptedSmsQueue() =>
 Future<void> drainSmsQueue(Database target, String path,
     {Future<Database> Function(String path)? open}) async {
   if (!await File(path).exists()) return;
-  final queue = await (open ?? (p) => openDatabase(p, singleInstance: false))(path);
+  // The legacy worker created a standard, unencrypted SQLite file. Use an
+  // explicit empty SQLCipher key so this source is opened as plaintext.
+  final queue = await (open ??
+      (p) => openDatabase(p, password: '', singleInstance: false))(path);
   try {
     final tables = await queue.rawQuery(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sms_pending'");
