@@ -40,6 +40,8 @@ class MainActivity : FlutterActivity() {
     private var picking: MethodChannel.Result? = null
     private val unlockCode = 4103
     private var unlocking: MethodChannel.Result? = null
+    @Volatile private var smsStagingSessionUnlocked = false
+    private var smsStagingPausedAt = 0L
     private val saveCode = 4104
     private val openCode = 4105
     private val notifyCode = 4106
@@ -53,6 +55,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        smsStagingSessionUnlocked = !settings().getBoolean("appLock", false)
         PDFBoxResourceLoader.init(applicationContext)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/database")
             .setMethodCallHandler { call, result ->
@@ -75,7 +78,9 @@ class MainActivity : FlutterActivity() {
                     )
                     "set" -> {
                         // Written at once: a closed app must not forget that it is locked.
-                        settings().edit().putBoolean("appLock", call.arguments == true).commit()
+                        val enabled = call.arguments == true
+                        settings().edit().putBoolean("appLock", enabled).commit()
+                        smsStagingSessionUnlocked = !enabled
                         hideInRecents()
                         result.success(null)
                     }
@@ -259,6 +264,10 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "finance/smsStaging")
             .setMethodCallHandler { call, result ->
                 try {
+                    if (!smsStagingAccessAllowed()) {
+                        result.error("locked", "Unlock the app before opening staged SMS.", null)
+                        return@setMethodCallHandler
+                    }
                     when (call.method) {
                         "read" -> result.success(readStagedSms())
                         "complete" -> {
@@ -279,6 +288,26 @@ class MainActivity : FlutterActivity() {
                         "Encrypted SMS staging could not be opened. The staged data was retained.", null)
                 }
             }
+    }
+
+    private fun smsStagingAccessAllowed(): Boolean {
+        if (!settings().getBoolean("appLock", false)) return true
+        return smsStagingSessionUnlocked && keyguard().isDeviceSecure && !keyguard().isDeviceLocked
+    }
+
+    override fun onPause() {
+        smsStagingPausedAt = android.os.SystemClock.elapsedRealtime()
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val pausedAt = smsStagingPausedAt
+        smsStagingPausedAt = 0L
+        if (pausedAt > 0L && android.os.SystemClock.elapsedRealtime() - pausedAt >= 60_000L &&
+            settings().getBoolean("appLock", false)) {
+            smsStagingSessionUnlocked = false
+        }
     }
 
     private fun weeklyOn() = settings().getBoolean("weeklyScan", false)
@@ -539,7 +568,9 @@ class MainActivity : FlutterActivity() {
             return
         }
         if (code == unlockCode) {
-            unlocking?.success(resultCode == RESULT_OK)
+            val authenticated = resultCode == RESULT_OK
+            if (authenticated) smsStagingSessionUnlocked = true
+            unlocking?.success(authenticated)
             unlocking = null
             return
         }

@@ -42,7 +42,7 @@ class WeeklySmsWorker(context: Context, params: WorkerParameters) : Worker(conte
                     val body = cursor.getString(bodyIndex).orEmpty()
                     val receivedAt = cursor.getLong(dateIndex)
                     if (sender.isEmpty() || body.isEmpty() || receivedAt < since ||
-                        receivedAt > now || isSecurityMessage(body) || !mentionsMoney(body)) continue
+                        receivedAt > now || SmsSecurityFilter.isSensitive(body) || !mentionsMoney(body)) continue
                     val masked = maskSensitiveText(body)
                     val id = stableId("$sender|$receivedAt|$masked")
                     val target = File(directory, "$id.smsx")

@@ -624,10 +624,14 @@ class _SmsScreenState extends State<SmsScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          FutureBuilder<List<Map<String, Object?>>>(
-            future: widget.store.pendingSmsMessages(),
+          FutureBuilder<List<int>>(
+            future: Future.wait<int>([
+              widget.store.pendingSmsMessages().then((rows) => rows.length),
+              readEncryptedSmsQueue().then((rows) => rows.length),
+            ]),
             builder: (context, snapshot) {
-              final count = snapshot.data?.length ?? 0;
+              final counts = snapshot.data ?? const <int>[0, 0];
+              final count = counts.fold<int>(0, (total, item) => total + item);
               if (count == 0) return const SizedBox.shrink();
               return Card(
                 child: Padding(
