@@ -373,8 +373,8 @@ void main() {
     ], 100000, 80000), [], cardFirst.links);
     expect(bankSecond.links.map((l) => l.status), everyElement('ask'));
     expect(bankSecond.records, isEmpty);
-    expect(bankSecond.updates, hasLength(1));
-    expect(bankSecond.updates.single.status, 'ask');
+    expect(bankSecond.updates, isEmpty);
+    expect(bankSecond.links.map((l) => l.status), everyElement('ask'));
   });
 
   test('Sampath CEFT and HNB iPay narration remain ambiguous in both import orders', () {
