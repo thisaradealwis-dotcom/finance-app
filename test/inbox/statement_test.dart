@@ -139,7 +139,7 @@ void main() {
     expect(cardFirst.links.single.status, 'ask');
 
     final bank = Statement('Bank account', false, [
-      StatementLine('2030-01-10', 'SAMPATH CREDIT CARD PAYMENT', 10000, false),
+      StatementLine('2030-01-10', 'SAMPATH CREDIT CARD BILL PAYMENT', 10000, false),
     ], 100000, 90000);
     final bankSecond = planImport(bank, [], cardFirst.links);
     expect(bankSecond.links.single.status, 'transfer');
@@ -148,7 +148,7 @@ void main() {
 
   test('bank statement first: imported expense is removed when uniquely identified card payment arrives', () {
     final bank = Statement('Bank account', false, [
-      StatementLine('2030-01-10', 'SAMPATH CREDIT CARD PAYMENT', 10000, false),
+      StatementLine('2030-01-10', 'SAMPATH CREDIT CARD BILL PAYMENT', 10000, false),
     ], 100000, 90000);
     final bankFirst = planImport(bank, [], []);
     expect(bankFirst.records.single.amountCents, 10000);
@@ -180,7 +180,7 @@ void main() {
 
   test('a user-edited bank expense is never changed automatically', () {
     final bank = Statement('Bank account', false, [
-      StatementLine('2030-01-10', 'SAMPATH CREDIT CARD PAYMENT', 10000, false),
+      StatementLine('2030-01-10', 'SAMPATH CREDIT CARD BILL PAYMENT', 10000, false),
     ], 100000, 90000);
     final bankFirst = planImport(bank, [], []);
     final original = bankFirst.records.single;
