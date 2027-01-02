@@ -45,6 +45,9 @@ class WeeklySmsWorker(context: Context, params: WorkerParameters) : Worker(conte
                 while (cursor.moveToNext()) {
                     val sender = cursor.getString(senderIndex)?.trim().orEmpty()
                     val body = cursor.getString(bodyIndex).orEmpty()
+                    // Stop promptly if the user opts out while this scan is running.
+                    if (!applicationContext.getSharedPreferences("finance", Context.MODE_PRIVATE)
+                            .getBoolean("weeklyScan", false)) return Result.success()
                     val receivedAt = cursor.getLong(dateIndex)
                     if (sender.isEmpty() || body.isEmpty() || receivedAt < since ||
                         receivedAt > now || SmsSecurityFilter.isSensitive(body) || !mentionsMoney(body)) continue
@@ -65,6 +68,11 @@ class WeeklySmsWorker(context: Context, params: WorkerParameters) : Worker(conte
                     FileOutputStream(temporary).use { stream ->
                         stream.write(encrypted)
                         stream.fd.sync()
+                    }
+                    if (!applicationContext.getSharedPreferences("finance", Context.MODE_PRIVATE)
+                            .getBoolean("weeklyScan", false)) {
+                        temporary.delete()
+                        return Result.success()
                     }
                     if (!temporary.renameTo(target)) {
                         temporary.delete()
