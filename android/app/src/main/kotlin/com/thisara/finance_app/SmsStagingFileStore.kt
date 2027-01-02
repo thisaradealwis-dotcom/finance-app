@@ -131,7 +131,7 @@ internal object SmsStagingFileStore {
         synchronized(SmsStagingStorageLock.lock) {
             val remaining = directory.listFiles()?.filter {
                 it.isFile && (it.name.endsWith(ENVELOPE_SUFFIX) ||
-                    it.name.endsWith(TEMP_SUFFIX) || it.name.endsWith(COMPLETE_SUFFIX))
+                    it.name.endsWith(TEMP_SUFFIX))
             }?.filter { file -> !file.delete() && file.exists() }.orEmpty()
             if (remaining.isNotEmpty()) {
                 throw IOException("Could not clear all encrypted SMS staging files.")

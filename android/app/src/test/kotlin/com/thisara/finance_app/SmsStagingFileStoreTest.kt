@@ -109,7 +109,10 @@ class SmsStagingFileStoreTest {
             SmsStagingFileStore.clear(directory)
             assertFalse(directory.resolve(id('b') + ".smsx").exists())
             assertFalse(directory.resolve("other.tmp").exists())
-            assertFalse(directory.resolve(id() + ".done").exists())
+            // User opt-out removes message copies but retains short-lived hash-only
+            // markers so re-enabling the scan does not re-stage recently reviewed SMS.
+            assertTrue(directory.resolve(id() + ".done").exists())
+            assertTrue(SmsStagingFileStore.isCompleted(directory, id()))
             assertTrue(directory.resolve("keep.txt").exists())
         } finally {
             directory.deleteRecursively()
