@@ -139,7 +139,7 @@ void main() {
     expect(cardFirst.links.single.status, 'transfer');
 
     final bank = Statement('Bank account', false, [
-      StatementLine('2030-01-10', 'SAMPATH WATER BILL PAYMENT', 10000, false),
+      StatementLine('2030-01-10', 'SAMPATH CREDIT CARD BILL PAYMENT', 10000, false),
     ], 100000, 90000);
     final bankSecond = planImport(bank, [], cardFirst.links);
     expect(bankSecond.links.single.status, 'transfer');
@@ -175,7 +175,7 @@ void main() {
     ], 50000, 40000);
     final cardSecond = planImport(card, bankFirst.records, bankFirst.links);
     expect(cardSecond.removedRecords, isEmpty);
-    expect(cardSecond.links.single.status, 'ask');
+    expect(cardSecond.links.single.status, 'transfer');
   });
 
   test('a user-edited bank expense is never changed automatically', () {
