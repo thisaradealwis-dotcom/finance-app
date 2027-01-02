@@ -31,7 +31,12 @@ internal object SmsStagingFileStore {
             directory.listFiles()?.filter { file ->
                 file.isFile && file.name.endsWith(COMPLETE_SUFFIX) &&
                     nowMillis - file.lastModified() > COMPLETION_RETENTION_MS
-            }?.forEach { it.delete() }
+            }?.forEach { marker ->
+                val id = marker.name.removeSuffix(COMPLETE_SUFFIX)
+                val envelope = File(directory, "$id$ENVELOPE_SUFFIX")
+                val envelopeRemoved = !envelope.exists() || envelope.delete()
+                if (envelopeRemoved) marker.delete()
+            }
         }
     }
 
@@ -101,9 +106,17 @@ internal object SmsStagingFileStore {
             ids.filter(idPattern::matches).forEach { id ->
                 val marker = File(directory, "$id$COMPLETE_SUFFIX")
                 if (!marker.exists()) {
-                    FileOutputStream(marker).use { stream ->
-                        stream.write(byteArrayOf(1))
-                        stream.fd.sync()
+                    val temporary = File.createTempFile("$id-", TEMP_SUFFIX, directory)
+                    try {
+                        FileOutputStream(temporary).use { stream ->
+                            stream.write(byteArrayOf(1))
+                            stream.fd.sync()
+                        }
+                        if (!temporary.renameTo(marker) && !marker.exists()) {
+                            throw IOException("Could not publish SMS completion marker.")
+                        }
+                    } finally {
+                        if (temporary.exists()) temporary.delete()
                     }
                 }
                 val envelope = File(directory, "$id$ENVELOPE_SUFFIX")
