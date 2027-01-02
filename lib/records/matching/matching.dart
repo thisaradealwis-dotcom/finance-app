@@ -156,7 +156,7 @@ Set<String> _cardIssuerAliases(String cardAccount) {
   }
   final issuer = cardAccount
       .toUpperCase()
-      .replaceAll(RegExp(r'\\b(CREDIT|CARD|ACCOUNT|VISA|MASTERCARD)\\b'), ' ')
+      .replaceAll(RegExp(r'\b(CREDIT|CARD|ACCOUNT|VISA|MASTERCARD)\b'), ' ')
       .replaceAll(RegExp(r'[^A-Z0-9]+'), ' ')
       .trim();
   return issuer.isEmpty ? <String>{} : {issuer.replaceAll(' ', '')};
