@@ -136,7 +136,7 @@ void main() {
       StatementLine('2030-01-10', 'Payment Received', 10000, true),
     ], 50000, 40000);
     final cardFirst = planImport(card, [], []);
-    expect(cardFirst.links.single.status, 'ask');
+    expect(cardFirst.links.single.status, 'transfer');
 
     final bank = Statement('Bank account', false, [
       StatementLine('2030-01-10', 'SAMPATH CREDIT CARD SAMPATH WATER BILL PAYMENT', 10000, false),
