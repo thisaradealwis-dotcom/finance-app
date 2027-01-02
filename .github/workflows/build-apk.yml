@@ -83,6 +83,9 @@ jobs:
 
       - run: flutter pub get
 
+      - name: Check formatting of changed Dart modules
+        run: dart format --output=none --set-exit-if-changed lib/core/store.dart lib/inbox/sms/sms_queue.dart lib/inbox/screens/sms_screen.dart test/inbox/sms_queue_test.dart
+
       - name: Test SMS staging cryptography
         run: cd android && ./gradlew :app:testDebugUnitTest
 
