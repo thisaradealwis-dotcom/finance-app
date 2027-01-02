@@ -245,7 +245,7 @@ class MainActivity : FlutterActivity() {
 
     private fun completeStagedSms(ids: List<String>) {
         val directory = File(noBackupFilesDir, WeeklySmsWorker.STAGING_DIRECTORY)
-        SmsStagingFileStore.deleteIds(directory, ids)
+        SmsStagingFileStore.completeIds(directory, ids)
     }
 
     private fun clearStagedSms() {

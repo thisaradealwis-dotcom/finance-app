@@ -5,14 +5,16 @@ import java.io.FileOutputStream
 import java.io.IOException
 
 /**
- * Atomic, idempotent storage for already-encrypted SMS envelopes.
- * Temporary files are never returned as staged candidates.
+ * Atomic, idempotent storage for encrypted SMS envelopes and non-sensitive
+ * completion tombstones. Temporary files are never staged candidates.
  */
 internal object SmsStagingFileStore {
     private val idPattern = Regex("[a-f0-9]{32}")
     private const val TEMP_SUFFIX = ".tmp"
     private const val ENVELOPE_SUFFIX = ".smsx"
+    private const val COMPLETE_SUFFIX = ".done"
     private const val STALE_TEMP_AGE_MS = 60L * 60L * 1000L
+    private const val COMPLETION_RETENTION_MS = 11L * 24L * 60L * 60L * 1000L
 
     fun cleanupStaleTemporaryFiles(directory: File, nowMillis: Long) {
         synchronized(SmsStagingStorageLock.lock) {
@@ -23,9 +25,26 @@ internal object SmsStagingFileStore {
         }
     }
 
+    /** Drop tombstones only after the worker's ten-day SMS query window expires. */
+    fun cleanupExpiredCompletionMarkers(directory: File, nowMillis: Long) {
+        synchronized(SmsStagingStorageLock.lock) {
+            directory.listFiles()?.filter { file ->
+                file.isFile && file.name.endsWith(COMPLETE_SUFFIX) &&
+                    nowMillis - file.lastModified() > COMPLETION_RETENTION_MS
+            }?.forEach { it.delete() }
+        }
+    }
+
+    fun isCompleted(directory: File, id: String): Boolean {
+        if (!idPattern.matches(id)) return false
+        synchronized(SmsStagingStorageLock.lock) {
+            return File(directory, "$id$COMPLETE_SUFFIX").exists()
+        }
+    }
+
     /**
-     * Returns false when opt-in is revoked before publication. Existing IDs
-     * are left untouched, making retries idempotent.
+     * Returns false when opt-in is revoked or the SMS was already completed.
+     * Existing IDs are left untouched, making concurrent retries idempotent.
      */
     fun write(
         directory: File,
@@ -47,7 +66,7 @@ internal object SmsStagingFileStore {
                 stream.fd.sync()
             }
             synchronized(SmsStagingStorageLock.lock) {
-                if (!shouldPublish()) return false
+                if (!shouldPublish() || File(directory, "$id$COMPLETE_SUFFIX").exists()) return false
                 if (target.exists()) return true
                 if (!temporary.renameTo(target)) {
                     if (target.exists()) return true
@@ -66,16 +85,33 @@ internal object SmsStagingFileStore {
             ?.sortedBy { it.name }
             ?: emptyList()
 
-    fun deleteIds(directory: File, ids: Iterable<String>) {
+    /**
+     * Persist a hash-only completion marker before deleting its envelope.
+     * A failed marker write leaves the encrypted envelope available for retry.
+     */
+    fun completeIds(directory: File, ids: Iterable<String>) {
+        if (!directory.exists() && !directory.mkdirs()) {
+            throw IOException("Could not create SMS staging directory.")
+        }
         synchronized(SmsStagingStorageLock.lock) {
-            ids.filter(idPattern::matches).forEach { File(directory, "$it$ENVELOPE_SUFFIX").delete() }
+            ids.filter(idPattern::matches).forEach { id ->
+                val marker = File(directory, "$id$COMPLETE_SUFFIX")
+                if (!marker.exists()) {
+                    FileOutputStream(marker).use { stream ->
+                        stream.write(byteArrayOf(1))
+                        stream.fd.sync()
+                    }
+                }
+                File(directory, "$id$ENVELOPE_SUFFIX").delete()
+            }
         }
     }
 
     fun clear(directory: File) {
         synchronized(SmsStagingStorageLock.lock) {
             directory.listFiles()?.filter {
-                it.isFile && (it.name.endsWith(ENVELOPE_SUFFIX) || it.name.endsWith(TEMP_SUFFIX))
+                it.isFile && (it.name.endsWith(ENVELOPE_SUFFIX) ||
+                    it.name.endsWith(TEMP_SUFFIX) || it.name.endsWith(COMPLETE_SUFFIX))
             }?.forEach { it.delete() }
         }
     }

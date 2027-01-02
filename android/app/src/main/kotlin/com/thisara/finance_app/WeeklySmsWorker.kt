@@ -29,6 +29,7 @@ class WeeklySmsWorker(context: Context, params: WorkerParameters) : Worker(conte
             // Incomplete temporary writes are never treated as staged messages.
             // A second WorkManager request may be active; only remove stale temp files.
             SmsStagingFileStore.cleanupStaleTemporaryFiles(directory, now)
+            SmsStagingFileStore.cleanupExpiredCompletionMarkers(directory, now)
             val publicKey = SmsStagingCrypto.publicKey(applicationContext)
             val cursor = applicationContext.contentResolver.query(
                 Telephony.Sms.Inbox.CONTENT_URI,
@@ -53,6 +54,7 @@ class WeeklySmsWorker(context: Context, params: WorkerParameters) : Worker(conte
                         receivedAt > now || SmsSecurityFilter.isSensitive(body) || !mentionsMoney(body)) continue
                     val masked = SmsSensitiveTextMasker.mask(body)
                     val id = stableId("$sender|$receivedAt|$masked")
+                    if (SmsStagingFileStore.isCompleted(directory, id)) continue
                     val target = File(directory, "$id.smsx")
                     if (target.exists()) continue
                     val payload = JSONObject()
@@ -68,7 +70,10 @@ class WeeklySmsWorker(context: Context, params: WorkerParameters) : Worker(conte
                         applicationContext.getSharedPreferences("finance", Context.MODE_PRIVATE)
                             .getBoolean("weeklyScan", false)
                     }
-                    if (!published) return Result.success()
+                    if (!published) {
+                        if (SmsStagingFileStore.isCompleted(directory, id)) continue
+                        return Result.success()
+                    }
                 }
             }
         } catch (_: SecurityException) {

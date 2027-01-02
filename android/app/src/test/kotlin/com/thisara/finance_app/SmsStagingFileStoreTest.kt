@@ -58,6 +58,21 @@ class SmsStagingFileStoreTest {
         }
     }
 
+    @Test fun completionMarkerPreventsAProcessedSmsFromBeingRestaged() {
+        val directory = Files.createTempDirectory("sms-staging").toFile()
+        try {
+            assertTrue(SmsStagingFileStore.write(directory, id(), byteArrayOf(1, 2, 3)) { true })
+            SmsStagingFileStore.completeIds(directory, listOf(id()))
+
+            assertTrue(SmsStagingFileStore.isCompleted(directory, id()))
+            assertTrue(SmsStagingFileStore.envelopes(directory).isEmpty())
+            assertFalse(SmsStagingFileStore.write(directory, id(), byteArrayOf(9, 9)) { true })
+            assertTrue(SmsStagingFileStore.envelopes(directory).isEmpty())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun completionAndClearOnlyRemoveExpectedStagingFiles() {
         val directory = Files.createTempDirectory("sms-staging").toFile()
         try {
@@ -66,14 +81,16 @@ class SmsStagingFileStoreTest {
             directory.resolve("other.tmp").writeBytes(byteArrayOf(3))
             directory.resolve("keep.txt").writeText("synthetic")
 
-            SmsStagingFileStore.deleteIds(directory, listOf(id(), "../keep"))
+            SmsStagingFileStore.completeIds(directory, listOf(id(), "../keep"))
             assertFalse(directory.resolve(id() + ".smsx").exists())
             assertTrue(directory.resolve(id('b') + ".smsx").exists())
+            assertTrue(SmsStagingFileStore.isCompleted(directory, id()))
             assertTrue(directory.resolve("keep.txt").exists())
 
             SmsStagingFileStore.clear(directory)
             assertFalse(directory.resolve(id('b') + ".smsx").exists())
             assertFalse(directory.resolve("other.tmp").exists())
+            assertFalse(directory.resolve(id() + ".done").exists())
             assertTrue(directory.resolve("keep.txt").exists())
         } finally {
             directory.deleteRecursively()
