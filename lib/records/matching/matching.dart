@@ -185,7 +185,7 @@ bool _isUtilityBillDescription(String description) => RegExp(
 bool _isHnbTruncatedBillPayment(String description, String cardAccount) {
   final isHnb = _cardIssuerAliases(cardAccount).contains('HNB');
   final isKnownNarration = RegExp(
-    r'\\bMB\\s*BILL\\s*PMT\\s*/\\s*CREDIT\\s*CARD\\s*P\\b',
+    r'\bMB\s*BILL\s*PMT\s*/\s*CREDIT\s*CARD\s*P\b',
     caseSensitive: false,
   ).hasMatch(description);
   return isHnb && isKnownNarration;
@@ -303,10 +303,11 @@ ImportPlan planImport(Statement s, List<Entry> records, List<Link> links) {
   }
 
   final paired = <String>{};
-  bool samePayment(Link other, StatementLine line) =>
-      !paired.contains(other.id) &&
+  bool sameAmountDate(Link other, StatementLine line) =>
       other.cents == line.cents &&
       _days(other.date, line.date) <= 3;
+  bool samePayment(Link other, StatementLine line) =>
+      !paired.contains(other.id) && sameAmountDate(other, line);
 
   for (var i = 0; i < s.lines.length; i++) {
     final line = s.lines[i];
@@ -343,16 +344,19 @@ ImportPlan planImport(Statement s, List<Entry> records, List<Link> links) {
       // satisfy this rule.
       final uniqueContextualBillPayment = bank.length == 1 &&
           _isHnbTruncatedBillPayment(bank.single.description, s.account);
+      var pairedBankId = '';
       if ((clearlyNamed.length == 1 && bank.length == 1) ||
           uniqueContextualBillPayment) {
         final old = bank.single;
         if (old.status == 'ask') {
           paired.add(old.id);
+          pairedBankId = old.id;
           plan.updates.add(old.change('transfer', old.entryId));
         } else if (old.entryId == old.id) {
           final imported = records.where((e) => e.id == old.entryId);
           if (imported.length == 1 && _unchangedImportedExpense(imported.single, old)) {
             paired.add(old.id);
+            pairedBankId = old.id;
             plan.removedRecords.add(imported.single);
             plan.updates.add(old.change('transfer', old.entryId));
           } else {
@@ -370,17 +374,24 @@ ImportPlan planImport(Statement s, List<Entry> records, List<Link> links) {
           }
         }
       }
-      plan.links.add(link(i, 'transfer'));
+      plan.links.add(link(i, 'transfer', pairedBankId));
       continue;
     }
 
     if (!s.isCard && !line.moneyIn &&
         !_isUtilityBillDescription(line.description)) {
-      final possiblePayments = links.where((l) =>
+      final matchingCardPayments = links.where((l) =>
           l.isCard &&
           _isCardPayment(l.moneyIn, l.description) &&
-          samePayment(l, line) &&
+          sameAmountDate(l, line) &&
           (l.status == 'ask' || l.status == 'transfer')).toList();
+      // entryId records the bank-line id that has already consumed this card
+      // repayment. The local paired set also prevents reuse within one import.
+      final alreadyPaired = matchingCardPayments.any(
+          (l) => l.entryId.isNotEmpty || paired.contains(l.id));
+      final possiblePayments = matchingCardPayments
+          .where((l) => l.entryId.isEmpty && !paired.contains(l.id))
+          .toList();
       final clearlyNamed = possiblePayments
           .where((l) => _bankDescriptionNamesCard(line.description, l.account))
           .toList();
@@ -392,14 +403,18 @@ ImportPlan planImport(Statement s, List<Entry> records, List<Link> links) {
       final uniqueContextualBillPayment = possiblePayments.length == 1 &&
           sameAmountBankLines == 1 &&
           _isHnbTruncatedBillPayment(line.description, possiblePayments.single.account);
-      if (possiblePayments.length == 1 &&
+      if (!alreadyPaired &&
+          possiblePayments.length == 1 &&
           (clearlyNamed.length == 1 || uniqueContextualBillPayment)) {
-        paired.add(possiblePayments.single.id);
-        plan.updates.add(possiblePayments.single.change('transfer'));
-        plan.links.add(link(i, 'transfer'));
+        final cardPayment = possiblePayments.single;
+        paired.add(cardPayment.id);
+        plan.updates.add(cardPayment.change('transfer', ids[i]));
+        plan.links.add(link(i, 'transfer', cardPayment.id));
         continue;
       }
-      if (possiblePayments.isNotEmpty) {
+      if (alreadyPaired || matchingCardPayments.isNotEmpty) {
+        // A second candidate must be reviewed, never silently treated as another
+        // transfer or expense after the card payment has already been consumed.
         plan.links.add(link(i, 'ask'));
         continue;
       }
@@ -424,10 +439,7 @@ ImportPlan planImport(Statement s, List<Entry> records, List<Link> links) {
     }
 
     // On a bank account a bare transfer may be spending, income or neither.
-    final billPayment = RegExp(
-      r'bill\s*pay(?:ment)?|billpay(?:ment)?',
-      caseSensitive: false,
-    ).hasMatch(line.description);
+    final billPayment = _isBillPaymentDescription(line.description);
     final explicitlyCardRelated = RegExp(
       r'\b(card|credit|visa|mastercard)\b',
       caseSensitive: false,
