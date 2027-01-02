@@ -144,18 +144,33 @@ Set<String> _words(String s) => s
 bool _isCardPayment(bool moneyIn, String description) =>
     moneyIn && RegExp(r'^payment\b', caseSensitive: false).hasMatch(description);
 
-/// True only when a bank description identifies the issuer and a card payment.
-bool _bankDescriptionNamesCard(String description, String cardAccount) {
+/// Normalised issuer aliases for common Sri Lankan card account names.
+Set<String> _cardIssuerAliases(String cardAccount) {
+  final account = cardAccount.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+  if (account.contains('SAMPATH')) return {'SAMPATH'};
+  if (account.contains('COMBANK') || account.contains('COMMERCIALBANK')) {
+    return {'COMBANK', 'COMMERCIALBANK'};
+  }
+  if (account.contains('HNB') || account.contains('HATTONNATIONALBANK')) {
+    return {'HNB', 'HATTONNATIONALBANK'};
+  }
   final issuer = cardAccount
       .toUpperCase()
-      .replaceAll(RegExp(r'\b(CREDIT|CARD|ACCOUNT|VISA|MASTERCARD)\b'), ' ')
+      .replaceAll(RegExp(r'\\b(CREDIT|CARD|ACCOUNT|VISA|MASTERCARD)\\b'), ' ')
       .replaceAll(RegExp(r'[^A-Z0-9]+'), ' ')
       .trim();
-  if (issuer.isEmpty) return false;
-  final text = description.toUpperCase();
-  return text.contains(issuer) &&
-      RegExp(r'\b(CARD|CREDIT|VISA|MASTERCARD)\b').hasMatch(text) &&
-      RegExp(r'\b(PAYMENT|REPAYMENT|BILL)\b').hasMatch(text);
+  return issuer.isEmpty ? <String>{} : {issuer.replaceAll(' ', '')};
+}
+
+/// True only when a bank description explicitly identifies this card issuer
+/// and contains both a card marker and a payment marker.
+bool _bankDescriptionNamesCard(String description, String cardAccount) {
+  final text = description.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+  final aliases = _cardIssuerAliases(cardAccount);
+  final issuerMatches = aliases.any(text.contains);
+  final cardMarker = RegExp(r'(CARD|CREDIT|VISA|MASTERCARD)').hasMatch(text);
+  final paymentMarker = RegExp(r'(PAYMENT|REPAYMENT|BILLPAY)').hasMatch(text);
+  return issuerMatches && cardMarker && paymentMarker;
 }
 
 /// True only when an automatically imported expense is still unchanged.
@@ -172,7 +187,7 @@ bool _unchangedImportedExpense(Entry entry, Link link) =>
 
 /// Money leaving a bank account that is certainly spending.
 final _clearSpend = RegExp(
-    r'charge|fee|tax|schedule fund transfer|bill[- ]?pay|flexiplan',
+    r'charge|fee|tax|schedule fund transfer|flexiplan',
     caseSensitive: false);
 final _clearIncome = RegExp(r'int\.pd|interest', caseSensitive: false);
 
@@ -285,48 +300,62 @@ ImportPlan planImport(Statement s, List<Entry> records, List<Link> links) {
       continue;
     }
     if (s.isCard && _isCardPayment(line.moneyIn, line.description)) {
-      // Amount and date alone are not enough: the bank description must name
-      // this card issuer, and there must be exactly one eligible bank line.
+      // Never treat a card-side repayment as income or spending. Consider all
+      // same-amount/date bank lines so ambiguous descriptions are sent to review.
       final bank = links.where((l) =>
           !l.isCard &&
           !l.moneyIn &&
           samePayment(l, line) &&
-          _bankDescriptionNamesCard(l.description, s.account) &&
-          (l.status == 'ask' ||
-              (l.status == 'added' &&
-                  l.entryId == l.id &&
-                  records.any((e) => e.id == l.entryId && _unchangedImportedExpense(e, l)))))
+          (l.status == 'ask' || l.status == 'added')).toList();
+      final clearlyNamed = bank
+          .where((l) => _bankDescriptionNamesCard(l.description, s.account))
           .toList();
-      if (bank.length == 1) {
-        final old = bank.single;
-        paired.add(old.id);
-        if (old.status == 'added') {
-          plan.removedRecords.add(records.singleWhere((e) => e.id == old.entryId));
+      if (clearlyNamed.length == 1 && bank.length == 1) {
+        final old = clearlyNamed.single;
+        if (old.status == 'ask') {
+          paired.add(old.id);
+          plan.updates.add(old.change('transfer', old.entryId));
+        } else if (old.entryId == old.id) {
+          final imported = records.where((e) => e.id == old.entryId);
+          if (imported.length == 1 && _unchangedImportedExpense(imported.single, old)) {
+            paired.add(old.id);
+            plan.removedRecords.add(imported.single);
+            plan.updates.add(old.change('transfer', old.entryId));
+          } else {
+            // Keep a changed/missing record intact and ask the user to resolve it.
+            plan.updates.add(old.change('ask', old.entryId));
+          }
+        } else {
+          plan.updates.add(old.change('ask', old.entryId));
         }
-        plan.updates.add(old.change('transfer', old.entryId));
-        plan.links.add(link(i, 'transfer'));
       } else {
-        // A card-side repayment is never spending, even when its bank-side
-        // counterpart cannot yet be identified. The bank line remains reviewable.
-        plan.links.add(link(i, 'transfer'));
+        // An ambiguous or non-unique possible bank counterpart must be reviewed.
+        for (final old in bank) {
+          if (old.status != 'ask') {
+            plan.updates.add(old.change('ask', old.entryId));
+          }
+        }
       }
+      plan.links.add(link(i, 'transfer'));
       continue;
     }
 
     if (!s.isCard && !line.moneyIn) {
-      final pay = links.where((l) =>
+      final possiblePayments = links.where((l) =>
           l.isCard &&
           _isCardPayment(l.moneyIn, l.description) &&
           samePayment(l, line) &&
-          _bankDescriptionNamesCard(line.description, l.account) &&
           (l.status == 'ask' || l.status == 'transfer')).toList();
-      if (pay.length == 1) {
-        paired.add(pay.single.id);
-        plan.updates.add(pay.single.change('transfer'));
+      final clearlyNamed = possiblePayments
+          .where((l) => _bankDescriptionNamesCard(line.description, l.account))
+          .toList();
+      if (clearlyNamed.length == 1 && possiblePayments.length == 1) {
+        paired.add(clearlyNamed.single.id);
+        plan.updates.add(clearlyNamed.single.change('transfer'));
         plan.links.add(link(i, 'transfer'));
         continue;
       }
-      if (pay.length > 1) {
+      if (possiblePayments.isNotEmpty) {
         plan.links.add(link(i, 'ask'));
         continue;
       }
