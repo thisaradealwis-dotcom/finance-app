@@ -559,7 +559,10 @@ class _SmsScreenState extends State<SmsScreen> {
         adding.map((payment) => payment.toEntry()).toList(),
       );
       final latest = await widget.store.all();
-      final completedIds = adding.map((payment) => payment.sms.sourceId).whereType<String>().toList();
+      final completedIds = adding
+          .map((payment) => payment.sms.sourceId)
+          .whereType<String>()
+          .toList();
       await widget.store.completePendingSms(completedIds);
       await completeEncryptedSmsQueue(completedIds);
       if (!mounted) return;

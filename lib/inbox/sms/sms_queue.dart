@@ -10,8 +10,11 @@ const _stagingChannel = MethodChannel('finance/smsStaging');
 Future<List<Map<String, Object?>>> readEncryptedSmsQueue() async {
   final rows = await _stagingChannel.invokeListMethod<Map>('read');
   return (rows ?? const <Map>[])
-      .where((row) => row['id'] is String && row['sender'] is String &&
-          row['body'] is String && row['date'] is num)
+      .where((row) =>
+          row['id'] is String &&
+          row['sender'] is String &&
+          row['body'] is String &&
+          row['date'] is num)
       .map((row) => <String, Object?>{
             'id': row['id'],
             'sender': row['sender'],
@@ -46,8 +49,10 @@ Future<void> drainSmsQueue(Database target, String path,
     if (tables.isEmpty) return;
     for (final row in await queue.query('sms_pending')) {
       // A message already reviewed keeps its "done" mark.
-      await target.insert('sms_pending', row, conflictAlgorithm: ConflictAlgorithm.ignore);
-      await queue.delete('sms_pending', where: 'id = ?', whereArgs: [row['id']]);
+      await target.insert('sms_pending', row,
+          conflictAlgorithm: ConflictAlgorithm.ignore);
+      await queue
+          .delete('sms_pending', where: 'id = ?', whereArgs: [row['id']]);
     }
     final remaining = await queue.query('sms_pending', limit: 1);
     if (remaining.isEmpty) {
