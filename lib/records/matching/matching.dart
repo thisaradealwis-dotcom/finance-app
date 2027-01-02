@@ -182,7 +182,7 @@ bool _isUtilityBillDescription(String description) => RegExp(
 
 /// Recognises the payment wording used by bank statements.
 bool _isBillPaymentDescription(String description) => RegExp(
-      r'\b(BILL\s*PAY(?:MENT)?|BILLPAY(?:MENT)?|PAYMENT|REPAYMENT)\b',
+      r'\b(BILL\s*PAY(?:MENT)?|BILLPAY(?:MENT)?|BILLPMT|PAYMENT|REPAYMENT)\b',
       caseSensitive: false,
     ).hasMatch(description);
 
@@ -324,8 +324,17 @@ ImportPlan planImport(Statement s, List<Entry> records, List<Link> links) {
       final clearlyNamed = bank
           .where((l) => _bankDescriptionNamesCard(l.description, s.account))
           .toList();
-      if (clearlyNamed.length == 1 && bank.length == 1) {
-        final old = clearlyNamed.single;
+      // Some issuers truncate bank narrations (for example, HNB
+      // "MB BillPmt/Credit Card P"). A single bill-payment candidate in
+      // the amount/date window is sufficient contextual evidence, but only
+      // when there is exactly one candidate and the card statement itself
+      // identifies the repayment. Non-specific iPay/CEFT narrations do not
+      // satisfy this rule.
+      final uniqueContextualBillPayment = bank.length == 1 &&
+          _isBillPaymentDescription(bank.single.description);
+      if ((clearlyNamed.length == 1 && bank.length == 1) ||
+          uniqueContextualBillPayment) {
+        final old = bank.single;
         if (old.status == 'ask') {
           paired.add(old.id);
           plan.updates.add(old.change('transfer', old.entryId));
