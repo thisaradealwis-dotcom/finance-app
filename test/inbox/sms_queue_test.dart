@@ -34,7 +34,6 @@ void main() {
     await main.close();
     await folder.delete(recursive: true);
   });
-}
 
   test('failed migration keeps the legacy queue for a safe retry', () async {
     final folder = await Directory.systemTemp.createTemp('queue-retry');
@@ -79,3 +78,4 @@ void main() {
     await retryTarget.close();
     await folder.delete(recursive: true);
   });
+}
