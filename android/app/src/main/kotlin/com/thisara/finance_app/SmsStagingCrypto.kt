@@ -25,6 +25,10 @@ import javax.crypto.spec.PSource
  * Wire format: magic(4) | wrapped-key-length(2) | wrapped AES key | nonce(12) |
  * AES-GCM ciphertext+tag. Versioning is explicit and malformed input fails closed.
  */
+internal object SmsStagingStorageLock {
+    val lock = Any()
+}
+
 internal object SmsStagingCrypto {
     private val magic = byteArrayOf(0x46, 0x53, 0x53, 0x31) // FSS1
     private const val ALIAS = "finance.sms.staging.rsa.v1"
@@ -34,6 +38,7 @@ internal object SmsStagingCrypto {
         "SHA-256", "MGF1", MGF1ParameterSpec.SHA1, PSource.PSpecified.DEFAULT,
     )
 
+    @Synchronized
     fun publicKey(context: Context): PublicKey {
         val store = keyStore()
         if (!store.containsAlias(ALIAS)) {
@@ -54,6 +59,7 @@ internal object SmsStagingCrypto {
             ?: error("SMS staging public key is unavailable.")
     }
 
+    @Synchronized
     fun privateKey(): PrivateKey =
         keyStore().getKey(ALIAS, null) as? PrivateKey
             ?: error("SMS staging key is unavailable on this device.")

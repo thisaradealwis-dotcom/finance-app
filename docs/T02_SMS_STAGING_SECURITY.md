@@ -10,7 +10,7 @@
 - The worker reads candidate messages from Android's SMS provider, rejects security/authentication content before staging, and retains only a masked sample plus minimum metadata.
 - Each staged candidate is encrypted independently with AES-256-GCM. The AES key is wrapped with RSA-OAEP-SHA-256; the RSA private key is non-exportable and held in Android Keystore.
 - The worker receives only the public key. It never opens the primary SQLCipher database and never receives the SQLCipher DEK.
-- Envelopes are written atomically under Android `noBackupFilesDir`, not into a SQLite staging database. Interrupted temporary files are ignored and cleaned on the next worker run.
+- Envelopes are written atomically under Android `noBackupFilesDir`, not into a SQLite staging database. Each concurrent worker gets a unique temporary file; stale interrupted writes are cleaned without deleting another active worker's file. The final opt-in check and rename are serialized with the foreground clear operation.
 - Decryption is available only through a foreground Android method channel after the app-lock session has been authenticated. The native channel independently rejects reads, completion and clearing while locked, and expires the authenticated staging session after a background pause of 60 seconds when app lock is enabled. Authentication-tag failures, wrong keys and malformed versions fail closed; unreadable files are retained for recovery.
 - Candidate SMS data is not auto-booked. Existing user review/confirmation behaviour remains in place. The SMS screen's waiting indicator counts both legacy SQLCipher pending rows and encrypted staging envelopes.
 
@@ -20,7 +20,7 @@ The former `sms_queue.db` may exist on devices upgraded from earlier builds. The
 
 ## Tests and evidence
 
-- JVM crypto tests cover round-trip encryption, absence of plaintext in the envelope, AES-GCM tamper rejection, wrong RSA private key rejection, malformed envelope rejection and version rejection. The pre-staging filter rejects English, Sinhala and Tamil credential/security wording and code-like authentication messages.
+- JVM crypto tests cover round-trip encryption, absence of plaintext in the envelope, AES-GCM tamper rejection, wrong RSA private key rejection, malformed envelope rejection and version rejection. An Android emulator instrumentation test also exercises RSA-OAEP/AES-GCM with the actual Android Keystore provider and verifies key reuse. The pre-staging filter rejects English, Sinhala and Tamil credential/security wording and code-like authentication messages.
 - Flutter queue migration test verifies successful drain and deletion of the legacy plaintext queue file.
 - CI must run the Android unit tests, Flutter analyzer/tests, release APK build, no-INTERNET permission check and emulator smoke test.
 - No real SMS, statement, credentials or private financial data is used in tests.

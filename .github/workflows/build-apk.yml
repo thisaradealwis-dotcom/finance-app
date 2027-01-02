@@ -68,6 +68,9 @@ jobs:
           printf '\n%s\n' 'dependencies {' '    implementation("com.tom-roush:pdfbox-android:2.0.27.0")' '    implementation("androidx.work:work-runtime-ktx:2.10.0")' '    testImplementation("junit:junit:4.13.2")' '}' >> "$G"
           # The PDF reader brings an old Bouncy Castle with known faults.
           printf '%s\n' 'configurations.all {' '    resolutionStrategy {' '        force("org.bouncycastle:bcprov-jdk15to18:1.87")' '        force("org.bouncycastle:bcpkix-jdk15to18:1.87")' '        force("org.bouncycastle:bcutil-jdk15to18:1.87")' '    }' '}' >> "$G"
+          # Exercise Android Keystore RSA-OAEP compatibility on the emulator.
+          printf '%s\n' 'android {' '    defaultConfig {' '        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"' '    }' '}' >> "$G"
+          printf '%s\n' 'dependencies {' '    androidTestImplementation("androidx.test:runner:1.6.2")' '    androidTestImplementation("androidx.test.ext:junit:1.2.1")' '}' >> "$G"
 
       - name: Prepare bundled offline OCR language models
         run: bash tool/prepare_ocr_assets.sh
@@ -81,7 +84,7 @@ jobs:
       - run: flutter pub get
 
       - name: Test SMS staging cryptography
-        run: cd android && ./gradlew testDebugUnitTest
+        run: cd android && ./gradlew :app:testDebugUnitTest
 
       - name: List outdated packages
         run: dart pub outdated
@@ -174,7 +177,10 @@ jobs:
           api-level: 34
           arch: x86_64
           profile: pixel_6
-          script: python3 tool/smoke.py "$(ls finance-app.apk 2>/dev/null || echo build/app/outputs/flutter-apk/app-release.apk)" $(ls older-*.apk 2>/dev/null)
+          script: |
+            cd android && ./gradlew connectedDebugAndroidTest
+            cd ..
+            python3 tool/smoke.py "$(ls finance-app.apk 2>/dev/null || echo build/app/outputs/flutter-apk/app-release.apk)" $(ls older-*.apk 2>/dev/null)
 
       # Only after the emulator test has passed.
       - name: Keep the signed APK

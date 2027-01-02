@@ -253,7 +253,7 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun clearStagedSms() {
+    private fun clearStagedSms() = synchronized(SmsStagingStorageLock.lock) {
         val directory = File(noBackupFilesDir, WeeklySmsWorker.STAGING_DIRECTORY)
         directory.listFiles()?.filter {
             it.isFile && (it.name.endsWith(".smsx") || it.name.endsWith(".tmp"))

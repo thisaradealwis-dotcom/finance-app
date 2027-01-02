@@ -28,7 +28,10 @@ class WeeklySmsWorker(context: Context, params: WorkerParameters) : Worker(conte
         try {
             if (!directory.exists() && !directory.mkdirs()) return Result.retry()
             // Incomplete temporary writes are never treated as staged messages.
-            directory.listFiles()?.filter { it.name.endsWith(".tmp") }?.forEach { it.delete() }
+            // A second WorkManager request may be active; only remove stale temp files.
+            directory.listFiles()?.filter {
+                it.name.endsWith(".tmp") && now - it.lastModified() > TimeUnit.HOURS.toMillis(1)
+            }?.forEach { it.delete() }
             val publicKey = SmsStagingCrypto.publicKey(applicationContext)
             val cursor = applicationContext.contentResolver.query(
                 Telephony.Sms.Inbox.CONTENT_URI,
@@ -64,19 +67,22 @@ class WeeklySmsWorker(context: Context, params: WorkerParameters) : Worker(conte
                         .toString()
                         .toByteArray(Charsets.UTF_8)
                     val encrypted = SmsStagingCrypto.encrypt(payload, publicKey)
-                    val temporary = File(directory, "$id.${id.take(8)}.tmp")
+                    val temporary = File.createTempFile("$id-", ".tmp", directory)
                     FileOutputStream(temporary).use { stream ->
                         stream.write(encrypted)
                         stream.fd.sync()
                     }
-                    if (!applicationContext.getSharedPreferences("finance", Context.MODE_PRIVATE)
-                            .getBoolean("weeklyScan", false)) {
-                        temporary.delete()
-                        return Result.success()
-                    }
-                    if (!temporary.renameTo(target)) {
-                        temporary.delete()
-                        if (!target.exists()) return Result.retry()
+                    synchronized(SmsStagingStorageLock.lock) {
+                        // Serialize the final opt-in check with foreground clear operations.
+                        if (!applicationContext.getSharedPreferences("finance", Context.MODE_PRIVATE)
+                                .getBoolean("weeklyScan", false)) {
+                            temporary.delete()
+                            return Result.success()
+                        }
+                        if (!temporary.renameTo(target)) {
+                            temporary.delete()
+                            if (!target.exists()) return Result.retry()
+                        }
                     }
                 }
             }
