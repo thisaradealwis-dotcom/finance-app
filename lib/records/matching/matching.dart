@@ -173,6 +173,13 @@ bool _bankDescriptionNamesCard(String description, String cardAccount) {
   return issuerMatches && cardMarker && paymentMarker;
 }
 
+/// Recognises descriptions that clearly identify a utility/service bill,
+/// which must not be mistaken for a card repayment solely by amount and date.
+bool _isUtilityBillDescription(String description) => RegExp(
+      r'\\b(WATER|ELECTRICITY|ELECTRIC|CEB|LECO|TELECOM|MOBILE|INTERNET|BROADBAND)\\b',
+      caseSensitive: false,
+    ).hasMatch(description);
+
 /// True only when an automatically imported expense is still unchanged.
 bool _unchangedImportedExpense(Entry entry, Link link) =>
     !entry.deleted &&
@@ -306,6 +313,7 @@ ImportPlan planImport(Statement s, List<Entry> records, List<Link> links) {
           !l.isCard &&
           !l.moneyIn &&
           samePayment(l, line) &&
+          !_isUtilityBillDescription(l.description) &&
           (l.status == 'ask' || l.status == 'added')).toList();
       final clearlyNamed = bank
           .where((l) => _bankDescriptionNamesCard(l.description, s.account))
@@ -340,7 +348,8 @@ ImportPlan planImport(Statement s, List<Entry> records, List<Link> links) {
       continue;
     }
 
-    if (!s.isCard && !line.moneyIn) {
+    if (!s.isCard && !line.moneyIn &&
+        !_isUtilityBillDescription(line.description)) {
       final possiblePayments = links.where((l) =>
           l.isCard &&
           _isCardPayment(l.moneyIn, l.description) &&
@@ -392,7 +401,8 @@ ImportPlan planImport(Statement s, List<Entry> records, List<Link> links) {
         (line.moneyIn
             ? _clearIncome.hasMatch(line.description)
             : _clearSpend.hasMatch(line.description) &&
-                (!billPayment || explicitlyCardRelated));
+                (!billPayment || explicitlyCardRelated ||
+                    _isUtilityBillDescription(line.description)));
     if (!clear) {
       final asked = link(i, 'ask');
       final answers = links
