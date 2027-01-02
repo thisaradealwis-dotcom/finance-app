@@ -229,24 +229,30 @@ void main() {
   test('bank-first review cases cover Sampath, ComBank and HNB descriptions', () {
     final cases = [
       ('Sampath card', 'BILL PAYMENT', 'ask'),
-      ('ComBank card', 'BILL PAYMENT COMMERCIAL BANK CREDIT CARD', 'ask'),
-      ('HNB card', 'BILLPAY HNB CARD', 'ask'),
+      ('ComBank card', 'BILL PAYMENT COMMERCIAL BANK CREDIT CARD', 'added'),
+      ('HNB card', 'BILLPAY HNB CARD', 'added'),
     ];
     for (final item in cases) {
       final bankFirst = planImport(Statement('Bank account', false, [
         StatementLine('2030-01-10', item.$2, 10000, false),
       ], 100000, 90000), [], []);
-      // Even a clearly worded bill-payment line is not booked before it can
-      // be distinguished from a card repayment.
-      expect(bankFirst.links.single.status, 'ask', reason: item.$1);
-      expect(bankFirst.records, isEmpty, reason: item.$1);
+      // An unqualified bill payment is ambiguous; an explicit card payment
+      // may be imported provisionally and corrected only on a unique match.
+      expect(bankFirst.links.single.status, item.$3, reason: item.$1);
+      expect(bankFirst.records.length, item.$3 == 'added' ? 1 : 0,
+          reason: item.$1);
 
       final cardSecond = planImport(Statement(item.$1, true, [
         StatementLine('2030-01-10', 'Payment Received', 10000, true),
       ], 50000, 40000), bankFirst.records, bankFirst.links);
-      expect(cardSecond.records, isEmpty, reason: item.$1);
       expect(cardSecond.links.single.status, 'transfer', reason: item.$1);
       expect(cardSecond.updates.single.status, 'transfer', reason: item.$1);
+      if (item.$3 == 'added') {
+        expect(cardSecond.removedRecords.single.id, bankFirst.records.single.id,
+            reason: item.$1);
+      } else {
+        expect(cardSecond.removedRecords, isEmpty, reason: item.$1);
+      }
     }
   });
 
