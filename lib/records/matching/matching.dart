@@ -311,24 +311,6 @@ ImportPlan planImport(Statement s, List<Entry> records, List<Link> links) {
       continue;
     }
 
-    final close = candidates(line);
-    if (close.isNotEmpty) {
-      int score(Entry e) =>
-          _days(e.date, line.date) * 2 -
-          (_words(e.note).intersection(_words(line.description)).isEmpty ? 0 : 3);
-      close.sort((a, b) => score(a).compareTo(score(b)));
-      final best = close.first;
-      final tied = close.where((e) => score(e) == score(best));
-      final sameShop = tied.map((e) => e.note).toSet().length == 1;
-      if (score(best) <= 2 && sameShop) {
-        taken.add(best.id);
-        plan.links.add(link(i, 'matched', best.id));
-      } else {
-        plan.links.add(link(i, 'ask'));
-      }
-      continue;
-    }
-
     if (!s.isCard && !line.moneyIn) {
       final pay = links.where((l) =>
           l.isCard &&
@@ -346,6 +328,24 @@ ImportPlan planImport(Statement s, List<Entry> records, List<Link> links) {
         plan.links.add(link(i, 'ask'));
         continue;
       }
+    }
+
+    final close = candidates(line);
+    if (close.isNotEmpty) {
+      int score(Entry e) =>
+          _days(e.date, line.date) * 2 -
+          (_words(e.note).intersection(_words(line.description)).isEmpty ? 0 : 3);
+      close.sort((a, b) => score(a).compareTo(score(b)));
+      final best = close.first;
+      final tied = close.where((e) => score(e) == score(best));
+      final sameShop = tied.map((e) => e.note).toSet().length == 1;
+      if (score(best) <= 2 && sameShop) {
+        taken.add(best.id);
+        plan.links.add(link(i, 'matched', best.id));
+      } else {
+        plan.links.add(link(i, 'ask'));
+      }
+      continue;
     }
 
     // On a bank account a bare transfer may be spending, income or neither.
