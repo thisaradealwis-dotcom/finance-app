@@ -73,6 +73,25 @@ class SmsStagingFileStoreTest {
         }
     }
 
+
+    @Test fun expiredCompletionMarkerRemovesAnyOrphanedEnvelopeBeforeMarker() {
+        val directory = Files.createTempDirectory("sms-staging").toFile()
+        try {
+            val marker = directory.resolve(id() + ".done").apply {
+                writeBytes(byteArrayOf(1))
+                setLastModified(System.currentTimeMillis() - 12L * 24 * 60 * 60 * 1000)
+            }
+            val envelope = directory.resolve(id() + ".smsx").apply { writeBytes(byteArrayOf(2)) }
+
+            SmsStagingFileStore.cleanupExpiredCompletionMarkers(directory, System.currentTimeMillis())
+
+            assertFalse(envelope.exists())
+            assertFalse(marker.exists())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun completionAndClearOnlyRemoveExpectedStagingFiles() {
         val directory = Files.createTempDirectory("sms-staging").toFile()
         try {
